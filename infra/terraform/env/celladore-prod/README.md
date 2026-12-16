@@ -21,7 +21,8 @@ All in `southafricanorth` (celladore-sub refuses new resources in
   `omnipost-platform-token-encryption-key`, `omnipost-scheduler-cron-secret`
 - PostgreSQL Flexible Server `cel-prod-omnipost-psql` (B1ms, v16), database
   `omnipost_app`. It starts empty; no data is copied from NeuralLiquid.
-- Container Apps environment and scheduler job (every two minutes)
+- Container Apps environment and scheduler job (every two minutes), with its own
+  identity that can read only the cron secret
 - Optional: custom hostname, managed certificate and SNI binding, behind
   `enable_custom_hostname`
 
@@ -40,11 +41,16 @@ hand.
    subject if the org enforces it). Grant it on celladore-sub:
    - `Contributor` and `Role Based Access Control Administrator` (the stack
      creates Key Vault role assignments), scoped to the subscription or to a
-     pre-created `cel-prod-omnipost-rg`
-   - `Storage Blob Data Contributor` on the Terraform state account
+     pre-created `cel-prod-omnipost-rg`. If you pre-create the group, set the
+     repository variable `CELLADORE_IMPORT_RESOURCE_GROUP` to `true` so the
+     workflow imports it into state before the first plan.
+   - `Storage Blob Data Contributor` scoped to OmniPost's own state container,
+     not the whole account, so this identity cannot read or change other
+     products' state
 2. **Terraform state.** Pick the celladore-sub state storage account and
-   container (the shared Celladore one Mill uses is the natural choice). The
-   state key is `omnipost-prod.terraform.tfstate`.
+   a container just for OmniPost. A container in the shared Celladore account
+   works, as long as the role above is scoped to that container. The state key
+   is `omnipost-prod.terraform.tfstate`.
 3. **GitHub.** In `neuralliquid/omnipost`:
    - environment `celladore-prod`, ideally with a required reviewer
    - secrets `CELLADORE_AZURE_CLIENT_ID`, `CELLADORE_AZURE_TENANT_ID`

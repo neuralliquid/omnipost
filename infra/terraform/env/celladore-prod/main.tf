@@ -35,6 +35,16 @@ locals {
   )
 
   scheduler_enabled = var.enable_scheduler_processor
+
+  # value_wo is not stored in state, so Terraform only rewrites a secret when
+  # value_wo_version changes. Derive each version from its value so a changed
+  # input (for example a new database name) updates the stored secret.
+  secret_versions = {
+    jwt_secret                    = parseint(substr(sha256(random_password.jwt_secret.result), 0, 8), 16)
+    platform_token_encryption_key = parseint(substr(sha256(random_id.platform_token_encryption_key.b64_std), 0, 8), 16)
+    app_database_url              = parseint(substr(sha256(local.app_postgresql_url), 0, 8), 16)
+    scheduler_cron                = parseint(substr(sha256(random_password.scheduler_cron.result), 0, 8), 16)
+  }
 }
 
 data "azurerm_client_config" "current" {}
@@ -106,12 +116,13 @@ resource "azurerm_linux_web_app" "web" {
       PROJECT                               = local.project
       APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.this.connection_string
       JWT_SECRET                            = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.jwt_secret.versionless_id})"
-    },
-    local.scheduler_enabled ? {
-      CRON_SECRET                          = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.scheduler_cron[0].versionless_id})"
-      SCHEDULER_CRON_SECRET_URI            = azurerm_key_vault_secret.scheduler_cron[0].versionless_id
+      # Set even when the scheduler job is off, because app_settings changes are
+      # ignored after creation and enabling the job later must not leave the
+      # processor route without its secret.
+      CRON_SECRET                          = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.scheduler_cron.versionless_id})"
+      SCHEDULER_CRON_SECRET_URI            = azurerm_key_vault_secret.scheduler_cron.versionless_id
       SCHEDULER_MANAGED_IDENTITY_CLIENT_ID = azurerm_user_assigned_identity.web_key_vault.client_id
-    } : {}
+    }
   )
 
   connection_string {
@@ -322,7 +333,7 @@ resource "random_password" "jwt_secret" {
 resource "azurerm_key_vault_secret" "jwt_secret" {
   name             = "omnipost-jwt-secret"
   value_wo         = random_password.jwt_secret.result
-  value_wo_version = 1
+  value_wo_version = local.secret_versions.jwt_secret
   key_vault_id     = azurerm_key_vault.this.id
   content_type     = "JWT signing secret"
   tags             = merge(local.tags, { component = "auth" })
@@ -337,7 +348,7 @@ resource "random_id" "platform_token_encryption_key" {
 resource "azurerm_key_vault_secret" "platform_token_encryption_key" {
   name             = "omnipost-platform-token-encryption-key"
   value_wo         = random_id.platform_token_encryption_key.b64_std
-  value_wo_version = 1
+  value_wo_version = local.secret_versions.platform_token_encryption_key
   key_vault_id     = azurerm_key_vault.this.id
   content_type     = "AES-256-GCM key for provider token encryption"
   tags             = merge(local.tags, { component = "platform-oauth" })
@@ -395,7 +406,7 @@ resource "azurerm_postgresql_flexible_server_database" "app" {
 resource "azurerm_key_vault_secret" "app_database_url" {
   name             = "omnipost-database-url"
   value_wo         = local.app_postgresql_url
-  value_wo_version = 1
+  value_wo_version = local.secret_versions.app_database_url
   key_vault_id     = azurerm_key_vault.this.id
   content_type     = "PostgreSQL connection URL"
   tags             = merge(local.tags, { component = "app-postgresql" })
@@ -411,27 +422,59 @@ resource "azurerm_key_vault_secret" "app_database_url" {
 resource "azurerm_container_app_environment" "this" {
   count = local.scheduler_enabled ? 1 : 0
 
-  name                       = "${local.base}-cae"
-  resource_group_name        = azurerm_resource_group.this.name
-  location                   = azurerm_resource_group.this.location
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
-  tags                       = merge(local.tags, { component = "scheduler" })
+  name                = "${local.base}-cae"
+  resource_group_name = azurerm_resource_group.this.name
+  location            = azurerm_resource_group.this.location
+  # The workspace has shared-key auth disabled, which the log-analytics
+  # destination needs, so logs go through Azure Monitor and the diagnostic
+  # setting below.
+  logs_destination = "azure-monitor"
+  tags             = merge(local.tags, { component = "scheduler" })
+}
+
+resource "azurerm_monitor_diagnostic_setting" "scheduler_environment" {
+  count = local.scheduler_enabled ? 1 : 0
+
+  name                           = "${local.base}-cae-diagnostics"
+  target_resource_id             = azurerm_container_app_environment.this[0].id
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.this.id
+  log_analytics_destination_type = "Dedicated"
+
+  enabled_log {
+    category_group = "allLogs"
+  }
+}
+
+# The scheduler job gets its own identity that can read only the cron secret,
+# not the database URL or other secrets the Web App identity can read.
+resource "azurerm_user_assigned_identity" "scheduler" {
+  count = local.scheduler_enabled ? 1 : 0
+
+  name                = "${local.base}-scheduler-id"
+  resource_group_name = azurerm_resource_group.this.name
+  location            = azurerm_resource_group.this.location
+  tags                = merge(local.tags, { component = "scheduler" })
+}
+
+resource "azurerm_role_assignment" "scheduler_cron_secret_user" {
+  count = local.scheduler_enabled ? 1 : 0
+
+  scope                = azurerm_key_vault_secret.scheduler_cron.resource_versionless_id
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = azurerm_user_assigned_identity.scheduler[0].principal_id
+  principal_type       = "ServicePrincipal"
 }
 
 resource "random_password" "scheduler_cron" {
-  count = local.scheduler_enabled ? 1 : 0
-
   length           = 48
   special          = true
   override_special = "_%@"
 }
 
 resource "azurerm_key_vault_secret" "scheduler_cron" {
-  count = local.scheduler_enabled ? 1 : 0
-
   name             = "omnipost-scheduler-cron-secret"
-  value_wo         = random_password.scheduler_cron[0].result
-  value_wo_version = 1
+  value_wo         = random_password.scheduler_cron.result
+  value_wo_version = local.secret_versions.scheduler_cron
   key_vault_id     = azurerm_key_vault.this.id
   content_type     = "Bearer secret for the recurring scheduler processor"
   tags             = merge(local.tags, { component = "scheduler" })
@@ -452,13 +495,13 @@ resource "azurerm_container_app_job" "scheduler" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.web_key_vault.id]
+    identity_ids = [azurerm_user_assigned_identity.scheduler[0].id]
   }
 
   secret {
     name                = "cron-secret"
-    identity            = azurerm_user_assigned_identity.web_key_vault.id
-    key_vault_secret_id = azurerm_key_vault_secret.scheduler_cron[0].versionless_id
+    identity            = azurerm_user_assigned_identity.scheduler[0].id
+    key_vault_secret_id = azurerm_key_vault_secret.scheduler_cron.versionless_id
   }
 
   schedule_trigger_config {
@@ -491,5 +534,5 @@ resource "azurerm_container_app_job" "scheduler" {
     }
   }
 
-  depends_on = [azurerm_role_assignment.web_identity_key_vault_secrets_user]
+  depends_on = [azurerm_role_assignment.scheduler_cron_secret_user]
 }

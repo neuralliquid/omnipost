@@ -51,6 +51,7 @@ env:
   RESOURCE_GROUP: cel-prod-omnipost-rg
   APP_NAME: cel-prod-omnipost-web
   KEY_VAULT_NAME: cel-prod-omnipost-kv
+  POSTGRES_SERVER_NAME: cel-prod-omnipost-psql
   DEPLOY_ENVIRONMENT: celladore-prod
   SLUICE_GATEWAY_URL: https://litellm.sluice.celladoresystems.com
   # Baked into the build (sitemap, robots, OAuth callbacks). Set the repo variable
@@ -135,6 +136,16 @@ jobs:
             -backend-config="use_azuread_auth=true" \
             -backend-config="use_oidc=true"
 
+      # Set CELLADORE_IMPORT_RESOURCE_GROUP=true when cel-prod-omnipost-rg was
+      # created ahead of time, so Terraform adopts it instead of failing.
+      - name: Import pre-created resource group
+        if: ${{ vars.CELLADORE_IMPORT_RESOURCE_GROUP == 'true' }}
+        run: |
+          if ! terraform -chdir=$TF_DIR state list | grep -qx 'azurerm_resource_group.this'; then
+            terraform -chdir=$TF_DIR import -input=false azurerm_resource_group.this \
+              "/subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}"
+          fi
+
       - name: Terraform Plan
         run: terraform -chdir=$TF_DIR plan -no-color -input=false -out=tfplan
 
@@ -186,11 +197,9 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec prisma generate
-          pnpm run type-check
-          pnpm run lint
           pnpm run build
           pnpm run db:migrate:deploy
-          pnpm test
+          pnpm check-all
         env:
           APP_COMMIT: ${{ github.sha }}
           APP_ENVIRONMENT: ${{ env.DEPLOY_ENVIRONMENT }}
@@ -264,6 +273,25 @@ jobs:
           tenant-id: ${{ secrets.CELLADORE_AZURE_TENANT_ID }}
           subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
 
+      # GitHub-hosted runners are not always on Azure, so the AllowAzureServices
+      # rule does not cover them. Open the firewall to this runner only for the
+      # migration and remove the rule afterwards, whatever happens.
+      - name: Allow this runner through the database firewall
+        id: db_firewall
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_ip="$(curl -fsS --max-time 10 https://api.ipify.org)"
+          rule="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          az postgres flexible-server firewall-rule create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$POSTGRES_SERVER_NAME" \
+            --rule-name "$rule" \
+            --start-ip-address "$runner_ip" \
+            --end-ip-address "$runner_ip" \
+            --output none
+          echo "rule=$rule" >> "$GITHUB_OUTPUT"
+
       - name: Apply database migrations
         shell: bash
         run: |
@@ -275,6 +303,15 @@ jobs:
             --output tsv)"
           echo "::add-mask::${DATABASE_URL}"
           DATABASE_URL="${DATABASE_URL}" pnpm --dir source run db:migrate:deploy
+
+      - name: Remove the runner's database firewall rule
+        if: ${{ always() && steps.db_firewall.outputs.rule != '' }}
+        run: |
+          az postgres flexible-server firewall-rule delete \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$POSTGRES_SERVER_NAME" \
+            --rule-name "${{ steps.db_firewall.outputs.rule }}" \
+            --yes --output none
 
       # Optional integrations: each is wired only when its secrets are already
       # in Key Vault, so a first deploy works without them.
