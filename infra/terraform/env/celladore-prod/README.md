@@ -62,8 +62,8 @@ hand.
    - `omnipost-sluice-api-key`: OmniPost's virtual key on Celladore Sluice
    - `X-CLIENT-ID`, `X-CLIENT-SECRET`: X OAuth app
    - `MYSTIRA-IDENTITY-CLIENT-SECRET` if sign-in uses a confidential client
-   Set the non-secret `MYSTIRA_IDENTITY_*` app settings on the Web App the same
-   way they are set on `nl-dev-omnipost-web`.
+   - the non-secret `MYSTIRA_IDENTITY_*` values go on the Web App as app
+     settings, the same way they are set on `nl-dev-omnipost-web`
 4. Dispatch with `action=deploy`. It builds, runs Prisma migrations against the
    new database, deploys, and only passes when
    `https://cel-prod-omnipost-web.azurewebsites.net/api/health` reports this
