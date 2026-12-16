@@ -38,12 +38,13 @@ locals {
 
   # value_wo is not stored in state, so Terraform only rewrites a secret when
   # value_wo_version changes. Derive each version from its value so a changed
-  # input (for example a new database name) updates the stored secret.
+  # input (for example a new database name) updates the stored secret. 48 bits
+  # of the hash keep the number exact, and adding 1 keeps it at least 1.
   secret_versions = {
-    jwt_secret                    = parseint(substr(sha256(random_password.jwt_secret.result), 0, 8), 16)
-    platform_token_encryption_key = parseint(substr(sha256(random_id.platform_token_encryption_key.b64_std), 0, 8), 16)
-    app_database_url              = parseint(substr(sha256(local.app_postgresql_url), 0, 8), 16)
-    scheduler_cron                = parseint(substr(sha256(random_password.scheduler_cron.result), 0, 8), 16)
+    jwt_secret                    = 1 + parseint(substr(sha256(random_password.jwt_secret.result), 0, 12), 16)
+    platform_token_encryption_key = 1 + parseint(substr(sha256(random_id.platform_token_encryption_key.b64_std), 0, 12), 16)
+    app_database_url              = 1 + parseint(substr(sha256(local.app_postgresql_url), 0, 12), 16)
+    scheduler_cron                = 1 + parseint(substr(sha256(random_password.scheduler_cron.result), 0, 12), 16)
   }
 }
 
