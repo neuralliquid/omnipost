@@ -1,8 +1,8 @@
 name: Azure Web App - Node.js CI/CD
 
+# The NeuralLiquid Web App this deploys to has been deleted, so it no longer runs
+# on every push to main. Celladore uses deploy-celladore.yml.
 on:
-  push:
-    branches: ['main']
   workflow_dispatch:
     inputs:
       environment:
