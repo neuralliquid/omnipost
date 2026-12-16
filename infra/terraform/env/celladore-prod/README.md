@@ -2,8 +2,8 @@
 
 This stack runs OmniPost on the replacement Celladore subscription
 (`celladore-sub`, `9703d718-09b0-42ce-8e80-5534ba074514`), alongside Mill and
-the other Celladore products. The NeuralLiquid runtime in `../dev` is untouched
-and keeps serving `omnipost.neuralliquid.ai` until this one is verified.
+the other Celladore products. It replaces the NeuralLiquid runtime described
+by `../dev`, whose Azure resources have been deleted.
 
 All Azure steps run through `.github/workflows/deploy-celladore.yml` by manual
 dispatch. Merging this stack changes nothing in Azure.
@@ -53,6 +53,9 @@ hand.
      `CELLADORE_OPERATOR_PRINCIPAL_OBJECT_ID`, and
      `CELLADORE_TF_STATE_RESOURCE_GROUP`,
      `CELLADORE_TF_STATE_STORAGE_ACCOUNT`, `CELLADORE_TF_STATE_CONTAINER`
+   - optional variable `CELLADORE_PUBLIC_SITE_URL`: the public URL baked into
+     the build for the sitemap, robots and OAuth callbacks. It defaults to
+     `https://cel-prod-omnipost-web.azurewebsites.net`
 
 ## Rollout
 
@@ -73,9 +76,8 @@ hand.
    `az webapp show -g cel-prod-omnipost-rg -n cel-prod-omnipost-web --query customDomainVerificationId -o tsv`.
    Apply it and confirm both resolve.
 6. Set `enable_custom_hostname = true`, then plan and apply again. Certificate
-   issuance can take several minutes.
+   issuance can take several minutes. Then set the repository variable
+   `CELLADORE_PUBLIC_SITE_URL` to `https://omnipost.celladoresystems.com`.
 7. Add `https://omnipost.celladoresystems.com/...` callbacks to the X OAuth app
-   and the Mystira Identity client, then deploy again so
-   `X_OAUTH_REDIRECT_URI` picks up the new hostname.
-8. Only after the new hostname is verified: decide separately whether to
-   redirect or retire `omnipost.neuralliquid.ai` and the `../dev` resources.
+   and the Mystira Identity client, then deploy again so the build and
+   `X_OAUTH_REDIRECT_URI` pick up the new hostname.

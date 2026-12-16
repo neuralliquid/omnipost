@@ -47,6 +47,9 @@ env:
   KEY_VAULT_NAME: cel-prod-omnipost-kv
   DEPLOY_ENVIRONMENT: celladore-prod
   SLUICE_GATEWAY_URL: https://litellm.sluice.celladoresystems.com
+  # Baked into the build (sitemap, robots, OAuth callbacks). Set the repo variable
+  # CELLADORE_PUBLIC_SITE_URL once the custom hostname is live.
+  PUBLIC_SITE_URL: ${{ vars.CELLADORE_PUBLIC_SITE_URL || 'https://cel-prod-omnipost-web.azurewebsites.net' }}
 
 jobs:
   validate:
@@ -185,6 +188,8 @@ jobs:
         env:
           APP_COMMIT: ${{ github.sha }}
           APP_ENVIRONMENT: ${{ env.DEPLOY_ENVIRONMENT }}
+          NEXT_PUBLIC_SITE_URL: ${{ env.PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_APP_URL: ${{ env.PUBLIC_SITE_URL }}
           JWT_SECRET: test-secret-key-for-deployment-ci
           DATABASE_URL: postgresql://omnipost:omnipost@localhost:5432/omnipost_ci?sslmode=disable
 
