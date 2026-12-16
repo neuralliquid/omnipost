@@ -1,0 +1,398 @@
+name: Celladore Deploy (celladore-sub)
+
+# OmniPost on the replacement celladore-sub (9703d718-09b0-42ce-8e80-5534ba074514).
+#
+# Nothing here touches Azure on a push or merge. Pull requests only run an
+# offline `terraform validate`. Every Azure step is a manual dispatch:
+#   action=plan    Terraform plan against celladore-sub
+#   action=apply   Terraform plan + apply (GitHub environment `celladore-prod`)
+#   action=deploy  Build, run migrations, deploy the app package, verify health
+#
+# One-time setup this workflow assumes (see
+# infra/terraform/env/celladore-prod/README.md):
+#   secrets.CELLADORE_AZURE_CLIENT_ID / secrets.CELLADORE_AZURE_TENANT_ID
+#     OIDC app registration federated for this repo's `celladore-prod`
+#     environment, with roles on celladore-sub.
+#   vars.CELLADORE_DEPLOYMENT_PRINCIPAL_OBJECT_ID (and optionally
+#     vars.CELLADORE_OPERATOR_PRINCIPAL_OBJECT_ID)
+#   vars.CELLADORE_TF_STATE_RESOURCE_GROUP / _STORAGE_ACCOUNT / _CONTAINER
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'What to run against celladore-sub'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - apply
+          - deploy
+  pull_request:
+    paths:
+      - 'infra/terraform/env/celladore-prod/**'
+      - '.github/workflows/deploy-celladore.yml'
+
+permissions:
+  contents: read
+
+# Manual plan/apply/deploy runs touch the same Azure resources, so they queue
+# instead of overlapping. Pull request validation runs get their own group.
+concurrency:
+  group: deploy-celladore-${{ github.event_name == 'pull_request' && github.ref || 'azure' }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '20.x'
+  AZURE_SUBSCRIPTION_ID: '9703d718-09b0-42ce-8e80-5534ba074514'
+  TF_DIR: infra/terraform/env/celladore-prod
+  TF_STATE_KEY: omnipost-prod.terraform.tfstate
+  RESOURCE_GROUP: cel-prod-omnipost-rg
+  APP_NAME: cel-prod-omnipost-web
+  KEY_VAULT_NAME: cel-prod-omnipost-kv
+  POSTGRES_SERVER_NAME: cel-prod-omnipost-psql
+  DEPLOY_ENVIRONMENT: celladore-prod
+  SLUICE_GATEWAY_URL: https://litellm.sluice.celladoresystems.com
+  # Baked into the build (sitemap, robots, OAuth callbacks). Set the repo variable
+  # CELLADORE_PUBLIC_SITE_URL once the custom hostname is live.
+  PUBLIC_SITE_URL: ${{ vars.CELLADORE_PUBLIC_SITE_URL || 'https://cel-prod-omnipost-web.azurewebsites.net' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Format
+        run: terraform -chdir=$TF_DIR fmt -check
+
+      - name: Terraform Init (no backend)
+        run: terraform -chdir=$TF_DIR init -backend=false
+
+      - name: Terraform Validate
+        run: terraform -chdir=$TF_DIR validate
+
+  terraform:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.action == 'plan' || inputs.action == 'apply') }}
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: celladore-prod
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: 'true'
+      ARM_CLIENT_ID: ${{ secrets.CELLADORE_AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.CELLADORE_AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: '9703d718-09b0-42ce-8e80-5534ba074514'
+      TF_VAR_deployment_principal_object_id: ${{ vars.CELLADORE_DEPLOYMENT_PRINCIPAL_OBJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check one-time setup
+        shell: bash
+        env:
+          STATE_RG: ${{ vars.CELLADORE_TF_STATE_RESOURCE_GROUP }}
+          STATE_SA: ${{ vars.CELLADORE_TF_STATE_STORAGE_ACCOUNT }}
+          STATE_CONTAINER: ${{ vars.CELLADORE_TF_STATE_CONTAINER }}
+          OPERATOR_OBJECT_ID: ${{ vars.CELLADORE_OPERATOR_PRINCIPAL_OBJECT_ID }}
+        run: |
+          missing=0
+          for name in ARM_CLIENT_ID ARM_TENANT_ID TF_VAR_deployment_principal_object_id STATE_RG STATE_SA STATE_CONTAINER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set. See infra/terraform/env/celladore-prod/README.md."
+              missing=1
+            fi
+          done
+          # Only export the optional operator ID when set; an empty TF_VAR
+          # would reach Terraform as "" instead of the null default.
+          if [ -n "$OPERATOR_OBJECT_ID" ]; then
+            echo "TF_VAR_operator_principal_object_id=$OPERATOR_OBJECT_ID" >> "$GITHUB_ENV"
+          fi
+          exit $missing
+
+      - name: Azure Login
+        uses: azure/login@cb79c773a3cfa27f31f25eb3f677781210c9ce3d # v1
+        with:
+          client-id: ${{ secrets.CELLADORE_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.CELLADORE_AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: |
+          terraform -chdir=$TF_DIR init \
+            -backend-config="subscription_id=${AZURE_SUBSCRIPTION_ID}" \
+            -backend-config="resource_group_name=${{ vars.CELLADORE_TF_STATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.CELLADORE_TF_STATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.CELLADORE_TF_STATE_CONTAINER }}" \
+            -backend-config="key=${TF_STATE_KEY}" \
+            -backend-config="use_azuread_auth=true" \
+            -backend-config="use_oidc=true"
+
+      # Set CELLADORE_IMPORT_RESOURCE_GROUP=true when cel-prod-omnipost-rg was
+      # created ahead of time, so Terraform adopts it instead of failing.
+      - name: Import pre-created resource group
+        if: ${{ vars.CELLADORE_IMPORT_RESOURCE_GROUP == 'true' }}
+        run: |
+          if ! terraform -chdir=$TF_DIR state list | grep -qx 'azurerm_resource_group.this'; then
+            terraform -chdir=$TF_DIR import -input=false azurerm_resource_group.this \
+              "/subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}"
+          fi
+
+      - name: Terraform Plan
+        run: terraform -chdir=$TF_DIR plan -no-color -input=false -out=tfplan
+
+      - name: Terraform Apply
+        if: ${{ inputs.action == 'apply' }}
+        run: terraform -chdir=$TF_DIR apply -input=false -auto-approve tfplan
+
+      - name: Show DNS values for celladore-org
+        if: ${{ inputs.action == 'apply' }}
+        run: |
+          echo "## DNS values for celladore/celladore-org" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CNAME target: \`$(terraform -chdir=$TF_DIR output -raw web_app_default_hostname)\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- asuid TXT value: read with \`az webapp show -g $RESOURCE_GROUP -n $APP_NAME --query customDomainVerificationId -o tsv\`" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'deploy' }}
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: omnipost
+          POSTGRES_PASSWORD: omnipost
+          POSTGRES_DB: omnipost_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U omnipost -d omnipost_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install, build, and test
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec prisma generate
+          pnpm run build
+          pnpm run db:migrate:deploy
+          pnpm check-all
+        env:
+          APP_COMMIT: ${{ github.sha }}
+          APP_ENVIRONMENT: ${{ env.DEPLOY_ENVIRONMENT }}
+          NEXT_PUBLIC_SITE_URL: ${{ env.PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_APP_URL: ${{ env.PUBLIC_SITE_URL }}
+          JWT_SECRET: test-secret-key-for-deployment-ci
+          DATABASE_URL: postgresql://omnipost:omnipost@localhost:5432/omnipost_ci?sslmode=disable
+
+      - name: Prepare deployment package
+        run: |
+          mkdir -p deploy
+          cp -r .next/standalone/. deploy/
+          mkdir -p deploy/.next/static
+          cp -r .next/static/. deploy/.next/static/
+          cp -r public deploy/public || true
+          cp -r data deploy/data || true
+          if [ -f deploy/package.json ]; then
+            node -e "const pkg = require('./deploy/package.json'); pkg.scripts = pkg.scripts || {}; pkg.scripts.start = 'node server.js'; require('fs').writeFileSync('./deploy/package.json', JSON.stringify(pkg, null, 2));"
+          fi
+          cp startup.sh deploy/
+          chmod +x deploy/startup.sh
+          du -sh deploy/
+
+      - name: Zip artifact for deployment
+        run: cd deploy && zip -r ../node-app.zip .
+
+      - name: Upload artifact for deployment job
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-app-celladore
+          path: node-app.zip
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: celladore-prod
+      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+        with:
+          package_json_file: source/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+          cache-dependency-path: source/pnpm-lock.yaml
+
+      - name: Install migration dependencies
+        run: pnpm --dir source install --frozen-lockfile --prod --ignore-scripts
+
+      - name: Download artifact from build job
+        uses: actions/download-artifact@v4
+        with:
+          name: node-app-celladore
+
+      - name: Azure Login
+        uses: azure/login@cb79c773a3cfa27f31f25eb3f677781210c9ce3d # v1
+        with:
+          client-id: ${{ secrets.CELLADORE_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.CELLADORE_AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      # GitHub-hosted runners are not always on Azure, so the AllowAzureServices
+      # rule does not cover them. Open the firewall to this runner only for the
+      # migration and remove the rule afterwards, whatever happens.
+      - name: Allow this runner through the database firewall
+        id: db_firewall
+        shell: bash
+        run: |
+          set -euo pipefail
+          rule="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # Record the name first so cleanup runs even if the create call fails
+          # after Azure has made the rule.
+          echo "rule=$rule" >> "$GITHUB_OUTPUT"
+          runner_ip="$(curl -fsS --max-time 10 https://api.ipify.org)"
+          az postgres flexible-server firewall-rule create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$POSTGRES_SERVER_NAME" \
+            --rule-name "$rule" \
+            --start-ip-address "$runner_ip" \
+            --end-ip-address "$runner_ip" \
+            --output none
+
+      - name: Apply database migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$(az keyvault secret show \
+            --vault-name "$KEY_VAULT_NAME" \
+            --name omnipost-database-url \
+            --query value \
+            --output tsv)"
+          echo "::add-mask::${DATABASE_URL}"
+          # A new firewall rule can take a few minutes to take effect, so retry
+          # while Prisma reports the server unreachable (P1001), up to ~5 minutes.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if DATABASE_URL="${DATABASE_URL}" pnpm --dir source run db:migrate:deploy 2>&1 | tee migrate.log; then
+              exit 0
+            fi
+            if ! grep -q 'P1001' migrate.log || [ "$attempt" -eq 10 ]; then
+              exit 1
+            fi
+            echo "Database not reachable yet (attempt $attempt); retrying in 30s."
+            sleep 30
+          done
+
+      - name: Remove the runner's database firewall rule
+        if: ${{ always() && steps.db_firewall.outputs.rule != '' }}
+        run: |
+          az postgres flexible-server firewall-rule delete \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$POSTGRES_SERVER_NAME" \
+            --rule-name "${{ steps.db_firewall.outputs.rule }}" \
+            --yes --output none
+
+      # Optional integrations: each is wired only when its secrets are already
+      # in Key Vault, so a first deploy works without them.
+      - name: Wire optional Key Vault references
+        shell: bash
+        run: |
+          set -euo pipefail
+          vault_uri="$(az keyvault show --name "$KEY_VAULT_NAME" --query properties.vaultUri --output tsv)"
+          has_secret() {
+            az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name "$1" --query id --output tsv >/dev/null 2>&1
+          }
+          public_host="$(az webapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" \
+            --query "hostNames[?!ends_with(@, '.azurewebsites.net')] | [0]" -o tsv)"
+          if [ -z "$public_host" ] || [ "$public_host" = "None" ]; then
+            public_host="${APP_NAME}.azurewebsites.net"
+          fi
+
+          settings=()
+          if has_secret omnipost-sluice-api-key; then
+            settings+=("SLUICE_GATEWAY_URL=${SLUICE_GATEWAY_URL}")
+            settings+=("SLUICE_API_KEY=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/omnipost-sluice-api-key)")
+          else
+            echo "::warning::omnipost-sluice-api-key is not in Key Vault; Sluice gateway not wired."
+          fi
+          if has_secret X-CLIENT-ID && has_secret X-CLIENT-SECRET; then
+            settings+=("X_CLIENT_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/X-CLIENT-ID)")
+            settings+=("X_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/X-CLIENT-SECRET)")
+            settings+=("X_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/x/callback")
+          else
+            echo "::warning::X OAuth secrets are not in Key Vault; X publishing not wired."
+          fi
+          if has_secret MYSTIRA-IDENTITY-CLIENT-SECRET; then
+            settings+=("MYSTIRA_IDENTITY_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/MYSTIRA-IDENTITY-CLIENT-SECRET)")
+          fi
+
+          if [ ${#settings[@]} -gt 0 ]; then
+            az webapp config appsettings set \
+              --name "$APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --settings "${settings[@]}" \
+              --output none
+          fi
+
+      - name: Deploy to Azure WebApp
+        id: deploy-to-webapp
+        uses: azure/webapps-deploy@657f0700ea5214d56a0400d8ac5e8023c963d25d # v3
+        with:
+          app-name: ${{ env.APP_NAME }}
+          package: node-app.zip
+
+      - name: Verify deployment health
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          sleep 30
+          APP_URL="https://${APP_NAME}.azurewebsites.net"
+          for attempt in 1 2 3 4 5; do
+            HEALTH_JSON=$(curl --silent --show-error --fail "${APP_URL}/api/health" 2>/dev/null | jq -c 'if type == "object" then . else {} end' 2>/dev/null || echo '{}')
+            ACTUAL_COMMIT=$(jq -r '.commit // empty' <<<"$HEALTH_JSON")
+            ACTUAL_ENVIRONMENT=$(jq -r '.environment // empty' <<<"$HEALTH_JSON")
+            if [ "$ACTUAL_COMMIT" = "$EXPECTED_COMMIT" ] && [ "$ACTUAL_ENVIRONMENT" = "$DEPLOY_ENVIRONMENT" ]; then
+              echo "✅ ${APP_URL} serves ${DEPLOY_ENVIRONMENT}/${EXPECTED_COMMIT}"
+              jq '{status, version, commit, builtAt, environment}' <<<"$HEALTH_JSON"
+              exit 0
+            fi
+            echo "Attempt $attempt/5: expected ${DEPLOY_ENVIRONMENT}/${EXPECTED_COMMIT}, observed ${ACTUAL_ENVIRONMENT:-missing}/${ACTUAL_COMMIT:-missing}"
+            sleep 10
+          done
+          echo "❌ Expected deployment artifact was not verified."
+          echo "az webapp log tail --name ${APP_NAME} --resource-group ${RESOURCE_GROUP}"
+          exit 1

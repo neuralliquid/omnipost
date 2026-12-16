@@ -1,5 +1,7 @@
 name: Terraform Dev
 
+# The NeuralLiquid dev resources and their state account have been deleted, so
+# this runs only when dispatched by hand. Celladore uses deploy-celladore.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -11,15 +13,6 @@ on:
         options:
           - plan
           - apply
-  pull_request:
-    paths:
-      - 'infra/terraform/**'
-      - '.github/workflows/terraform-dev.yml'
-  push:
-    branches: ['main']
-    paths:
-      - 'infra/terraform/**'
-      - '.github/workflows/terraform-dev.yml'
 
 permissions:
   contents: read

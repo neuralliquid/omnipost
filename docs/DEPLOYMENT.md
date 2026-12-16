@@ -32,6 +32,15 @@ Organization DNS is owned by `neuralliquid-org`:
 
 Do not create or update `neuralliquid.ai` DNS records from this repo.
 
+## Celladore deployment (in progress)
+
+The NeuralLiquid runtime described above has been deleted, so the URLs and
+resources in the sections above no longer exist. Its replacement on the Celladore
+subscription (`celladore-sub`) is defined in `infra/terraform/env/celladore-prod`
+and deployed by the manually dispatched `.github/workflows/deploy-celladore.yml`.
+Setup and rollout steps are in
+[`infra/terraform/env/celladore-prod/README.md`](../infra/terraform/env/celladore-prod/README.md).
+
 ## Terraform Commands
 
 ```bash
