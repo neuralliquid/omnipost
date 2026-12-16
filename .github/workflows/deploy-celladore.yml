@@ -37,6 +37,12 @@ on:
 permissions:
   contents: read
 
+# Manual plan/apply/deploy runs touch the same Azure resources, so they queue
+# instead of overlapping. Pull request validation runs get their own group.
+concurrency:
+  group: deploy-celladore-${{ github.event_name == 'pull_request' && github.ref || 'azure' }}
+  cancel-in-progress: false
+
 env:
   NODE_VERSION: '20.x'
   AZURE_SUBSCRIPTION_ID: '9703d718-09b0-42ce-8e80-5534ba074514'
