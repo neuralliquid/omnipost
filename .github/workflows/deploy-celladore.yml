@@ -281,8 +281,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          runner_ip="$(curl -fsS --max-time 10 https://api.ipify.org)"
           rule="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # Record the name first so cleanup runs even if the create call fails
+          # after Azure has made the rule.
+          echo "rule=$rule" >> "$GITHUB_OUTPUT"
+          runner_ip="$(curl -fsS --max-time 10 https://api.ipify.org)"
           az postgres flexible-server firewall-rule create \
             --resource-group "$RESOURCE_GROUP" \
             --name "$POSTGRES_SERVER_NAME" \
@@ -290,7 +293,6 @@ jobs:
             --start-ip-address "$runner_ip" \
             --end-ip-address "$runner_ip" \
             --output none
-          echo "rule=$rule" >> "$GITHUB_OUTPUT"
 
       - name: Apply database migrations
         shell: bash
@@ -302,7 +304,18 @@ jobs:
             --query value \
             --output tsv)"
           echo "::add-mask::${DATABASE_URL}"
-          DATABASE_URL="${DATABASE_URL}" pnpm --dir source run db:migrate:deploy
+          # A new firewall rule can take a few minutes to take effect, so retry
+          # while Prisma reports the server unreachable (P1001), up to ~5 minutes.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if DATABASE_URL="${DATABASE_URL}" pnpm --dir source run db:migrate:deploy 2>&1 | tee migrate.log; then
+              exit 0
+            fi
+            if ! grep -q 'P1001' migrate.log || [ "$attempt" -eq 10 ]; then
+              exit 1
+            fi
+            echo "Database not reachable yet (attempt $attempt); retrying in 30s."
+            sleep 30
+          done
 
       - name: Remove the runner's database firewall rule
         if: ${{ always() && steps.db_firewall.outputs.rule != '' }}
