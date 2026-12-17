@@ -57,6 +57,24 @@ describe('campaign persistence contracts', () => {
     ]);
   });
 
+  test('rejects landing URLs that are not valid HTTPS addresses without throwing', () => {
+    const withLanding = (landingUrl: string) => ({
+      ...(JSON.parse(JSON.stringify(omnipostXCampaignSeed)) as typeof omnipostXCampaignSeed),
+      tracking: { landingUrl, utmCampaign: 'spring_launch' },
+    });
+
+    expect(campaignSnapshotSchema.safeParse(withLanding('https://example.com/')).success).toBe(
+      true
+    );
+    for (const landingUrl of ['https://', 'not a url', 'http://example.com/']) {
+      let result: ReturnType<typeof campaignSnapshotSchema.safeParse> | undefined;
+      expect(() => {
+        result = campaignSnapshotSchema.safeParse(withLanding(landingUrl));
+      }).not.toThrow();
+      expect(result?.success).toBe(false);
+    }
+  });
+
   test('PostgreSQL baseline preserves campaign history and legacy users', () => {
     const migration = readFileSync(
       path.join(
