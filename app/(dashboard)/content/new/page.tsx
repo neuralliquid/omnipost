@@ -117,20 +117,23 @@ export function ContentCreatePage() {
 
     void apiClient
       .get<{
-        connections: {
-          twitter: { connected: boolean; configured: boolean; status: string };
-        };
+        connections: Record<
+          string,
+          { connected: boolean; configured: boolean; status: string } | undefined
+        >;
       }>('/api/platforms/connections')
       .then(response => {
-        const xReady =
-          response.connections.twitter.connected &&
-          response.connections.twitter.configured &&
-          response.connections.twitter.status === 'connected';
+        const isReady = (slug: string) => {
+          const connection = response.connections[slug];
+          return Boolean(
+            connection?.connected && connection.configured && connection.status === 'connected'
+          );
+        };
         setPlatformStates(previous =>
           previous.map(platform => ({
             ...platform,
-            connected: platform.slug === 'twitter' && xReady,
-            enabled: platform.slug === 'twitter' && xReady,
+            connected: isReady(platform.slug),
+            enabled: isReady(platform.slug),
           }))
         );
       })

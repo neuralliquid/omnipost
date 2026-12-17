@@ -113,7 +113,8 @@ function StepCreatePost({
         <legend>Select platforms</legend>
         {!platforms.some(platform => platform.connected) && (
           <p className={styles.stepDescription}>
-            No supported platform is connected. Return to Platform Connections to connect X.
+            No supported platform is connected. Return to Platform Connections to connect X or
+            LinkedIn.
           </p>
         )}
         {platforms
@@ -188,21 +189,21 @@ export default function OnboardingPage() {
     if (!isAuthenticated) return;
     void apiClient
       .get<{
-        connections: {
-          twitter: { connected: boolean; configured: boolean; status: string };
-        };
+        connections: Record<
+          string,
+          { connected: boolean; configured: boolean; status: string } | undefined
+        >;
       }>('/api/platforms/connections')
       .then(response => {
-        const xReady =
-          response.connections.twitter.connected &&
-          response.connections.twitter.configured &&
-          response.connections.twitter.status === 'connected';
+        const isReady = (slug: string) => {
+          const connection = response.connections[slug];
+          return Boolean(
+            connection?.connected && connection.configured && connection.status === 'connected'
+          );
+        };
+        const xReady = isReady('twitter');
         setPlatforms(current =>
-          current.map(platform =>
-            platform.id === 'twitter'
-              ? { ...platform, connected: xReady }
-              : { ...platform, connected: false }
-          )
+          current.map(platform => ({ ...platform, connected: isReady(platform.id) }))
         );
         setSelectedPlatforms(current =>
           xReady && current.has('twitter') ? new Set(['twitter']) : new Set()

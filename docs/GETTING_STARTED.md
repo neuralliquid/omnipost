@@ -111,6 +111,22 @@ To publish to social platforms, you need API credentials for each one. Add these
    base64-encoded 32-byte `PLATFORM_TOKEN_ENCRYPTION_KEY` in `.env.local`
 4. Open **Settings → Platform Connections** and authorize the X account.
 
+### LinkedIn (member profile posts)
+
+1. Create an app at the LinkedIn Developer Portal, associate it with a LinkedIn
+   Page, and add the **Share on LinkedIn** and **Sign In with LinkedIn using
+   OpenID Connect** products
+2. Add the authorized redirect URL
+   `http://localhost:3000/api/platforms/linkedin/callback`
+3. Set `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_OAUTH_REDIRECT_URI`
+   and `PLATFORM_TOKEN_ENCRYPTION_KEY` in `.env.local`
+4. The person whose profile should post opens **Settings → Platform
+   Connections** and connects LinkedIn. Posts go to that member's own feed.
+   LinkedIn tokens last about 60 days, after which the card asks to reconnect.
+
+Company Page posting needs LinkedIn's vetted Community Management access and
+is not built yet.
+
 OmniPost requests `tweet.read`, `tweet.write`, `users.read`, and
 `offline.access` through Authorization Code with S256 PKCE. Tokens are encrypted
 before persistence and are never returned to the browser. An app-only bearer

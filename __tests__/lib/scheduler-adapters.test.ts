@@ -79,7 +79,6 @@ describe('Scheduler platform adapters', () => {
       'custom-channel',
       'facebook',
       'instagram',
-      'linkedin',
       'pinterest',
       'tiktok',
     ]);

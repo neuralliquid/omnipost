@@ -2,15 +2,43 @@ import { getPlatformBySlug } from '@/lib/config/platforms';
 import { isPlatformTokenEncryptionConfigured } from '@/lib/platforms/x/crypto';
 import { isXOAuthClientConfigured } from '@/lib/platforms/x/oauth';
 import { getXConnectionStatus } from '@/lib/platforms/x/repository';
+import { isLinkedInOAuthClientConfigured } from '@/lib/platforms/linkedin/oauth';
+import { getLinkedInConnectionStatus } from '@/lib/platforms/linkedin/repository';
+
+export type LivePublishingPlatform = 'twitter' | 'linkedin';
 
 export type PublishReadiness =
-  | { canPublish: true; platform: 'twitter' }
+  | { canPublish: true; platform: LivePublishingPlatform }
   | {
       canPublish: false;
       platform: string;
       reason: 'unknown' | 'coming_soon' | 'unconfigured' | 'disconnected';
       message: string;
     };
+
+const LIVE_PLATFORMS: Record<
+  LivePublishingPlatform,
+  {
+    label: string;
+    isConfigured: () => boolean;
+    isConnected: (userId: string) => Promise<boolean>;
+  }
+> = {
+  twitter: {
+    label: 'X',
+    isConfigured: isXOAuthClientConfigured,
+    isConnected: async userId => (await getXConnectionStatus(userId)).connected,
+  },
+  linkedin: {
+    label: 'LinkedIn',
+    isConfigured: isLinkedInOAuthClientConfigured,
+    isConnected: async userId => (await getLinkedInConnectionStatus(userId)).connected,
+  },
+};
+
+function isLivePlatform(slug: string): slug is LivePublishingPlatform {
+  return Object.prototype.hasOwnProperty.call(LIVE_PLATFORMS, slug);
+}
 
 export async function getPublishReadiness(
   userId: string,
@@ -26,7 +54,7 @@ export async function getPublishReadiness(
       message: 'This publishing platform is not supported',
     };
   }
-  if (platform.comingSoon || platform.slug !== 'twitter') {
+  if (platform.comingSoon || !isLivePlatform(platform.slug)) {
     return {
       canPublish: false,
       platform: platform.slug,
@@ -34,22 +62,22 @@ export async function getPublishReadiness(
       message: `${platform.name} publishing is coming soon`,
     };
   }
-  if (!isXOAuthClientConfigured() || !isPlatformTokenEncryptionConfigured()) {
+  const live = LIVE_PLATFORMS[platform.slug];
+  if (!live.isConfigured() || !isPlatformTokenEncryptionConfigured()) {
     return {
       canPublish: false,
       platform: platform.slug,
       reason: 'unconfigured',
-      message: 'X publishing is not configured',
+      message: `${live.label} publishing is not configured`,
     };
   }
-  const connection = await getXConnectionStatus(userId);
-  if (!connection.connected) {
+  if (!(await live.isConnected(userId))) {
     return {
       canPublish: false,
       platform: platform.slug,
       reason: 'disconnected',
-      message: 'Connect X before publishing',
+      message: `Connect ${live.label} before publishing`,
     };
   }
-  return { canPublish: true, platform: 'twitter' };
+  return { canPublish: true, platform: platform.slug };
 }

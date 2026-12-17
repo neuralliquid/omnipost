@@ -12,6 +12,9 @@ import {
 } from './types';
 import { getPlatformConfig } from '@/lib/config/platforms';
 import { getValidXAccessToken } from '@/lib/platforms/x/repository';
+import { LinkedInRequestError } from '@/lib/platforms/linkedin/oauth';
+import { publishLinkedInMemberPost } from '@/lib/platforms/linkedin/posts';
+import { getLinkedInPublishingAccount } from '@/lib/platforms/linkedin/repository';
 import { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { generatePlatformPostId } from '@/lib/utils/id';
 
@@ -352,48 +355,43 @@ export class TwitterAdapter extends BasePlatformAdapter {
 export class LinkedInAdapter extends BasePlatformAdapter {
   platformId = 'linkedin';
 
+  constructor(
+    private readonly resolveAccount: typeof getLinkedInPublishingAccount = getLinkedInPublishingAccount,
+    private readonly publishPost: typeof publishLinkedInMemberPost = publishLinkedInMemberPost
+  ) {
+    super();
+  }
+
   getMaxLength(): number {
     return 3000;
   }
 
-  async publish(content: ScheduledJob['content']): Promise<PlatformPublishResult> {
-    const config = getPlatformConfig('linkedin');
-
-    if (config?.apiKey && process.env.NODE_ENV === 'production') {
-      return this.publishToLinkedIn(content, config);
+  async publish(
+    content: ScheduledJob['content'],
+    context?: PlatformPublishContext
+  ): Promise<PlatformPublishResult> {
+    if (process.env.NODE_ENV === 'production') {
+      if (!context?.userId) throw new Error('LinkedIn account owner is required');
+      const account = await this.resolveAccount(context.userId);
+      try {
+        const post = await this.publishPost({
+          accessToken: account.accessToken,
+          memberId: account.memberId,
+          text: this.formatContent(content),
+        });
+        return { id: post.id, url: post.url, platformData: { id: post.id } };
+      } catch (error) {
+        if (error instanceof LinkedInRequestError) {
+          throw new PlatformHttpError('LinkedIn', error.status, error.providerMessage);
+        }
+        throw error;
+      }
     }
-    this.assertProductionCredentials(config);
 
     return this.simulatePublish(content, 'LinkedIn');
   }
 
-  private async publishToLinkedIn(
-    content: ScheduledJob['content'],
-    config: { apiUrl: string; apiKey: string; timeoutMs?: number }
-  ): Promise<PlatformPublishResult> {
-    const data = await fetchWithTimeout<{ id: string }>({
-      url: config.apiUrl,
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: {
-        text: this.formatContent(content),
-        visibility: 'PUBLIC',
-      },
-      timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      platformName: 'LinkedIn',
-    });
-
-    return {
-      id: data.id,
-      url: `https://www.linkedin.com/feed/update/${data.id}`,
-      platformData: data,
-    };
-  }
-
-  private formatContent(content: ScheduledJob['content']): string {
+  formatContent(content: ScheduledJob['content']): string {
     let text = content.text;
 
     // LinkedIn prefers fewer hashtags

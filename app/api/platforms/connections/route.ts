@@ -6,6 +6,8 @@ import { isPlatformTokenEncryptionConfigured } from '@/lib/platforms/x/crypto';
 import { isXOAuthClientConfigured } from '@/lib/platforms/x/oauth';
 import { getXConnectionStatus } from '@/lib/platforms/x/repository';
 import { getPlatformCapacitySignals } from '@/lib/platforms/capacity';
+import { isLinkedInOAuthClientConfigured } from '@/lib/platforms/linkedin/oauth';
+import { getLinkedInConnectionStatus } from '@/lib/platforms/linkedin/repository';
 
 export const GET = withRateLimit(
   withErrorHandling(async () => {
@@ -17,9 +19,13 @@ export const GET = withRateLimit(
       ...(await getXConnectionStatus(userId)),
       configured: isXOAuthClientConfigured() && isPlatformTokenEncryptionConfigured(),
     };
+    const linkedin = {
+      ...(await getLinkedInConnectionStatus(userId)),
+      configured: isLinkedInOAuthClientConfigured() && isPlatformTokenEncryptionConfigured(),
+    };
     const capacity = await getPlatformCapacitySignals(userId);
     return NextResponse.json(
-      { connections: { twitter: x }, capacity },
+      { connections: { twitter: x, linkedin }, capacity },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   }),

@@ -43,7 +43,6 @@ export const platforms: Platform[] = [
     name: 'LinkedIn',
     slug: 'linkedin',
     description: 'LinkedIn professional network',
-    comingSoon: true,
   },
   { id: 4, name: 'X', slug: 'twitter', description: 'X social network' },
   {
@@ -90,10 +89,10 @@ export const platformConfigurations: Record<string, PlatformConfig> = {
     capabilities: ['image', 'video'],
   },
   linkedin: {
-    apiUrl: 'https://api.linkedin.com/publish',
-    apiKey: process.env.LINKEDIN_API_KEY || '',
-    required: true,
-    capabilities: ['text', 'image', 'article'],
+    apiUrl: 'https://api.linkedin.com/rest/posts',
+    apiKey: '',
+    required: false,
+    capabilities: ['text'],
   },
   twitter: {
     apiUrl: process.env.TWITTER_API_URL || 'https://api.x.com/2/tweets',

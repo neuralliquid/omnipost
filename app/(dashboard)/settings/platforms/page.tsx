@@ -1,7 +1,7 @@
 /**
  * Platform Connections Settings Page
  *
- * X uses a server-owned OAuth lifecycle. Tokens never enter browser state.
+ * X and LinkedIn use a server-owned OAuth lifecycle. Tokens never enter browser state.
  */
 
 'use client';
@@ -17,8 +17,10 @@ import { platformOperationalProfiles } from '@/lib/platforms/operational-profile
 import { useAnalytics } from '@/hooks/useAnalytics';
 import styles from '@/styles/PlatformSettings.module.css';
 
+type ConnectablePlatform = 'twitter' | 'linkedin';
+
 interface PlatformConnection {
-  platform: 'twitter';
+  platform: ConnectablePlatform;
   connected: boolean;
   configured: boolean;
   status: 'connected' | 'expired' | 'revoked';
@@ -31,6 +33,7 @@ interface PlatformConnection {
 interface PlatformConnectionsResponse {
   connections: {
     twitter: PlatformConnection;
+    linkedin?: PlatformConnection;
   };
   capacity: PlatformCapacitySignals;
 }
@@ -58,6 +61,28 @@ function getIconColorClass(slug: string): string {
 }
 
 const settingsPlatforms = platforms.filter(platform => platform.slug !== 'custom-channel');
+
+const CONNECTABLE: Record<
+  ConnectablePlatform,
+  { label: string; connectPath: string; disconnectPath: string; outcomeParam: string }
+> = {
+  twitter: {
+    label: 'X',
+    connectPath: '/api/platforms/x/connect',
+    disconnectPath: '/api/platforms/x',
+    outcomeParam: 'xConnection',
+  },
+  linkedin: {
+    label: 'LinkedIn',
+    connectPath: '/api/platforms/linkedin/connect',
+    disconnectPath: '/api/platforms/linkedin',
+    outcomeParam: 'linkedinConnection',
+  },
+};
+
+function isConnectable(slug: string): slug is ConnectablePlatform {
+  return slug === 'twitter' || slug === 'linkedin';
+}
 
 export function PlatformSettingsPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -93,49 +118,58 @@ export function PlatformSettingsPage() {
   }, [isAuthenticated, isLoading, loadConnections, router]);
 
   useEffect(() => {
-    const outcome = searchParams.get('xConnection');
-    if (outcome === 'success') {
-      track('platform_connected', { platformName: 'X' });
-    } else if (outcome === 'denied') {
-      setOperationError('X authorization was cancelled.');
-    } else if (outcome === 'invalid') {
-      setOperationError('The X authorization request expired or could not be verified.');
-    } else if (outcome === 'failed') {
-      setOperationError('X could not be connected. Please try again.');
+    let handled = false;
+    for (const { label, outcomeParam } of Object.values(CONNECTABLE)) {
+      const outcome = searchParams.get(outcomeParam);
+      if (!outcome) continue;
+      handled = true;
+      if (outcome === 'success') {
+        track('platform_connected', { platformName: label });
+      } else if (outcome === 'denied') {
+        setOperationError(`${label} authorization was cancelled.`);
+      } else if (outcome === 'invalid') {
+        setOperationError(`The ${label} authorization request expired or could not be verified.`);
+      } else if (outcome === 'failed') {
+        setOperationError(`${label} could not be connected. Please try again.`);
+      }
     }
-    if (outcome) router.replace('/settings/platforms');
+    if (handled) router.replace('/settings/platforms');
   }, [router, searchParams, track]);
 
   const handleConnect = useCallback(async (platformSlug: string) => {
-    if (platformSlug !== 'twitter') return;
+    if (!isConnectable(platformSlug)) return;
+    const target = CONNECTABLE[platformSlug];
     setOperationError('');
     try {
-      const response = await apiClient.post<{ authorizationUrl: string }>(
-        '/api/platforms/x/connect'
-      );
+      const response = await apiClient.post<{ authorizationUrl: string }>(target.connectPath);
       globalThis.location.assign(response.authorizationUrl);
     } catch {
-      setOperationError('X authorization could not be started.');
+      setOperationError(`${target.label} authorization could not be started.`);
     }
   }, []);
 
-  const handleDisconnect = useCallback(async () => {
-    setOperationError('');
-    try {
-      const response = await apiClient.delete<{ disconnected: boolean }>('/api/platforms/x');
-      setModal(null);
-      await loadConnections();
-      if (!response.disconnected) {
-        setOperationError(
-          'The X connection changed before it could be disconnected. Review it and try again.'
-        );
-        return;
+  const handleDisconnect = useCallback(
+    async (platformSlug: string) => {
+      if (!isConnectable(platformSlug)) return;
+      const target = CONNECTABLE[platformSlug];
+      setOperationError('');
+      try {
+        const response = await apiClient.delete<{ disconnected: boolean }>(target.disconnectPath);
+        setModal(null);
+        await loadConnections();
+        if (!response.disconnected) {
+          setOperationError(
+            `The ${target.label} connection changed before it could be disconnected. Review it and try again.`
+          );
+          return;
+        }
+        track('platform_disconnected', { platformName: target.label, totalPlatforms: 0 });
+      } catch {
+        setOperationError(`${target.label} could not be disconnected. Please try again.`);
       }
-      track('platform_disconnected', { platformName: 'X', totalPlatforms: 0 });
-    } catch {
-      setOperationError('X could not be disconnected. Please try again.');
-    }
-  }, [loadConnections, track]);
+    },
+    [loadConnections, track]
+  );
 
   if (isLoading || (isAuthenticated && connectionsLoading)) {
     return <LoadingSpinner size="lg" label="Loading..." />;
@@ -153,11 +187,13 @@ export function PlatformSettingsPage() {
 
       <div className={styles.platformGrid}>
         {settingsPlatforms.map(platform => {
-          const connection = platform.slug === 'twitter' ? connections?.twitter : undefined;
+          const connection = isConnectable(platform.slug)
+            ? connections?.[platform.slug]
+            : undefined;
           const isConnected = Boolean(connection?.connected);
           const requiresReconnect = connection?.status === 'expired';
           const requiresConfiguration =
-            platform.slug === 'twitter' && connection?.configured === false;
+            isConnectable(platform.slug) && connection?.configured === false;
           const config = platformConfigurations[platform.slug];
           const operationalProfile = platformOperationalProfiles[platform.slug];
           const capacitySignal = platform.slug === 'twitter' ? capacity?.twitter : undefined;
@@ -215,7 +251,15 @@ export function PlatformSettingsPage() {
 
               {connection?.username && (
                 <div className={styles.connectedInfo}>
-                  <strong>Handle:</strong> @{connection.username}
+                  {platform.slug === 'linkedin' ? (
+                    <>
+                      <strong>Profile:</strong> {connection.username}
+                    </>
+                  ) : (
+                    <>
+                      <strong>Handle:</strong> @{connection.username}
+                    </>
+                  )}
                 </div>
               )}
 
@@ -291,7 +335,7 @@ export function PlatformSettingsPage() {
                       className={`${styles.connectButton} ${styles.connectButtonPrimary}`}
                       onClick={() => void handleConnect(platform.slug)}
                       disabled={
-                        isComingSoon || platform.slug !== 'twitter' || requiresConfiguration
+                        isComingSoon || !isConnectable(platform.slug) || requiresConfiguration
                       }
                     >
                       {isComingSoon ? 'Coming Soon' : requiresReconnect ? 'Reconnect' : 'Connect'}
@@ -317,7 +361,10 @@ export function PlatformSettingsPage() {
       {modal?.type === 'disconnect' && (
         <div className={styles.modalOverlay} onClick={() => setModal(null)}>
           <div className={styles.modal} onClick={event => event.stopPropagation()}>
-            <h2>Disconnect X?</h2>
+            <h2>
+              Disconnect{' '}
+              {isConnectable(modal.platformSlug) ? CONNECTABLE[modal.platformSlug].label : ''}?
+            </h2>
             <p className={styles.confirmText}>
               OmniPost will revoke the authorization and remove its stored tokens.
             </p>
@@ -325,7 +372,10 @@ export function PlatformSettingsPage() {
               <button className={styles.modalButtonCancel} onClick={() => setModal(null)}>
                 Cancel
               </button>
-              <button className={styles.modalButtonDanger} onClick={() => void handleDisconnect()}>
+              <button
+                className={styles.modalButtonDanger}
+                onClick={() => void handleDisconnect(modal.platformSlug)}
+              >
                 Disconnect
               </button>
             </div>
