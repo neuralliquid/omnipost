@@ -264,4 +264,28 @@ describe('LinkedIn adapter', () => {
     });
     expect(publishPost).not.toHaveBeenCalled();
   });
+
+  test('rejects posts whose hashtags push them past 3000 characters', () => {
+    const adapter = new LinkedInAdapter();
+    const content = { text: 'a'.repeat(2995), hashtags: ['launch', 'product'] };
+
+    expect(adapter.formatContent(content).length).toBeGreaterThan(3000);
+    const result = adapter.validateContent(content);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual([
+      expect.stringContaining('exceeds maximum length of 3000 characters'),
+    ]);
+    expect(adapter.validateContent({ text: 'a'.repeat(2980), hashtags: ['launch'] }).valid).toBe(
+      true
+    );
+  });
+
+  test('reports over-long text once, not again for its hashtags', () => {
+    const result = new LinkedInAdapter().validateContent({
+      text: 'a'.repeat(3001),
+      hashtags: ['launch'],
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errors).toHaveLength(1);
+  });
 });

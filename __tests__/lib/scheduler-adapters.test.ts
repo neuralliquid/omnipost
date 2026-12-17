@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { getAdapter, PinterestSandboxAdapter, TwitterAdapter } from '../../lib/scheduler/adapters';
+import {
+  getAdapter,
+  getXWeightedLength,
+  PinterestSandboxAdapter,
+  TwitterAdapter,
+} from '../../lib/scheduler/adapters';
 import type { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { platformConfigurations, platforms } from '../../lib/config/platforms';
 
@@ -155,6 +160,33 @@ describe('Scheduler platform adapters', () => {
       })
     );
     expect(resolveAccessToken).toHaveBeenCalledWith('user-1');
+  });
+
+  test('X counts each link as 23 characters when checking the 280 limit', () => {
+    const adapter = new TwitterAdapter();
+    const longLink = `https://example.com/landing?${'utm_campaign=spring_launch&'.repeat(8)}x=1`;
+    const text = `${'a'.repeat(250)} ${longLink}`;
+
+    expect(text.length).toBeGreaterThan(280);
+    expect(getXWeightedLength(text)).toBe(250 + 1 + 23);
+    expect(adapter.validateContent({ text }).valid).toBe(true);
+    expect(adapter.validateContent({ text: `${'a'.repeat(257)} ${longLink}` }).valid).toBe(false);
+    expect(
+      adapter.validateContent({
+        text: 'Thread',
+        isThread: true,
+        threadParts: [{ order: 1, text: `${'a'.repeat(256)} ${longLink}` }],
+      }).valid
+    ).toBe(true);
+  });
+
+  test('X still rejects posts over 280 characters once links are weighted', () => {
+    const result = new TwitterAdapter().validateContent({
+      text: `${'a'.repeat(260)} http://example.com/a and https://example.com/b`,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual(['Content exceeds maximum length of 280 characters (312)']);
   });
 
   test('X fails closed without a tenant owner in production', async () => {
