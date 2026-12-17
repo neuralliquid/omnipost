@@ -104,10 +104,10 @@ describe('LinkedIn OAuth', () => {
   });
 
   test('reads the member id and name from userinfo', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ sub: 'abc123', name: 'Yolandi Example' }));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ sub: 'abc123', name: 'Test Member' }));
     await expect(fetchLinkedInIdentity('token')).resolves.toEqual({
       id: 'abc123',
-      name: 'Yolandi Example',
+      name: 'Test Member',
     });
   });
 });
