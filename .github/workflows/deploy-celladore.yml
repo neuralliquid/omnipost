@@ -288,8 +288,8 @@ jobs:
           runner_ip="$(curl -fsS --max-time 10 https://api.ipify.org)"
           az postgres flexible-server firewall-rule create \
             --resource-group "$RESOURCE_GROUP" \
-            --name "$POSTGRES_SERVER_NAME" \
-            --rule-name "$rule" \
+            --server-name "$POSTGRES_SERVER_NAME" \
+            --name "$rule" \
             --start-ip-address "$runner_ip" \
             --end-ip-address "$runner_ip" \
             --output none
@@ -322,8 +322,8 @@ jobs:
         run: |
           az postgres flexible-server firewall-rule delete \
             --resource-group "$RESOURCE_GROUP" \
-            --name "$POSTGRES_SERVER_NAME" \
-            --rule-name "${{ steps.db_firewall.outputs.rule }}" \
+            --server-name "$POSTGRES_SERVER_NAME" \
+            --name "${{ steps.db_firewall.outputs.rule }}" \
             --yes --output none
 
       # Optional integrations: each is wired only when its secrets are already
