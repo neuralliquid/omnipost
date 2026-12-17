@@ -22,7 +22,8 @@ All in `southafricanorth` (celladore-sub refuses new resources in
 - PostgreSQL Flexible Server `cel-prod-omnipost-psql` (B1ms, v16), database
   `omnipost_app`. It starts empty; no data is copied from NeuralLiquid.
 - Container Apps environment and scheduler job (every two minutes), with its own
-  identity that can read only the cron secret
+  identity that can read only the cron secret. It calls the Web App's Azure
+  hostname, so it never depends on the custom domain or its certificate.
 - Optional: custom hostname, managed certificate and SNI binding, behind
   `enable_custom_hostname`
 
@@ -61,7 +62,7 @@ hand.
      `CELLADORE_TF_STATE_STORAGE_ACCOUNT`, `CELLADORE_TF_STATE_CONTAINER`
    - optional variable `CELLADORE_PUBLIC_SITE_URL`: the public URL baked into
      the build for the sitemap, robots and OAuth callbacks. It defaults to
-     `https://cel-prod-omnipost-web.azurewebsites.net`
+     `https://omnipost.celladoresystems.com`
 
 ## Rollout
 
@@ -76,14 +77,19 @@ hand.
 4. Dispatch with `action=deploy`. It builds, runs Prisma migrations against the
    new database, deploys, and only passes when
    `https://cel-prod-omnipost-web.azurewebsites.net/api/health` reports this
-   run's commit and `environment: celladore-prod`.
+   run's commit and `environment: celladore-prod`. When `PUBLIC_SITE_URL` is
+   not the Azure hostname, it also checks that the public origin serves the
+   same build over HTTPS, so run this after step 6 once the hostname is bound.
 5. **DNS.** In `celladore/celladore-org` `infrastructure/dns`, add
    `omnipost` CNAME → the Web App default hostname, and `asuid.omnipost` TXT →
    `az webapp show -g cel-prod-omnipost-rg -n cel-prod-omnipost-web --query customDomainVerificationId -o tsv`.
-   Apply it and confirm both resolve.
-6. Set `enable_custom_hostname = true`, then plan and apply again. Certificate
-   issuance can take several minutes. Then set the repository variable
-   `CELLADORE_PUBLIC_SITE_URL` to `https://omnipost.celladoresystems.com`.
+   Apply it and confirm both resolve. **Done 2026-12-17** (celladore-org#65).
+6. `enable_custom_hostname` now defaults to `true`: plan and apply again to
+   bind the hostname and its managed certificate, which can take several
+   minutes. The build's public URL already defaults to
+   `https://omnipost.celladoresystems.com`.
 7. Add `https://omnipost.celladoresystems.com/...` callbacks to the X OAuth app
    and the Mystira Identity client, then deploy again so the build and
-   `X_OAUTH_REDIRECT_URI` pick up the new hostname.
+   `X_OAUTH_REDIRECT_URI` pick up the new hostname. Starting X linking from the
+   Azure hostname sends the browser to the custom hostname first, because the
+   flow cookie only works on the callback's own host.

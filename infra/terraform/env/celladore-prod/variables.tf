@@ -35,8 +35,8 @@ variable "custom_hostname" {
 
 variable "enable_custom_hostname" {
   type        = bool
-  description = "Bind custom_hostname with an App Service managed certificate. Leave false until the CNAME and asuid TXT records exist and resolve; Azure validates live DNS at apply time."
-  default     = false
+  description = "Bind custom_hostname with an App Service managed certificate. Needs the CNAME and asuid TXT records to resolve first; Azure validates live DNS at apply time. Both records went live in celladore-org on 2026-12-17."
+  default     = true
 }
 
 variable "enable_scheduler_processor" {
