@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { getAdapter, PinterestSandboxAdapter, TwitterAdapter } from '../../lib/scheduler/adapters';
+import {
+  FacebookAdapter,
+  getAdapter,
+  InstagramAdapter,
+  PinterestSandboxAdapter,
+  TikTokAdapter,
+  TwitterAdapter,
+} from '../../lib/scheduler/adapters';
 import type { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { platformConfigurations, platforms } from '../../lib/config/platforms';
 
 const originalNodeEnv = process.env.NODE_ENV;
-const originalTikTokApiKey = platformConfigurations.tiktok.apiKey;
 const originalTwitterApiUrl = platformConfigurations.twitter.apiUrl;
-const originalTikTokPrivacyLevel = process.env.TIKTOK_PRIVACY_LEVEL;
 const originalFetch = global.fetch;
 
 function setNodeEnv(value: typeof process.env.NODE_ENV): void {
@@ -20,18 +25,12 @@ function setNodeEnv(value: typeof process.env.NODE_ENV): void {
 describe('Scheduler platform adapters', () => {
   afterEach(() => {
     setNodeEnv(originalNodeEnv);
-    platformConfigurations.tiktok.apiKey = originalTikTokApiKey;
     platformConfigurations.twitter.apiUrl = originalTwitterApiUrl;
-    if (originalTikTokPrivacyLevel === undefined) {
-      delete process.env.TIKTOK_PRIVACY_LEVEL;
-    } else {
-      process.env.TIKTOK_PRIVACY_LEVEL = originalTikTokPrivacyLevel;
-    }
     global.fetch = originalFetch;
     jest.restoreAllMocks();
   });
 
-  test('registers TikTok with video-only publish constraints', () => {
+  test('registers TikTok with media publish constraints', () => {
     const adapter = getAdapter('tiktok');
 
     expect(adapter).toBeDefined();
@@ -43,7 +42,7 @@ describe('Scheduler platform adapters', () => {
     ).toEqual(
       expect.objectContaining({
         valid: false,
-        errors: expect.arrayContaining(['TikTok posts require a video URL']),
+        errors: expect.arrayContaining(['TikTok posts require a video or photos']),
       })
     );
     expect(
@@ -58,15 +57,74 @@ describe('Scheduler platform adapters', () => {
     );
   });
 
-  test('production adapters fail closed when provider credentials are missing', async () => {
+  test('production Meta and TikTok adapters need the account owner', async () => {
     setNodeEnv('production');
-    delete process.env.FACEBOOK_API_KEY;
+
+    await expect(getAdapter('facebook')?.publish({ text: 'No owner' })).rejects.toThrow(
+      'Facebook account owner is required'
+    );
+    await expect(
+      getAdapter('tiktok')?.publish({
+        text: 'No owner',
+        mediaUrls: ['https://cdn.example.com/video.mp4'],
+      })
+    ).rejects.toThrow('TikTok account owner is required');
+  });
+
+  test('production Meta and TikTok adapters publish for the job owner', async () => {
+    setNodeEnv('production');
+    const result = { id: 'post-1', url: 'https://example.com/post-1' };
+    const publishFacebook = jest.fn<NonNullable<ConstructorParameters<typeof FacebookAdapter>[0]>>(
+      async () => result
+    );
+    const publishInstagram = jest.fn<
+      NonNullable<ConstructorParameters<typeof InstagramAdapter>[0]>
+    >(async () => result);
+    const publishTikTok = jest.fn<NonNullable<ConstructorParameters<typeof TikTokAdapter>[0]>>(
+      async () => result
+    );
+    const content = {
+      text: 'Story time',
+      mediaUrls: ['https://cdn.example.com/clip.mp4'],
+    };
 
     await expect(
-      getAdapter('facebook')?.publish({
-        text: 'Production publish should not simulate without credentials',
+      new FacebookAdapter(publishFacebook).publish(content, { userId: 'user-1' })
+    ).resolves.toBe(result);
+    await expect(
+      new InstagramAdapter(publishInstagram).publish(content, { userId: 'user-1' })
+    ).resolves.toBe(result);
+    await expect(
+      new TikTokAdapter(publishTikTok).publish(content, { userId: 'user-1' })
+    ).resolves.toBe(result);
+    expect(publishFacebook).toHaveBeenCalledWith('user-1', content);
+    expect(publishInstagram).toHaveBeenCalledWith('user-1', content);
+    expect(publishTikTok).toHaveBeenCalledWith('user-1', content);
+  });
+
+  test('Instagram and TikTok validate media before scheduling', () => {
+    const instagram = new InstagramAdapter();
+    const tiktok = new TikTokAdapter();
+
+    expect(instagram.validateContent({ text: 'No media' })).toMatchObject({
+      valid: false,
+      errors: ['Instagram posts require at least one image or video'],
+    });
+    expect(
+      instagram.validateContent({
+        text: 'Too many',
+        mediaUrls: Array.from({ length: 11 }, (_, i) => `https://cdn.example.com/${i}.jpg`),
       })
-    ).rejects.toThrow('facebook API key is not configured');
+    ).toMatchObject({ valid: false });
+    expect(
+      tiktok.validateContent({ text: 'PNG photo', mediaUrls: ['https://cdn.example.com/a.png'] })
+    ).toMatchObject({
+      valid: false,
+      errors: [expect.stringContaining('not PNG')],
+    });
+    expect(
+      tiktok.validateContent({ text: 'Photos', mediaUrls: ['https://cdn.example.com/a.jpg'] })
+    ).toMatchObject({ valid: true });
   });
 
   test('provider-gated platforms are marked as coming soon', () => {
@@ -75,13 +133,7 @@ describe('Scheduler platform adapters', () => {
       .map(platform => platform.slug)
       .sort();
 
-    expect(comingSoonSlugs).toEqual([
-      'custom-channel',
-      'facebook',
-      'instagram',
-      'pinterest',
-      'tiktok',
-    ]);
+    expect(comingSoonSlugs).toEqual(['custom-channel', 'pinterest']);
   });
 
   test('Pinterest Sandbox requires media and retains sandbox evidence', async () => {
@@ -187,61 +239,17 @@ describe('Scheduler platform adapters', () => {
     });
   });
 
-  test('TikTok is excluded from the default text-only content flow', () => {
-    const tiktok = platforms.find(platform => platform.slug === 'tiktok');
+  test('TikTok and Instagram are excluded from the default text-only content flow', () => {
+    for (const slug of ['tiktok', 'instagram']) {
+      const platform = platforms.find(candidate => candidate.slug === slug);
 
-    expect(tiktok).toEqual(
-      expect.objectContaining({
-        comingSoon: true,
-        defaultContentFlow: false,
-        requiresMedia: true,
-      })
-    );
-  });
-
-  test('TikTok direct post sends privacy level and returns nested publish ID', async () => {
-    setNodeEnv('production');
-    process.env.TIKTOK_PRIVACY_LEVEL = 'SELF_ONLY';
-    platformConfigurations.tiktok.apiKey = 'tiktok-token';
-    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        data: {
-          publish_id: 'publish-123',
-        },
-        error: {
-          code: 'ok',
-          message: '',
-        },
-      }),
-    } as Response);
-    global.fetch = fetchMock;
-
-    const result = await getAdapter('tiktok')?.publish({
-      text: 'Video caption',
-      mediaUrls: ['https://cdn.example.com/video.mp4'],
-    });
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        id: 'publish-123',
-        url: 'https://www.tiktok.com/upload?publish_id=publish-123',
-      })
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        body: JSON.stringify({
-          post_info: {
-            title: 'Video caption',
-            privacy_level: 'SELF_ONLY',
-          },
-          source_info: {
-            source: 'PULL_FROM_URL',
-            video_url: 'https://cdn.example.com/video.mp4',
-          },
-        }),
-      })
-    );
+      expect(platform).toEqual(
+        expect.objectContaining({
+          defaultContentFlow: false,
+          requiresMedia: true,
+        })
+      );
+      expect(platform?.comingSoon).toBeUndefined();
+    }
   });
 });

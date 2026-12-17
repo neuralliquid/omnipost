@@ -1,7 +1,8 @@
 /**
  * Platform Connections Settings Page
  *
- * X and LinkedIn use a server-owned OAuth lifecycle. Tokens never enter browser state.
+ * Every connectable platform uses a server-owned OAuth lifecycle. Tokens never enter
+ * browser state. Facebook and Instagram share one Meta connection.
  */
 
 'use client';
@@ -15,9 +16,11 @@ import { apiClient } from '@/lib/api-client';
 import type { PlatformCapacitySignals } from '@/lib/platforms/capacity';
 import { platformOperationalProfiles } from '@/lib/platforms/operational-profiles';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { PendingNotice } from '@/components/setup/PendingNotice';
+import type { SetupFeature } from '@/lib/setup/steps';
 import styles from '@/styles/PlatformSettings.module.css';
 
-type ConnectablePlatform = 'twitter' | 'linkedin';
+type ConnectablePlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
 
 interface PlatformConnection {
   platform: ConnectablePlatform;
@@ -31,10 +34,7 @@ interface PlatformConnection {
 }
 
 interface PlatformConnectionsResponse {
-  connections: {
-    twitter: PlatformConnection;
-    linkedin?: PlatformConnection;
-  };
+  connections: Partial<Record<ConnectablePlatform, PlatformConnection>>;
   capacity: PlatformCapacitySignals;
 }
 
@@ -45,6 +45,7 @@ function getPlatformIconLetter(slug: string): string {
     facebook: 'f',
     instagram: 'Ig',
     linkedin: 'in',
+    tiktok: 'Tt',
     twitter: 'X',
   };
   return map[slug] ?? slug.charAt(0).toUpperCase();
@@ -62,10 +63,16 @@ function getIconColorClass(slug: string): string {
 
 const settingsPlatforms = platforms.filter(platform => platform.slug !== 'custom-channel');
 
-const CONNECTABLE: Record<
-  ConnectablePlatform,
-  { label: string; connectPath: string; disconnectPath: string; outcomeParam: string }
-> = {
+interface ConnectableTarget {
+  label: string;
+  connectPath: string;
+  disconnectPath: string;
+  outcomeParam: string;
+  /** Other platforms that one authorization connects and disconnects together. */
+  sharedWith?: string;
+}
+
+const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
   twitter: {
     label: 'X',
     connectPath: '/api/platforms/x/connect',
@@ -78,10 +85,56 @@ const CONNECTABLE: Record<
     disconnectPath: '/api/platforms/linkedin',
     outcomeParam: 'linkedinConnection',
   },
+  facebook: {
+    label: 'Facebook',
+    connectPath: '/api/platforms/meta/connect',
+    disconnectPath: '/api/platforms/meta',
+    outcomeParam: 'metaConnection',
+    sharedWith: 'Instagram',
+  },
+  instagram: {
+    label: 'Instagram',
+    connectPath: '/api/platforms/meta/connect',
+    disconnectPath: '/api/platforms/meta',
+    outcomeParam: 'metaConnection',
+    sharedWith: 'Facebook',
+  },
+  tiktok: {
+    label: 'TikTok',
+    connectPath: '/api/platforms/tiktok/connect',
+    disconnectPath: '/api/platforms/tiktok',
+    outcomeParam: 'tiktokConnection',
+  },
 };
 
+/** Outcome messages, keyed by the value a callback puts in its outcome parameter. */
+const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
+  denied: label => `${label} authorization was cancelled.`,
+  invalid: label => `The ${label} authorization request expired or could not be verified.`,
+  failed: label => `${label} could not be connected. Please try again.`,
+  error: label => `${label} could not be connected. Please try again.`,
+  no_page: () =>
+    'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
+};
+
+/** One entry per outcome parameter, since Facebook and Instagram share one. */
+const OUTCOME_TARGETS: { label: string; outcomeParam: string }[] = [
+  { label: 'X', outcomeParam: 'xConnection' },
+  { label: 'LinkedIn', outcomeParam: 'linkedinConnection' },
+  { label: 'Meta', outcomeParam: 'metaConnection' },
+  { label: 'TikTok', outcomeParam: 'tiktokConnection' },
+];
+
+const PLATFORM_SETUP_FEATURES: readonly SetupFeature[] = [
+  'linkedin',
+  'facebook',
+  'instagram',
+  'tiktok',
+  'media',
+];
+
 function isConnectable(slug: string): slug is ConnectablePlatform {
-  return slug === 'twitter' || slug === 'linkedin';
+  return Object.prototype.hasOwnProperty.call(CONNECTABLE, slug);
 }
 
 export function PlatformSettingsPage() {
@@ -119,18 +172,15 @@ export function PlatformSettingsPage() {
 
   useEffect(() => {
     let handled = false;
-    for (const { label, outcomeParam } of Object.values(CONNECTABLE)) {
+    for (const { label, outcomeParam } of OUTCOME_TARGETS) {
       const outcome = searchParams.get(outcomeParam);
       if (!outcome) continue;
       handled = true;
-      if (outcome === 'success') {
+      if (outcome === 'success' || outcome === 'connected') {
         track('platform_connected', { platformName: label });
-      } else if (outcome === 'denied') {
-        setOperationError(`${label} authorization was cancelled.`);
-      } else if (outcome === 'invalid') {
-        setOperationError(`The ${label} authorization request expired or could not be verified.`);
-      } else if (outcome === 'failed') {
-        setOperationError(`${label} could not be connected. Please try again.`);
+      } else {
+        const message = OUTCOME_ERRORS[outcome];
+        if (message) setOperationError(message(label));
       }
     }
     if (handled) router.replace('/settings/platforms');
@@ -182,6 +232,8 @@ export function PlatformSettingsPage() {
         <h1>Platform Connections</h1>
         <p>Connect your social media accounts to publish content across platforms.</p>
       </div>
+
+      <PendingNotice features={PLATFORM_SETUP_FEATURES} label="platform setup" />
 
       {operationError && <div className={styles.mockNotice}>{operationError}</div>}
 
@@ -367,6 +419,9 @@ export function PlatformSettingsPage() {
             </h2>
             <p className={styles.confirmText}>
               OmniPost will revoke the authorization and remove its stored tokens.
+              {isConnectable(modal.platformSlug) && CONNECTABLE[modal.platformSlug].sharedWith
+                ? ` This also disconnects ${CONNECTABLE[modal.platformSlug].sharedWith}, which shares the same Meta connection.`
+                : ''}
             </p>
             <div className={styles.modalActions}>
               <button className={styles.modalButtonCancel} onClick={() => setModal(null)}>
