@@ -21,6 +21,16 @@ const PLATFORM_COLORS: Record<string, string> = {
   'custom-channel': '#6b7280',
 };
 
+const UTM_CAMPAIGN_PATTERN = /^[a-z0-9._-]{1,64}$/;
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 interface CampaignFormProps {
   initialData?: Campaign;
   onSubmit: (data: CreateCampaignInput) => void;
@@ -42,6 +52,8 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
     platforms: initialData?.platforms.filter(p => p.enabled).map(p => p.platformId) || [],
     tags: initialData?.tags || [],
   });
+  const [landingUrl, setLandingUrl] = useState(initialData?.tracking?.landingUrl || '');
+  const [utmCampaign, setUtmCampaign] = useState(initialData?.tracking?.utmCampaign || '');
   const [tagInput, setTagInput] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -58,14 +70,34 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
       newErrors.platforms = 'Select at least one platform';
     }
 
+    const trimmedLanding = landingUrl.trim();
+    const trimmedCampaign = utmCampaign.trim();
+    if (trimmedLanding || trimmedCampaign) {
+      if (!isHttpsUrl(trimmedLanding)) {
+        newErrors.landingUrl = 'Enter the full landing page address, starting with https://';
+      }
+      if (!UTM_CAMPAIGN_PATTERN.test(trimmedCampaign)) {
+        newErrors.utmCampaign =
+          'Use lower-case letters, digits, dots, dashes or underscores, up to 64 characters';
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [formData.name, formData.platforms]);
+  }, [formData.name, formData.platforms, landingUrl, utmCampaign]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (validateForm()) {
-      onSubmit(formData);
+      const trimmedLanding = landingUrl.trim();
+      const trimmedCampaign = utmCampaign.trim();
+      onSubmit({
+        ...formData,
+        tracking:
+          trimmedLanding && trimmedCampaign
+            ? { landingUrl: trimmedLanding, utmCampaign: trimmedCampaign }
+            : undefined,
+      });
     }
   };
 
@@ -176,6 +208,43 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
             />
           </FormField>
         </div>
+
+        {/* Tracked links */}
+        <FormField
+          label="Landing page"
+          hint="Where posts, ads and outreach send people, for example https://mystira.app/"
+          error={errors.landingUrl}
+        >
+          <input
+            name="landingUrl"
+            type="url"
+            value={landingUrl}
+            onChange={e => {
+              setLandingUrl(e.target.value);
+              if (errors.landingUrl) setErrors(prev => ({ ...prev, landingUrl: '' }));
+            }}
+            className={`${styles.formInput} ${errors.landingUrl ? styles.inputError : ''}`}
+            placeholder="https://"
+          />
+        </FormField>
+
+        <FormField
+          label="UTM campaign name"
+          hint="The campaign name your landing site's tracking reports on"
+          error={errors.utmCampaign}
+        >
+          <input
+            name="utmCampaign"
+            type="text"
+            value={utmCampaign}
+            onChange={e => {
+              setUtmCampaign(e.target.value);
+              if (errors.utmCampaign) setErrors(prev => ({ ...prev, utmCampaign: '' }));
+            }}
+            className={`${styles.formInput} ${errors.utmCampaign ? styles.inputError : ''}`}
+            placeholder="e.g., home_marketing_2027q1"
+          />
+        </FormField>
 
         {/* Platform Selection */}
         <div className={styles.formGroupFull}>

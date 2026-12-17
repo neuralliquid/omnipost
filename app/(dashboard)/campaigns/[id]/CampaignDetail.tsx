@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CampaignForm } from '@/components/campaigns';
+import { TrackedLinks } from './TrackedLinks';
 import { Button, LoadingSpinner, EmptyState, StatusBadge, FormField } from '@/components/ui';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useSeries } from '@/hooks/useSeries';
@@ -376,6 +377,13 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                 ))}
               </div>
             </div>
+
+            <TrackedLinks
+              campaignId={campaign.id}
+              revision={`${campaign.updatedAt}|${campaign.tracking?.landingUrl ?? ''}|${
+                campaign.tracking?.utmCampaign ?? ''
+              }`}
+            />
 
             {/* Linked Series */}
             {linkedSeries.length > 0 ? (

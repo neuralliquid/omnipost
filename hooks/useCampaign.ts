@@ -532,6 +532,7 @@ export function useCampaign(): UseCampaignReturn {
       createdAt: now,
       updatedAt: now,
       tags: input.tags || [],
+      ...(input.tracking ? { tracking: input.tracking } : {}),
     };
 
     setCampaigns(prev => [...prev, newCampaign]);

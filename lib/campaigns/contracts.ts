@@ -113,6 +113,17 @@ export const campaignSnapshotSchema: z.ZodType<Campaign> = z
         posts: z.array(scheduledPostSchema).max(10_000),
       })
       .strict(),
+    tracking: z
+      .object({
+        landingUrl: z
+          .string()
+          .url()
+          .max(2048)
+          .refine(value => new URL(value).protocol === 'https:', 'Landing URL must use HTTPS'),
+        utmCampaign: z.string().regex(/^[a-z0-9._-]{1,64}$/),
+      })
+      .strict()
+      .optional(),
     metrics: z
       .object({
         totalPosts: z.number().int().nonnegative(),
