@@ -123,6 +123,7 @@ const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
   invalid: label => `The ${label} authorization request expired or could not be verified.`,
   failed: label => `${label} could not be connected. Please try again.`,
   error: label => `${label} could not be connected. Please try again.`,
+  moved: label => `OmniPost has moved to this address. Choose Connect again to link ${label}.`,
   no_page: () =>
     'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
 };
@@ -201,8 +202,13 @@ export function PlatformSettingsPage() {
     const target = CONNECTABLE[platformSlug];
     setOperationError('');
     try {
-      const response = await apiClient.post<{ authorizationUrl: string }>(target.connectPath);
-      globalThis.location.assign(response.authorizationUrl);
+      const response = await apiClient.post<{
+        authorizationUrl: string | null;
+        restartUrl?: string;
+      }>(target.connectPath);
+      const next = response.authorizationUrl ?? response.restartUrl;
+      if (!next) throw new Error(`No ${target.label} authorization URL`);
+      globalThis.location.assign(next);
     } catch {
       setOperationError(`${target.label} authorization could not be started.`);
     }
