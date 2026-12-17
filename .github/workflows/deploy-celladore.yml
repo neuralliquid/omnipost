@@ -54,9 +54,9 @@ env:
   POSTGRES_SERVER_NAME: cel-prod-omnipost-psql
   DEPLOY_ENVIRONMENT: celladore-prod
   SLUICE_GATEWAY_URL: https://litellm.sluice.celladoresystems.com
-  # Baked into the build (sitemap, robots, OAuth callbacks). Set the repo variable
-  # CELLADORE_PUBLIC_SITE_URL once the custom hostname is live.
-  PUBLIC_SITE_URL: ${{ vars.CELLADORE_PUBLIC_SITE_URL || 'https://cel-prod-omnipost-web.azurewebsites.net' }}
+  # Baked into the build (sitemap, robots, OAuth callbacks). The repo variable
+  # CELLADORE_PUBLIC_SITE_URL overrides the custom hostname when set.
+  PUBLIC_SITE_URL: ${{ vars.CELLADORE_PUBLIC_SITE_URL || 'https://omnipost.celladoresystems.com' }}
 
 jobs:
   validate:
@@ -381,7 +381,9 @@ jobs:
         run: |
           sleep 30
           APP_URL="https://${APP_NAME}.azurewebsites.net"
-          for attempt in 1 2 3 4 5; do
+          # A first start after a new package can take about ten minutes on B1
+          # (seen on 2026-12-17), so wait up to twelve before failing.
+          for attempt in $(seq 1 36); do
             HEALTH_JSON=$(curl --silent --show-error --fail "${APP_URL}/api/health" 2>/dev/null | jq -c 'if type == "object" then . else {} end' 2>/dev/null || echo '{}')
             ACTUAL_COMMIT=$(jq -r '.commit // empty' <<<"$HEALTH_JSON")
             ACTUAL_ENVIRONMENT=$(jq -r '.environment // empty' <<<"$HEALTH_JSON")
@@ -390,8 +392,8 @@ jobs:
               jq '{status, version, commit, builtAt, environment}' <<<"$HEALTH_JSON"
               exit 0
             fi
-            echo "Attempt $attempt/5: expected ${DEPLOY_ENVIRONMENT}/${EXPECTED_COMMIT}, observed ${ACTUAL_ENVIRONMENT:-missing}/${ACTUAL_COMMIT:-missing}"
-            sleep 10
+            echo "Attempt $attempt/36: expected ${DEPLOY_ENVIRONMENT}/${EXPECTED_COMMIT}, observed ${ACTUAL_ENVIRONMENT:-missing}/${ACTUAL_COMMIT:-missing}"
+            sleep 20
           done
           echo "❌ Expected deployment artifact was not verified."
           echo "az webapp log tail --name ${APP_NAME} --resource-group ${RESOURCE_GROUP}"

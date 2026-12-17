@@ -61,7 +61,7 @@ hand.
      `CELLADORE_TF_STATE_STORAGE_ACCOUNT`, `CELLADORE_TF_STATE_CONTAINER`
    - optional variable `CELLADORE_PUBLIC_SITE_URL`: the public URL baked into
      the build for the sitemap, robots and OAuth callbacks. It defaults to
-     `https://cel-prod-omnipost-web.azurewebsites.net`
+     `https://omnipost.celladoresystems.com`
 
 ## Rollout
 
@@ -80,10 +80,11 @@ hand.
 5. **DNS.** In `celladore/celladore-org` `infrastructure/dns`, add
    `omnipost` CNAME → the Web App default hostname, and `asuid.omnipost` TXT →
    `az webapp show -g cel-prod-omnipost-rg -n cel-prod-omnipost-web --query customDomainVerificationId -o tsv`.
-   Apply it and confirm both resolve.
-6. Set `enable_custom_hostname = true`, then plan and apply again. Certificate
-   issuance can take several minutes. Then set the repository variable
-   `CELLADORE_PUBLIC_SITE_URL` to `https://omnipost.celladoresystems.com`.
+   Apply it and confirm both resolve. **Done 2026-12-17** (celladore-org#65).
+6. `enable_custom_hostname` now defaults to `true`: plan and apply again to
+   bind the hostname and its managed certificate, which can take several
+   minutes. The build's public URL already defaults to
+   `https://omnipost.celladoresystems.com`.
 7. Add `https://omnipost.celladoresystems.com/...` callbacks to the X OAuth app
    and the Mystira Identity client, then deploy again so the build and
    `X_OAUTH_REDIRECT_URI` pick up the new hostname.
