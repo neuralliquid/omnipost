@@ -8,7 +8,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CampaignForm } from '@/components/campaigns';
+import { CampaignForm, CampaignSaveStatus } from '@/components/campaigns';
 import { TrackedLinks } from './TrackedLinks';
 import { CampaignPostReview } from '@/components/campaigns/CampaignPostReview';
 import { Button, LoadingSpinner, EmptyState, StatusBadge, FormField } from '@/components/ui';
@@ -37,6 +37,11 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     resumeCampaign,
     updateAdaptation,
     isLoading,
+    error,
+    saveState,
+    saveError,
+    lastSavedAt,
+    retrySave,
   } = useCampaign();
 
   const { series } = useSeries();
@@ -70,6 +75,25 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
             <LoadingSpinner size="lg" />
             <p className={styles.loadingText}>Loading campaign...</p>
           </div>
+        </div>
+      </>
+    );
+  }
+
+  if (!campaign && error) {
+    // A failed load is not the same as a missing campaign.
+    return (
+      <>
+        <div className={styles.container}>
+          <EmptyState
+            variant="error"
+            title="Campaign could not be loaded"
+            description={`${error.replace(/\.$/, '')}. Reload the page to try again.`}
+            action={{
+              label: 'Back to Campaigns',
+              onClick: () => router.push('/campaigns'),
+            }}
+          />
         </div>
       </>
     );
@@ -222,6 +246,12 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
   return (
     <>
       <div className={styles.container}>
+        <CampaignSaveStatus
+          saveState={saveState}
+          saveError={saveError}
+          lastSavedAt={lastSavedAt}
+          onRetry={retrySave}
+        />
         {/* Header */}
         <div className={styles.headerActions}>
           <div>

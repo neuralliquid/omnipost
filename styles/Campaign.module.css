@@ -810,3 +810,9 @@
     text-align: center;
   }
 }
+
+.saveStatus {
+  margin: 0 0 var(--spacing-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}

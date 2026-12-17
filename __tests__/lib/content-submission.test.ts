@@ -2,6 +2,8 @@ import { describe, expect, jest, test } from '@jest/globals';
 import {
   describeSubmissionFailure,
   queueRemainingPlatforms,
+  resolveSubmissionTime,
+  submissionIdempotencyKey,
   type ContentSubmission,
   type SubmissionPlatform,
 } from '../../lib/content/submission';
@@ -46,5 +48,54 @@ describe('queueRemainingPlatforms', () => {
     expect(describeSubmissionFailure(result)).toBe(
       'Already queued: X, LinkedIn. Trying again only queues the rest.'
     );
+  });
+
+  test('reports each platform outcome in order, with the reason for each failure', async () => {
+    const submission: ContentSubmission = { contentId: 'content-3', jobIds: {} };
+    const result = await queueRemainingPlatforms(submission, platforms, async platform => {
+      if (platform.slug === 'twitter') throw new Error('X rejected the post');
+      return `job-${platform.slug}`;
+    });
+
+    expect(result.platformResults).toEqual([
+      { slug: 'twitter', name: 'X', status: 'failed', error: 'X rejected the post' },
+      { slug: 'linkedin', name: 'LinkedIn', status: 'queued', jobId: 'job-linkedin' },
+    ]);
+  });
+});
+
+describe('submissionIdempotencyKey', () => {
+  test('is stable per content and platform and fits the scheduler key limits', () => {
+    const key = submissionIdempotencyKey('content_1_abc', 'linkedin');
+    expect(key).toBe(submissionIdempotencyKey('content_1_abc', 'linkedin'));
+    expect(key).not.toBe(submissionIdempotencyKey('content_1_abc', 'twitter'));
+    expect(key.length).toBeGreaterThanOrEqual(8);
+    expect(key.length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('resolveSubmissionTime', () => {
+  test('reuses the first "publish now" time on retries so the request stays identical', () => {
+    const submission: ContentSubmission = { contentId: 'content-4', jobIds: {} };
+    const first = resolveSubmissionTime(
+      submission,
+      'now',
+      '',
+      new Date('2026-12-17T10:00:00.000Z')
+    );
+    const retry = resolveSubmissionTime(
+      submission,
+      'now',
+      '',
+      new Date('2026-12-17T10:05:00.000Z')
+    );
+    expect(retry).toBe(first);
+  });
+
+  test('uses the new time when the user changes what they asked for', () => {
+    const submission: ContentSubmission = { contentId: 'content-5', jobIds: {} };
+    resolveSubmissionTime(submission, 'now', '', new Date('2026-12-17T10:00:00.000Z'));
+    const scheduled = resolveSubmissionTime(submission, 'schedule', '2026-12-20T09:00');
+    expect(scheduled).toBe(new Date('2026-12-20T09:00').toISOString());
   });
 });

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useCampaign } from '@/hooks/useCampaign';
 import { aerospaceCampaignSeed } from '@/lib/seed/aerospace-campaign';
 import { omnipostXCampaignSeed } from '@/lib/seed/omnipost-x-campaign';
@@ -94,6 +94,43 @@ describe('useCampaign server persistence', () => {
       'Some browser campaigns could not be imported; local copies remain.'
     );
     expect(localStorage.getItem('content-campaigns')).not.toBeNull();
+
+    unmount();
+  });
+
+  test('reports a failed save instead of claiming success, and saves on retry', async () => {
+    const fetchMock = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(jsonResponse(envelope(omnipostXCampaignSeed), 201))
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [envelope(omnipostXCampaignSeed)] }))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Database unavailable' }, 503));
+    globalThis.fetch = fetchMock;
+
+    const { result, unmount } = renderHook(() => useCampaign());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.saveState).toBe('idle');
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'Renamed campaign' });
+    });
+
+    await waitFor(() => expect(result.current.saveState).toBe('failed'));
+    expect(result.current.saveError).toBe('Database unavailable');
+    expect(result.current.error).toBeNull();
+    expect(result.current.lastSavedAt).toBeNull();
+
+    const renamed = { ...omnipostXCampaignSeed, name: 'Renamed campaign' };
+    fetchMock.mockResolvedValueOnce(jsonResponse(envelope(renamed, 2)));
+    act(() => {
+      result.current.retrySave();
+    });
+
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
+    expect(result.current.saveError).toBeNull();
+    expect(result.current.lastSavedAt).toBeInstanceOf(Date);
+    const lastCall = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+    expect(lastCall[0]).toBe(`/api/campaigns/${encodeURIComponent(omnipostXCampaignSeed.id)}`);
+    expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'PUT' }));
 
     unmount();
   });

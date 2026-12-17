@@ -1,7 +1,10 @@
 import {
+  CONTENT_STORAGE_KEY,
   fetchAllSchedulerJobs,
   getContentStatusLabel,
+  loadStoredContent,
   synchronizeContentStatuses,
+  upsertStoredContent,
   type StoredContent,
 } from '@/lib/content/local-content';
 
@@ -102,5 +105,60 @@ describe('fetchAllSchedulerJobs', () => {
     expect(global.fetch).toHaveBeenNthCalledWith(2, '/api/scheduler?limit=500&offset=1', {
       signal: undefined,
     });
+  });
+});
+
+describe('durable content storage', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('keeps drafts in localStorage so they survive closing the tab', () => {
+    expect(upsertStoredContent({ ...baseContent, status: 'pending' })).toBe(true);
+    expect(JSON.parse(localStorage.getItem(CONTENT_STORAGE_KEY) ?? '[]')).toHaveLength(1);
+    expect(sessionStorage.getItem(CONTENT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('updates an earlier save of the same content instead of adding a copy', () => {
+    upsertStoredContent({ ...baseContent, title: 'First' });
+    upsertStoredContent({
+      ...baseContent,
+      title: 'Second',
+      createdAt: '2026-07-28T09:00:00.000Z',
+      updatedAt: '2026-07-28T09:00:00.000Z',
+    });
+
+    const stored = loadStoredContent();
+    expect(stored).toHaveLength(1);
+    expect(stored[0].title).toBe('Second');
+    expect(stored[0].createdAt).toBe(baseContent.createdAt);
+  });
+
+  it('moves drafts saved by older builds out of sessionStorage, keeping the newer copy', () => {
+    localStorage.setItem(
+      CONTENT_STORAGE_KEY,
+      JSON.stringify([{ ...baseContent, title: 'Older', updatedAt: '2026-07-27T09:00:00.000Z' }])
+    );
+    sessionStorage.setItem(
+      CONTENT_STORAGE_KEY,
+      JSON.stringify([
+        { ...baseContent, title: 'Newer', updatedAt: '2026-07-27T11:00:00.000Z' },
+        { ...baseContent, id: 'content-2', title: 'Only in session' },
+      ])
+    );
+
+    const stored = loadStoredContent();
+    expect(stored.map(item => item.title).sort()).toEqual(['Newer', 'Only in session']);
+    expect(sessionStorage.getItem(CONTENT_STORAGE_KEY)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(CONTENT_STORAGE_KEY) ?? '[]')).toHaveLength(2);
+  });
+
+  it('reports a failed save instead of pretending it worked', () => {
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    expect(upsertStoredContent(baseContent)).toBe(false);
   });
 });

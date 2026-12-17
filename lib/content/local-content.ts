@@ -47,15 +47,70 @@ export interface StoredContent {
 
 export const CONTENT_STORAGE_KEY = 'omnipost_content_drafts';
 
-export function loadStoredContent(): StoredContent[] {
-  if (typeof window === 'undefined') return [];
-
+function readList(storage: Storage): StoredContent[] {
   try {
-    const raw = sessionStorage.getItem(CONTENT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredContent[]) : [];
+    const raw = storage.getItem(CONTENT_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as StoredContent[]) : [];
   } catch {
     return [];
   }
+}
+
+function newerOf(a: StoredContent, b: StoredContent): StoredContent {
+  return (b.updatedAt || '') > (a.updatedAt || '') ? b : a;
+}
+
+/**
+ * Content and drafts are kept in localStorage so they survive closing the tab. Older builds
+ * kept them in sessionStorage; those entries are moved over the first time they are read.
+ */
+export function loadStoredContent(): StoredContent[] {
+  if (typeof window === 'undefined') return [];
+
+  const durable = readList(localStorage);
+  const legacy = readList(sessionStorage);
+  if (legacy.length === 0) return durable;
+
+  const byId = new Map(durable.map(item => [item.id, item]));
+  for (const item of legacy) {
+    const existing = byId.get(item.id);
+    byId.set(item.id, existing ? newerOf(existing, item) : item);
+  }
+  const merged = [...byId.values()].sort((a, b) =>
+    (b.createdAt || '').localeCompare(a.createdAt || '')
+  );
+  if (saveStoredContent(merged)) {
+    try {
+      sessionStorage.removeItem(CONTENT_STORAGE_KEY);
+    } catch {
+      // The legacy copy stays; it is merged again next time.
+    }
+  }
+  return merged;
+}
+
+/** Returns false when the browser refused to store the list (private mode, quota). */
+export function saveStoredContent(items: StoredContent[]): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(items));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saves one item, replacing an earlier save of the same id instead of adding a copy. */
+export function upsertStoredContent(item: StoredContent): boolean {
+  const items = loadStoredContent();
+  const index = items.findIndex(existing => existing.id === item.id);
+  if (index === -1) {
+    return saveStoredContent([item, ...items]);
+  }
+  const next = [...items];
+  next[index] = { ...item, createdAt: items[index].createdAt || item.createdAt };
+  return saveStoredContent(next);
 }
 
 export function getContentStatusLabel(status: ContentStatus, schedulerJobIds?: string[]): string {

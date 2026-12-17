@@ -30,6 +30,8 @@ function getBadgeClass(status: ContentStatus): string {
   switch (status) {
     case 'published':
       return styles.badgePublished;
+    case 'failed':
+      return styles.badgeFailed;
     case 'scheduled':
     case 'queued':
     case 'processing':
@@ -39,12 +41,23 @@ function getBadgeClass(status: ContentStatus): string {
   }
 }
 
+type StatusSync =
+  | { state: 'checking' }
+  | { state: 'checked'; checkedAt: Date }
+  | { state: 'failed'; message: string };
+
+function formatCheckedTime(date: Date): string {
+  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
 // ── Component ───────────────────────────────────────────────────────────────
 
 export function ContentListPage() {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const [items, setItems] = useState<StoredContent[]>([]);
+  const [statusSync, setStatusSync] = useState<StatusSync>({ state: 'checking' });
+  const [syncAttempt, setSyncAttempt] = useState(0);
   const { track, events } = useAnalytics();
 
   useEffect(() => {
@@ -61,17 +74,25 @@ export function ContentListPage() {
     if (!isAuthenticated) return;
 
     const controller = new AbortController();
+    setStatusSync({ state: 'checking' });
     void fetchAllSchedulerJobs(controller.signal)
       .then(jobs => {
-        if (!controller.signal.aborted)
-          setItems(previous => synchronizeContentStatuses(previous, jobs));
+        if (controller.signal.aborted) return;
+        setItems(previous => synchronizeContentStatuses(previous, jobs));
+        setStatusSync({ state: 'checked', checkedAt: new Date() });
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setStatusSync({
+          state: 'failed',
+          message: error instanceof Error ? error.message : 'Unable to load scheduler status',
+        });
+      });
 
     return () => {
       controller.abort();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, syncAttempt]);
 
   const handleItemClick = useCallback(
     (item: StoredContent) => {
@@ -79,6 +100,47 @@ export function ContentListPage() {
     },
     [track, events]
   );
+
+  // Statuses come from this browser's record until the scheduler confirms them, so say
+  // whether that check worked and when it last ran.
+  function renderStatusSync() {
+    if (statusSync.state === 'failed') {
+      return (
+        <div className={styles.syncBannerFailed} role="alert">
+          <span>
+            Could not check publishing status ({statusSync.message}). The statuses below may be out
+            of date.
+          </span>
+          <button
+            type="button"
+            className={styles.syncButton}
+            onClick={() => setSyncAttempt(attempt => attempt + 1)}
+          >
+            Check again
+          </button>
+        </div>
+      );
+    }
+    if (statusSync.state === 'checking') {
+      return (
+        <div className={styles.syncBanner} role="status">
+          <span>Checking publishing status...</span>
+        </div>
+      );
+    }
+    return (
+      <div className={styles.syncBanner} role="status">
+        <span>Publishing status checked at {formatCheckedTime(statusSync.checkedAt)}.</span>
+        <button
+          type="button"
+          className={styles.syncButton}
+          onClick={() => setSyncAttempt(attempt => attempt + 1)}
+        >
+          Refresh
+        </button>
+      </div>
+    );
+  }
 
   if (isLoading) return <LoadingSpinner size="lg" label="Loading..." />;
   if (!isAuthenticated) return null;
@@ -118,6 +180,8 @@ export function ContentListPage() {
           + Create New
         </Link>
       </div>
+
+      {items.some(item => item.schedulerJobIds?.length) ? renderStatusSync() : null}
 
       <div className={styles.contentList}>
         {items.map(item => {

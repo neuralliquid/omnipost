@@ -15,12 +15,21 @@ import { platforms } from '@/lib/config/platforms';
 import { DEFAULT_PLATFORM_CONFIGS } from '@/types/campaign';
 import type { PostStatus } from '@/types/campaign';
 import type { JobType } from '@/lib/scheduler/types';
-import { CONTENT_STORAGE_KEY, type StoredContent } from '@/lib/content/local-content';
+import {
+  loadStoredContent,
+  upsertStoredContent,
+  type StoredContent,
+} from '@/lib/content/local-content';
 import {
   describeSubmissionFailure,
   queueRemainingPlatforms,
+  resolveSubmissionTime,
+  submissionIdempotencyKey,
   type ContentSubmission,
+  type PlatformSubmissionResult,
 } from '@/lib/content/submission';
+import { takeReviewHandoff } from '@/lib/content/review-handoff';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import styles from '@/styles/ContentCreate.module.css';
 
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -65,19 +74,16 @@ function getCharColor(current: number, limit: number): 'green' | 'yellow' | 'red
   return 'red';
 }
 
-function loadDrafts(): StoredContent[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = sessionStorage.getItem(CONTENT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredContent[]) : [];
-  } catch {
-    return [];
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  const errorBody = (await response.json().catch(() => ({}))) as {
+    error?: string | { message?: string };
+    message?: string;
+  };
+  if (typeof errorBody.error === 'string' && errorBody.error) return errorBody.error;
+  if (typeof errorBody.error === 'object' && errorBody.error?.message) {
+    return errorBody.error.message;
   }
-}
-
-function saveDrafts(drafts: StoredContent[]): void {
-  if (typeof window === 'undefined') return;
-  sessionStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(drafts));
+  return errorBody.message || fallback;
 }
 
 // ── Component ───────────────────────────────────────────────────────────────
@@ -96,12 +102,33 @@ export function ContentCreatePage() {
   // Step state
   const [currentStep, setCurrentStep] = useState(0);
 
+  // One id for this piece of content: saving a draft twice updates it, and publishing turns
+  // the same record into the published item instead of adding a copy.
+  const [contentId] = useState(generateId);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+
   // Step 1: Write Content
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [summary, setSummary] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
+  const [summarizeError, setSummarizeError] = useState<string | null>(null);
+
+  // Content approved on the review page arrives here to be published for real.
+  useEffect(() => {
+    const handoff = takeReviewHandoff();
+    if (!handoff) return;
+    setTitle(handoff.title);
+    setBody(handoff.body);
+    setHandoffNotice(
+      handoff.imageUrl
+        ? 'Loaded from review. Nothing is published yet. The generated image is not attached: this page publishes text only.'
+        : 'Loaded from review. Nothing is published yet: choose platforms and publish below.'
+    );
+  }, []);
 
   // Step 2: Platform Adaptation
   const [platformStates, setPlatformStates] = useState<PlatformState[]>(() =>
@@ -117,9 +144,13 @@ export function ContentCreatePage() {
       }))
   );
 
+  const [connectionsError, setConnectionsError] = useState<string | null>(null);
+  const [connectionsAttempt, setConnectionsAttempt] = useState(0);
+
   useEffect(() => {
     if (!isAuthenticated) return;
 
+    setConnectionsError(null);
     void apiClient
       .get<{
         connections: Record<
@@ -146,14 +177,18 @@ export function ContentCreatePage() {
         setPlatformStates(previous =>
           previous.map(platform => ({ ...platform, connected: false, enabled: false }))
         );
+        setConnectionsError(
+          'Could not check which platforms are connected, so none can be selected right now.'
+        );
       });
-  }, [isAuthenticated]);
+  }, [isAuthenticated, connectionsAttempt]);
 
   // Step 3: Schedule
   const [scheduleMode, setScheduleMode] = useState<'now' | 'schedule'>('now');
   const [scheduledTime, setScheduledTime] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [platformResults, setPlatformResults] = useState<PlatformSubmissionResult[]>([]);
   // One submission keeps its content id and the jobs already queued, so a retry after a
   // partial failure queues only the platforms that failed, never a second copy of the rest.
   const submissionRef = useRef<ContentSubmission | null>(null);
@@ -168,25 +203,49 @@ export function ContentCreatePage() {
     enabledPlatforms.length > 0 &&
     (scheduleMode === 'now' || (scheduleMode === 'schedule' && scheduledTime.length > 0));
 
+  // Unsaved work: anything typed that differs from the last saved draft or publish.
+  const workSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        title,
+        body,
+        summary,
+        platforms: platformStates.map(p => [p.slug, p.enabled, p.hashtags]),
+      }),
+    [title, body, summary, platformStates]
+  );
+  const hasWork = title.trim().length > 0 || body.trim().length > 0;
+  const isDirty = hasWork && workSnapshot !== savedSnapshot;
+  useUnsavedChangesGuard(isDirty);
+
   // ── Handlers ────────────────────────────────────────────────────────────
 
   const handleSummarize = useCallback(async () => {
     if (!body.trim()) return;
     setSummarizing(true);
+    setSummarizeError(null);
     try {
       const response = await fetch('/api/summarize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: body }),
+        body: JSON.stringify({ rawText: body }),
       });
-      if (response.ok) {
-        const data = (await response.json()) as { summary: string };
-        setSummary(data.summary);
-        setSummaryOpen(true);
-        track(events.FEATURE_USED, { featureName: 'ai_summarize', context: 'content_create' });
+      if (!response.ok) {
+        setSummarizeError(
+          `Could not summarize: ${await readErrorMessage(response, `request failed (${response.status})`)}`
+        );
+        return;
       }
+      const data = (await response.json().catch(() => ({}))) as { summary?: unknown };
+      if (typeof data.summary !== 'string' || !data.summary.trim()) {
+        setSummarizeError('Could not summarize: the AI service returned no summary.');
+        return;
+      }
+      setSummary(data.summary);
+      setSummaryOpen(true);
+      track(events.FEATURE_USED, { featureName: 'ai_summarize', context: 'content_create' });
     } catch {
-      // Silently fail for alpha -- the user can try again
+      setSummarizeError('Could not summarize: the AI service could not be reached.');
     } finally {
       setSummarizing(false);
     }
@@ -205,38 +264,60 @@ export function ContentCreatePage() {
   }, []);
 
   const saveDraft = useCallback(() => {
-    const drafts = loadDrafts();
+    if (!hasWork) {
+      setSaveError('Add a title or some text before saving a draft.');
+      return;
+    }
+    const now = new Date().toISOString();
     const draft: StoredContent = {
-      id: generateId(),
+      id: contentId,
       title,
       body,
       summary,
       platforms: platformStates,
       status: 'pending',
       scheduledTime: '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     };
-    saveDrafts([draft, ...drafts]);
+    if (!upsertStoredContent(draft)) {
+      setSaveError(
+        'This browser would not save the draft (storage may be full or blocked). Copy your text somewhere safe before leaving.'
+      );
+      return;
+    }
+    setSaveError(null);
+    setSavedSnapshot(workSnapshot);
     track(events.POST_CREATED, {
       platformCount: enabledPlatforms.length,
       platformNames: enabledPlatforms.map(p => p.name),
       status: 'draft',
     });
     router.push('/content');
-  }, [title, body, summary, platformStates, enabledPlatforms, track, events, router]);
+  }, [
+    hasWork,
+    contentId,
+    title,
+    body,
+    summary,
+    platformStates,
+    workSnapshot,
+    enabledPlatforms,
+    track,
+    events,
+    router,
+  ]);
 
   const handlePublish = useCallback(async () => {
     setPublishing(true);
     setPublishError(null);
-    const time =
-      scheduleMode === 'now' ? new Date().toISOString() : new Date(scheduledTime).toISOString();
     const status: PostStatus = scheduleMode === 'now' ? 'queued' : 'scheduled';
     if (!submissionRef.current) {
-      submissionRef.current = { contentId: generateId(), jobIds: {} };
+      submissionRef.current = { contentId, jobIds: {} };
     }
     const submission = submissionRef.current;
-    const contentId = submission.contentId;
+    // Retries reuse the first resolved time, so the scheduler sees the same request again.
+    const time = resolveSubmissionTime(submission, scheduleMode, scheduledTime);
 
     try {
       // Queue each enabled platform not already queued by this submission
@@ -258,6 +339,9 @@ export function ContentCreatePage() {
           },
           scheduledTime: time,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          // The scheduler returns the existing job for a repeated key, so a retry after a
+          // lost response never queues this platform twice.
+          idempotencyKey: submissionIdempotencyKey(contentId, platform.slug),
         };
 
         const response = await fetch('/api/scheduler', {
@@ -266,15 +350,14 @@ export function ContentCreatePage() {
           body: JSON.stringify(jobPayload),
         });
 
-        if (!response.ok) {
-          const errorBody = (await response.json().catch(() => ({}))) as {
-            error?: string;
-            message?: string;
-          };
+        if (response.status === 409) {
           throw new Error(
-            errorBody.error ||
-              errorBody.message ||
-              `Scheduler rejected the request (${response.status})`
+            'a different version of this post is already queued for this platform. Check the Content list before trying again'
+          );
+        }
+        if (!response.ok) {
+          throw new Error(
+            await readErrorMessage(response, `Scheduler rejected the request (${response.status})`)
           );
         }
 
@@ -282,12 +365,13 @@ export function ContentCreatePage() {
         if (!payload.job?.id) throw new Error('Scheduler did not return a job ID');
         return payload.job.id;
       });
+      setPlatformResults(result.platformResults);
       if (result.failures.length > 0) throw new Error(describeSubmissionFailure(result));
       const schedulerJobIds = result.jobIds;
 
-      // Save to sessionStorage as well
-      const drafts = loadDrafts();
-      const draft: StoredContent = {
+      // Keep a record so the Content list can follow each platform's job.
+      const now = new Date().toISOString();
+      const record: StoredContent = {
         id: contentId,
         title,
         body,
@@ -295,15 +379,21 @@ export function ContentCreatePage() {
         platforms: platformStates,
         status,
         scheduledTime: time,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
         schedulerJobIds,
       };
-      saveDrafts([draft, ...drafts]);
+      setSavedSnapshot(workSnapshot);
+      if (!upsertStoredContent(record)) {
+        setSaveError(
+          'Every platform is queued, but this browser would not save the record, so it will not show in your Content list.'
+        );
+        return;
+      }
 
       trackPostPublished(
         enabledPlatforms.map(p => p.name),
-        loadDrafts().length <= 1
+        loadStoredContent().length <= 1
       );
       track(events.POST_CREATED, {
         platformCount: enabledPlatforms.length,
@@ -319,6 +409,7 @@ export function ContentCreatePage() {
       setPublishing(false);
     }
   }, [
+    contentId,
     scheduleMode,
     scheduledTime,
     enabledPlatforms,
@@ -326,6 +417,7 @@ export function ContentCreatePage() {
     title,
     summary,
     platformStates,
+    workSnapshot,
     track,
     trackPostPublished,
     events,
@@ -400,6 +492,11 @@ export function ContentCreatePage() {
             {summarizing ? 'Summarizing...' : 'AI Summarize'}
           </button>
         </div>
+        {summarizeError ? (
+          <p className={styles.inlineError} role="alert">
+            {summarizeError}
+          </p>
+        ) : null}
 
         {summary && (
           <div className={styles.summarySection}>
@@ -423,6 +520,20 @@ export function ContentCreatePage() {
     return (
       <div className={styles.stepCard}>
         <h2 className={styles.stepTitle}>Platform Adaptation</h2>
+        {connectionsError ? (
+          <div className={styles.publishError} role="alert">
+            <div className={styles.inlineActions}>
+              <span>{connectionsError}</span>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                onClick={() => setConnectionsAttempt(attempt => attempt + 1)}
+              >
+                Check again
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className={styles.platformList}>
           {platformStates.map(platform => {
             const charLimit = PLATFORM_CHAR_LIMITS[platform.slug] ?? 5000;
@@ -531,9 +642,24 @@ export function ContentCreatePage() {
 
         {publishError ? (
           <div className={styles.publishError} role="alert">
-            {publishError}. No retry was attempted; review the configuration before submitting
-            again.
+            {publishError}. Nothing was retried automatically. Pressing publish again only queues
+            the platforms that failed.
           </div>
+        ) : null}
+
+        {platformResults.length > 0 ? (
+          <ul className={styles.platformResults} aria-label="Result for each platform">
+            {platformResults.map(result => (
+              <li key={result.slug}>
+                <span>{result.name}:</span>
+                {result.status === 'queued' ? (
+                  <span className={styles.resultQueued}>Queued</span>
+                ) : (
+                  <span className={styles.resultFailed}>Not queued ({result.error})</span>
+                )}
+              </li>
+            ))}
+          </ul>
         ) : null}
 
         <div className={styles.scheduleOptions}>
@@ -591,6 +717,18 @@ export function ContentCreatePage() {
   return (
     <div className={styles.page}>
       <h1 className={styles.pageTitle}>Create Content</h1>
+
+      {handoffNotice ? (
+        <div className={styles.notice} role="status">
+          {handoffNotice}
+        </div>
+      ) : null}
+
+      {saveError ? (
+        <div className={styles.publishError} role="alert">
+          {saveError}
+        </div>
+      ) : null}
 
       {renderProgressBar()}
 

@@ -93,7 +93,6 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
   const [streamStage, setStreamStage] = useState<string>('idle');
   const [streamMessage, setStreamMessage] = useState<string>('');
   const [artifactHash, setArtifactHash] = useState<string | null>(null);
-  const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
 
   // Asset Library / Media Grid state
   const [renderedAssets, setRenderedAssets] = useState<RenderedAssetEntry[]>([
@@ -111,12 +110,6 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
       version: 1,
       headline: 'Autonomous Traceability & Verification',
       createdAt: '2026-08-28T08:00:00.000Z',
-      scheduledSlot: {
-        platform: 'linkedin',
-        slotTime: '2026-09-01T09:00:00.000Z',
-        targetCampaignId: campaignId,
-        scheduledAt: '2026-08-28T08:15:00.000Z',
-      },
     },
   ]);
 
@@ -130,11 +123,18 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
   }, [contrastRatio]);
 
   // Copy helper
-  const copyToClipboard = (text: string, label: string) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(text);
+  // Only report a copy once the browser has actually written to the clipboard.
+  const copyToClipboard = async (text: string, label: string) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      toast.error(`Could not copy ${label}: this browser does not allow clipboard access.`);
+      return;
     }
-    toast.success(`Copied ${label} to clipboard!`, 3000);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copied ${label} to clipboard`, 3000);
+    } catch {
+      toast.error(`Could not copy ${label}. Select it and copy it by hand.`);
+    }
   };
 
   // Compute live Canonical Input Hash
@@ -381,7 +381,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
 
         toast.success('Mill rendered verified artifact!', 5000, {
           label: 'Copy Hash',
-          onClick: () => copyToClipboard(result.artifactHash!, 'Artifact Hash'),
+          onClick: () => void copyToClipboard(result.artifactHash!, 'Artifact Hash'),
         });
 
         onApprovalComplete?.({
@@ -398,38 +398,6 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
       const msg = err instanceof Error ? err.message : 'Render pipeline error';
       toast.error(`Streaming error: ${msg}`);
     }
-  };
-
-  const handleExport = (format: string) => {
-    setDownloadSuccess(`Exported preview-${platform}.${format}`);
-    toast.info(
-      `Exporting ${format.toUpperCase()} asset (~${format === 'pdf' ? '1.4 MB' : '120 KB'})`
-    );
-    setTimeout(() => setDownloadSuccess(null), 3000);
-  };
-
-  const handleScheduleAsset = (
-    assetId: string,
-    targetPlatform: SupportedPlatform,
-    slotTime: string
-  ) => {
-    setRenderedAssets(prev =>
-      prev.map(asset => {
-        if (asset.id === assetId) {
-          return {
-            ...asset,
-            scheduledSlot: {
-              platform: targetPlatform,
-              slotTime,
-              targetCampaignId: campaignId,
-              scheduledAt: new Date().toISOString(),
-            },
-          };
-        }
-        return asset;
-      })
-    );
-    toast.success(`Scheduled asset to ${targetPlatform} slot (${slotTime})!`, 4000);
   };
 
   const isAccessibilityValid = logoAlt.trim().length > 0 && heroAlt.trim().length > 0;
@@ -658,7 +626,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
         <div className={styles.mediaGridContainer}>
           <div className={styles.mediaGridHeader}>
             <div>
-              <h3 className={styles.panelTitle}>Rendered Asset Gallery & Campaign Scheduler</h3>
+              <h3 className={styles.panelTitle}>Rendered Asset Gallery</h3>
               <p
                 style={{
                   fontSize: '0.85rem',
@@ -666,14 +634,25 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                   margin: '0.25rem 0 0',
                 }}
               >
-                All rendered flyer variants with deterministic hashes, storage links, and 1-click
-                multi-platform scheduling.
+                All rendered flyer variants with their deterministic hashes and storage references.
+              </p>
+              <p
+                id="creative-downloads-unavailable"
+                style={{
+                  fontSize: '0.75rem',
+                  color: 'var(--color-text-secondary)',
+                  margin: '0.25rem 0 0',
+                }}
+              >
+                Downloads aren&apos;t available yet: rendered files are stored on the server and
+                this page can&apos;t fetch them.
               </p>
             </div>
             <button
               type="button"
               className={styles.brandPill}
-              onClick={() => toast.info('Exporting full campaign creative bundle (ZIP)...')}
+              disabled
+              aria-describedby="creative-downloads-unavailable"
             >
               Export All Assets (ZIP)
             </button>
@@ -718,38 +697,12 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                         color: 'var(--color-text-secondary)',
                       }}
                     >
-                      1-Click Campaign Slot Scheduling:
+                      Not scheduled
                     </span>
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className={styles.brandPill}
-                        style={{ fontSize: '0.75rem' }}
-                        onClick={() =>
-                          handleScheduleAsset(
-                            asset.id,
-                            asset.platform,
-                            new Date(Date.now() + 86400000).toISOString()
-                          )
-                        }
-                      >
-                        + Tomorrow 09:00 AM
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.brandPill}
-                        style={{ fontSize: '0.75rem' }}
-                        onClick={() =>
-                          handleScheduleAsset(
-                            asset.id,
-                            asset.platform,
-                            new Date(Date.now() + 172800000).toISOString()
-                          )
-                        }
-                      >
-                        + Friday 14:00 PM
-                      </button>
-                    </div>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
+                      Rendered assets can&apos;t be scheduled from here yet. Schedule posts from the
+                      campaign&apos;s posts.
+                    </span>
                   </div>
                 )}
 
@@ -758,7 +711,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                     type="button"
                     className={styles.exportBtn}
                     style={{ flex: 1 }}
-                    onClick={() => copyToClipboard(asset.artifactHash, 'Artifact Hash')}
+                    onClick={() => void copyToClipboard(asset.artifactHash, 'Artifact Hash')}
                   >
                     Copy Hash
                   </button>
@@ -766,7 +719,8 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                     type="button"
                     className={styles.exportBtn}
                     style={{ flex: 1 }}
-                    onClick={() => handleExport('png')}
+                    disabled
+                    aria-describedby="creative-downloads-unavailable"
                   >
                     Download PNG
                   </button>
@@ -1098,18 +1052,23 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
             {/* Export Hub */}
             <div className={styles.diagnosticsCard}>
               <span className={styles.diagTitle}>Export Hub</span>
-              {downloadSuccess && (
-                <div
-                  style={{ fontSize: '0.75rem', color: 'var(--color-success)', fontWeight: 600 }}
-                >
-                  ✓ {downloadSuccess}
-                </div>
-              )}
+              <p
+                id="creative-downloads-unavailable"
+                style={{
+                  fontSize: '0.75rem',
+                  color: 'var(--color-text-secondary)',
+                  margin: '0.25rem 0 0',
+                }}
+              >
+                Downloads aren&apos;t available yet: rendered files are stored on the server and
+                this page can&apos;t fetch them.
+              </p>
               <div className={styles.exportHub}>
                 <button
                   type="button"
                   className={styles.exportBtn}
-                  onClick={() => handleExport('webp')}
+                  disabled
+                  aria-describedby="creative-downloads-unavailable"
                 >
                   <span>WebP</span>
                   <span className={styles.exportSize}>~120 KB</span>
@@ -1117,7 +1076,8 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 <button
                   type="button"
                   className={styles.exportBtn}
-                  onClick={() => handleExport('png')}
+                  disabled
+                  aria-describedby="creative-downloads-unavailable"
                 >
                   <span>PNG (Lossless)</span>
                   <span className={styles.exportSize}>~480 KB</span>
@@ -1125,7 +1085,8 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 <button
                   type="button"
                   className={styles.exportBtn}
-                  onClick={() => handleExport('svg')}
+                  disabled
+                  aria-describedby="creative-downloads-unavailable"
                 >
                   <span>Vector SVG</span>
                   <span className={styles.exportSize}>~24 KB</span>
@@ -1133,7 +1094,8 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 <button
                   type="button"
                   className={styles.exportBtn}
-                  onClick={() => handleExport('pdf')}
+                  disabled
+                  aria-describedby="creative-downloads-unavailable"
                 >
                   <span>Print PDF</span>
                   <span className={styles.exportSize}>~1.4 MB</span>
