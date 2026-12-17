@@ -316,6 +316,7 @@ model SchedulerJob {
   variantId           String?
   contentId           String
   platformId          String
+  targetAccountId     String?
   content             String
   scheduledAt         DateTime
   timezone            String

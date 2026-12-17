@@ -9,6 +9,8 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CampaignForm } from '@/components/campaigns';
+import { TrackedLinks } from './TrackedLinks';
+import { CampaignPostReview } from '@/components/campaigns/CampaignPostReview';
 import { Button, LoadingSpinner, EmptyState, StatusBadge, FormField } from '@/components/ui';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useSeries } from '@/hooks/useSeries';
@@ -33,6 +35,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     updateStatus,
     pauseCampaign,
     resumeCampaign,
+    updateAdaptation,
     isLoading,
   } = useCampaign();
 
@@ -376,6 +379,22 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                 ))}
               </div>
             </div>
+
+            <TrackedLinks
+              campaignId={campaign.id}
+              updatedAt={campaign.updatedAt}
+              tracking={campaign.tracking}
+            />
+
+            {isAuthenticated ? (
+              <CampaignPostReview
+                campaign={campaign}
+                onUpdateAdaptation={(contentId, platformId, updates) => {
+                  const updated = updateAdaptation(campaign.id, contentId, platformId, updates);
+                  if (updated) setCampaign(updated);
+                }}
+              />
+            ) : null}
 
             {/* Linked Series */}
             {linkedSeries.length > 0 ? (

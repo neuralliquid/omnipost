@@ -94,6 +94,7 @@ describe('Queue approval API', () => {
         type: 'standalone',
         contentId: 'content-1',
         platformId: 'facebook',
+        createdBy: '1',
         content: {
           text: 'Launch note',
           mediaUrls: ['https://cdn.example.com/post.png'],
@@ -127,6 +128,39 @@ describe('Queue approval API', () => {
     expect(data.message).toBe('All publishing attempts failed');
     expect(data.results.failed[0].error).toBe(
       'Content validation failed: Instagram posts require at least one image'
+    );
+  });
+
+  test('publishes each item as the approving user so adapters can load their accounts', async () => {
+    mockPublish.mockResolvedValue({
+      success: true,
+      result: { id: 'li-post-1', url: 'https://www.linkedin.com/feed/update/li-post-1' },
+      duration: 12,
+      rateLimited: false,
+    });
+
+    const response = await POST(
+      createRequest({
+        queue: [
+          {
+            platform: { id: 3, name: 'LinkedIn' },
+            content: { id: 'content-4', description: 'Product update' },
+          },
+          {
+            platform: { id: 4, name: 'Twitter' },
+            content: { id: 'content-5', description: 'Product update' },
+          },
+        ],
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockPublish).toHaveBeenCalledTimes(2);
+    expect(mockPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ platformId: 'linkedin', createdBy: '1' })
+    );
+    expect(mockPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ platformId: 'twitter', createdBy: '1' })
     );
   });
 

@@ -18,11 +18,19 @@ const authenticatedPaths = [
   '/api/feedback',
   '/api/notifications',
   '/api/scheduler',
+  '/api/media',
+  '/api/setup',
 ];
 
 // These exact machine/provider routes enforce their own dedicated
 // authentication boundary and cannot carry the browser's JWT.
-const authenticationExemptPaths = ['/api/platforms/x/callback', '/api/scheduler/process'];
+const authenticationExemptPaths = [
+  '/api/platforms/x/callback',
+  '/api/platforms/linkedin/callback',
+  '/api/platforms/meta/callback',
+  '/api/platforms/tiktok/callback',
+  '/api/scheduler/process',
+];
 
 // Define paths that require admin authentication
 const adminPaths = ['/api/feature-flags', '/api/audit'];

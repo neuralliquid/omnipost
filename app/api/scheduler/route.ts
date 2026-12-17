@@ -242,6 +242,7 @@ export const POST = withRateLimit(
     try {
       const scheduleInput = {
         ...requestScheduleInput,
+        targetAccountId: readiness.accountId,
         campaignVersionId: approvalBinding?.versionId,
         approvedContentHash: approvalBinding?.contentHash,
         content: approvalBinding?.content ?? data.content,

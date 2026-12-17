@@ -95,4 +95,39 @@ describe('scheduler publisher request boundary', () => {
     ).resolves.toMatchObject({ success: false, error: { code: 'LEASE_LOST' } });
     expect(mockProviderPublish).not.toHaveBeenCalled();
   });
+
+  test('does not publish when the connected account changed since scheduling', async () => {
+    mockValidateContent.mockReturnValue({ valid: true, errors: [], warnings: [] });
+    const resolveAccountId = jest.fn(async () => 'member-b');
+    const beforeProviderCall = jest.fn(async () => true);
+
+    await expect(
+      new Publisher(resolveAccountId).publish(
+        { ...job, platformId: 'linkedin', targetAccountId: 'member-a' },
+        { quotaReserved: true, beforeProviderCall }
+      )
+    ).resolves.toMatchObject({
+      success: false,
+      error: { code: 'ACCOUNT_CHANGED', retryable: false },
+    });
+    expect(resolveAccountId).toHaveBeenCalledWith('user-1', 'linkedin');
+    expect(beforeProviderCall).not.toHaveBeenCalled();
+    expect(mockProviderPublish).not.toHaveBeenCalled();
+  });
+
+  test('publishes to the account the job was scheduled for', async () => {
+    mockValidateContent.mockReturnValue({ valid: true, errors: [], warnings: [] });
+    const resolveAccountId = jest.fn(async () => 'member-a');
+
+    await expect(
+      new Publisher(resolveAccountId).publish(
+        { ...job, platformId: 'linkedin', targetAccountId: 'member-a' },
+        { quotaReserved: true }
+      )
+    ).resolves.toMatchObject({ success: true });
+    expect(mockProviderPublish).toHaveBeenCalledWith(job.content, {
+      userId: 'user-1',
+      targetAccountId: 'member-a',
+    });
+  });
 });

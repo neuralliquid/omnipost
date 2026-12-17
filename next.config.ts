@@ -9,6 +9,11 @@ const deploymentEnvironment = process.env.APP_ENVIRONMENT || 'development';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: 'standalone', // Optimized production build with minimal dependencies
+  experimental: {
+    // The proxy buffers request bodies; media uploads (videos up to 256 MB)
+    // need more than the 10 MB default to reach /api/media intact.
+    proxyClientMaxBodySize: '260mb',
+  },
   // Embed only non-secret provenance in the artifact. This prevents a failed
   // deployment from advertising a SHA that never reached the running app.
   env: {
@@ -83,6 +88,7 @@ const nextConfig: NextConfig = {
               "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: https: blob:",
+              "media-src 'self' https: blob:",
               "font-src 'self' data:",
               "connect-src 'self' https://api-inference.huggingface.co https://api.openai.com https://api.deepseek.com https://*.openai.azure.com",
               "frame-ancestors 'none'",

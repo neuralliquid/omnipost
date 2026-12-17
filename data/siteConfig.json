@@ -15,32 +15,60 @@
       "name": "Content",
       "path": "/content",
       "children": [
-        { "name": "All Content", "path": "/content" },
-        { "name": "Create New", "path": "/content/new" }
+        {
+          "name": "All Content",
+          "path": "/content"
+        },
+        {
+          "name": "Create New",
+          "path": "/content/new"
+        },
+        {
+          "name": "Campaigns",
+          "path": "/campaigns"
+        }
       ]
     },
     {
       "name": "Series",
       "path": "/series",
       "children": [
-        { "name": "Series", "path": "/series" },
-        { "name": "Workflow", "path": "/workflow" }
+        {
+          "name": "Series",
+          "path": "/series"
+        },
+        {
+          "name": "Workflow",
+          "path": "/workflow"
+        }
       ]
     },
     {
       "name": "Analysis",
       "path": "/platform-analysis",
       "children": [
-        { "name": "Platform Analysis", "path": "/platform-analysis" },
-        { "name": "Content Adaptation", "path": "/content-adaptation" }
+        {
+          "name": "Platform Analysis",
+          "path": "/platform-analysis"
+        },
+        {
+          "name": "Content Adaptation",
+          "path": "/content-adaptation"
+        }
       ]
     },
     {
       "name": "Tools",
       "path": "/automation",
       "children": [
-        { "name": "Automation", "path": "/automation" },
-        { "name": "Review", "path": "/review" }
+        {
+          "name": "Automation",
+          "path": "/automation"
+        },
+        {
+          "name": "Review",
+          "path": "/review"
+        }
       ]
     },
     {
@@ -53,7 +81,21 @@
     },
     {
       "name": "Settings",
-      "path": "/settings"
+      "path": "/settings",
+      "children": [
+        {
+          "name": "Settings",
+          "path": "/settings"
+        },
+        {
+          "name": "Platform Connections",
+          "path": "/settings/platforms"
+        },
+        {
+          "name": "Setup Steps",
+          "path": "/setup"
+        }
+      ]
     }
   ],
   "social": {
