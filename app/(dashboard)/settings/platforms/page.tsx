@@ -102,6 +102,8 @@ export function PlatformSettingsPage() {
       setOperationError('The X authorization request expired or could not be verified.');
     } else if (outcome === 'failed') {
       setOperationError('X could not be connected. Please try again.');
+    } else if (outcome === 'moved') {
+      setOperationError('OmniPost has moved to this address. Choose Connect again to link X.');
     }
     if (outcome) router.replace('/settings/platforms');
   }, [router, searchParams, track]);
@@ -110,10 +112,13 @@ export function PlatformSettingsPage() {
     if (platformSlug !== 'twitter') return;
     setOperationError('');
     try {
-      const response = await apiClient.post<{ authorizationUrl: string }>(
-        '/api/platforms/x/connect'
-      );
-      globalThis.location.assign(response.authorizationUrl);
+      const response = await apiClient.post<{
+        authorizationUrl: string | null;
+        restartUrl?: string;
+      }>('/api/platforms/x/connect');
+      const target = response.authorizationUrl ?? response.restartUrl;
+      if (!target) throw new Error('No X authorization URL');
+      globalThis.location.assign(target);
     } catch {
       setOperationError('X authorization could not be started.');
     }

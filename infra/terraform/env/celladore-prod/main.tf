@@ -523,9 +523,11 @@ resource "azurerm_container_app_job" "scheduler" {
         "curl --fail --silent --show-error --max-time 50 --output /dev/null --request POST --header \"X-OmniPost-Cron-Secret: $CRON_SECRET\" --header \"User-Agent: omnipost-azure-scheduler/1.0\" \"$PROCESSOR_URL\""
       ]
 
+      # Service-to-service call: stay on the Azure hostname so the scheduler
+      # never waits on custom-domain DNS or its managed certificate.
       env {
         name  = "PROCESSOR_URL"
-        value = "https://${local.public_hostname}/api/scheduler/process"
+        value = "https://${azurerm_linux_web_app.web.default_hostname}/api/scheduler/process"
       }
 
       env {
