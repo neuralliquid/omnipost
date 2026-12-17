@@ -380,7 +380,11 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
               </div>
             </div>
 
-            <TrackedLinks campaignId={campaign.id} updatedAt={campaign.updatedAt} />
+            <TrackedLinks
+              campaignId={campaign.id}
+              updatedAt={campaign.updatedAt}
+              tracking={campaign.tracking}
+            />
 
             {isAuthenticated ? (
               <CampaignPostReview

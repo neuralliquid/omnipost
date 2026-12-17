@@ -25,7 +25,14 @@ export const GET = withRateLimit(
       const { campaign, version } = await getCampaign(userId, id);
       if (!campaign.tracking) {
         return NextResponse.json(
-          { version, updatedAt: campaign.updatedAt, configured: false, posts: [], channels: [] },
+          {
+            version,
+            updatedAt: campaign.updatedAt,
+            configured: false,
+            tracking: null,
+            posts: [],
+            channels: [],
+          },
           { headers: { 'Cache-Control': 'no-store, max-age=0' } }
         );
       }
@@ -49,6 +56,7 @@ export const GET = withRateLimit(
           version,
           updatedAt: campaign.updatedAt,
           configured: true,
+          tracking: campaign.tracking,
           posts,
           channels: channelTrackedLinks(campaign).map(link => ({
             channel: link.channel,

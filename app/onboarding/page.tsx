@@ -201,13 +201,11 @@ export default function OnboardingPage() {
             connection?.connected && connection.configured && connection.status === 'connected'
           );
         };
-        const xReady = isReady('twitter');
         setPlatforms(current =>
           current.map(platform => ({ ...platform, connected: isReady(platform.id) }))
         );
-        setSelectedPlatforms(current =>
-          xReady && current.has('twitter') ? new Set(['twitter']) : new Set()
-        );
+        // Keep every restored choice whose platform is ready to publish.
+        setSelectedPlatforms(current => new Set([...current].filter(isReady)));
       })
       .catch(() => {
         setPlatforms(current => current.map(platform => ({ ...platform, connected: false })));

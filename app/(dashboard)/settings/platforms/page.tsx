@@ -68,6 +68,8 @@ interface ConnectableTarget {
   connectPath: string;
   disconnectPath: string;
   outcomeParam: string;
+  /** What disconnecting does, as the confirmation states it. */
+  disconnectNote: string;
   /** Other platforms that one authorization connects and disconnects together. */
   sharedWith?: string;
 }
@@ -78,18 +80,23 @@ const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
     connectPath: '/api/platforms/x/connect',
     disconnectPath: '/api/platforms/x',
     outcomeParam: 'xConnection',
+    disconnectNote: 'OmniPost will revoke its access at X and remove its stored connection.',
   },
   linkedin: {
     label: 'LinkedIn',
     connectPath: '/api/platforms/linkedin/connect',
     disconnectPath: '/api/platforms/linkedin',
     outcomeParam: 'linkedinConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. LinkedIn may not let OmniPost revoke its access from here, so to remove that access fully, remove OmniPost in LinkedIn under Settings > Data privacy > Permitted services.',
   },
   facebook: {
     label: 'Facebook',
     connectPath: '/api/platforms/meta/connect',
     disconnectPath: '/api/platforms/meta',
     outcomeParam: 'metaConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. To remove its access at Meta too, remove OmniPost in Facebook under Settings & privacy > Settings > Business integrations.',
     sharedWith: 'Instagram',
   },
   instagram: {
@@ -97,6 +104,8 @@ const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
     connectPath: '/api/platforms/meta/connect',
     disconnectPath: '/api/platforms/meta',
     outcomeParam: 'metaConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. To remove its access at Meta too, remove OmniPost in Facebook under Settings & privacy > Settings > Business integrations.',
     sharedWith: 'Facebook',
   },
   tiktok: {
@@ -104,6 +113,7 @@ const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
     connectPath: '/api/platforms/tiktok/connect',
     disconnectPath: '/api/platforms/tiktok',
     outcomeParam: 'tiktokConnection',
+    disconnectNote: 'OmniPost will revoke its access at TikTok and remove its stored connection.',
   },
 };
 
@@ -418,7 +428,9 @@ export function PlatformSettingsPage() {
               {isConnectable(modal.platformSlug) ? CONNECTABLE[modal.platformSlug].label : ''}?
             </h2>
             <p className={styles.confirmText}>
-              OmniPost will revoke the authorization and remove its stored tokens.
+              {isConnectable(modal.platformSlug)
+                ? CONNECTABLE[modal.platformSlug].disconnectNote
+                : 'OmniPost will remove its stored connection.'}
               {isConnectable(modal.platformSlug) && CONNECTABLE[modal.platformSlug].sharedWith
                 ? ` This also disconnects ${CONNECTABLE[modal.platformSlug].sharedWith}, which shares the same Meta connection.`
                 : ''}

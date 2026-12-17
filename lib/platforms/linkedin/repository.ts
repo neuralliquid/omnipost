@@ -91,17 +91,20 @@ export async function saveLinkedInAccount(
   };
 
   // Write only if the row is unchanged since it was read, so a disconnect that lands
-  // while this callback runs is not silently undone.
+  // while this callback runs is not silently undone. The write and the read back share a
+  // transaction, so a failed read leaves the earlier authorization in place.
   let account;
   if (existing) {
-    const update = await client.platformAccount.updateMany({
-      where: { id: existing.id, updatedAt: existing.updatedAt },
-      data,
+    account = await client.$transaction(async transaction => {
+      const update = await transaction.platformAccount.updateMany({
+        where: { id: existing.id, updatedAt: existing.updatedAt },
+        data,
+      });
+      if (update.count !== 1) {
+        throw new LinkedInAccountConflictError();
+      }
+      return transaction.platformAccount.findUniqueOrThrow({ where: { id: existing.id } });
     });
-    if (update.count !== 1) {
-      throw new LinkedInAccountConflictError();
-    }
-    account = await client.platformAccount.findUniqueOrThrow({ where: { id: existing.id } });
   } else {
     try {
       account = await client.platformAccount.create({

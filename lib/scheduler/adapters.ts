@@ -50,12 +50,30 @@ export class PartialPublishError extends Error {
   }
 }
 
+/** X counts every http(s) link as this many characters, whatever its real length. */
+export const X_LINK_LENGTH = 23;
+
+const X_LINK_PATTERN = /https?:\/\/\S+/gi;
+
+/**
+ * Length of a post as X counts it against the 280-character limit: each http(s) link
+ * counts as {@link X_LINK_LENGTH} characters.
+ */
+export function getXWeightedLength(text: string): number {
+  return text.replaceAll(X_LINK_PATTERN, 'x'.repeat(X_LINK_LENGTH)).length;
+}
+
 /**
  * Base adapter with common functionality
  */
 abstract class BasePlatformAdapter implements PlatformAdapter {
   abstract platformId: string;
   abstract getMaxLength(): number;
+
+  /** Length of text as the platform counts it against {@link getMaxLength}. */
+  protected measureLength(text: string): number {
+    return text.length;
+  }
 
   abstract publish(content: ScheduledJob['content']): Promise<PlatformPublishResult>;
 
@@ -68,10 +86,9 @@ abstract class BasePlatformAdapter implements PlatformAdapter {
       errors.push('Content text is required');
     }
 
-    if (content.text && content.text.length > maxLength) {
-      errors.push(
-        `Content exceeds maximum length of ${maxLength} characters (${content.text.length})`
-      );
+    const length = content.text ? this.measureLength(content.text) : 0;
+    if (length > maxLength) {
+      errors.push(`Content exceeds maximum length of ${maxLength} characters (${length})`);
     }
 
     if (content.hashtags && content.hashtags.length > 10) {
@@ -129,6 +146,10 @@ export class TwitterAdapter extends BasePlatformAdapter {
 
   getMaxLength(): number {
     return 280;
+  }
+
+  protected measureLength(text: string): number {
+    return getXWeightedLength(text);
   }
 
   async publish(
@@ -252,7 +273,7 @@ export class TwitterAdapter extends BasePlatformAdapter {
     // Add hashtags if space allows
     if (content.hashtags && content.hashtags.length > 0) {
       const hashtags = content.hashtags.map(h => (h.startsWith('#') ? h : `#${h}`)).join(' ');
-      if (text.length + 1 + hashtags.length <= this.getMaxLength()) {
+      if (this.measureLength(`${text}\n\n${hashtags}`) <= this.getMaxLength()) {
         text = `${text}\n\n${hashtags}`;
       }
     }
@@ -271,8 +292,8 @@ export class TwitterAdapter extends BasePlatformAdapter {
     if (content.isThread && content.threadParts) {
       for (let i = 0; i < content.threadParts.length; i++) {
         const part = content.threadParts[i];
-        if (part.text.length > 280) {
-          result.errors.push(`Thread part ${i + 1} exceeds 280 characters`);
+        if (this.measureLength(part.text) > this.getMaxLength()) {
+          result.errors.push(`Thread part ${i + 1} exceeds ${this.getMaxLength()} characters`);
           result.valid = false;
         }
       }
@@ -302,6 +323,16 @@ export class LinkedInAdapter extends BasePlatformAdapter {
 
   validateContent(content: ScheduledJob['content']): ValidationResult {
     const result = super.validateContent(content);
+    const maxLength = this.getMaxLength();
+    const rawLength = content.text ? this.measureLength(content.text) : 0;
+    const formattedLength = this.measureLength(this.formatContent(content));
+    // The raw-text check above already reports text that is too long by itself.
+    if (rawLength <= maxLength && formattedLength > maxLength) {
+      result.errors.push(
+        `Content with hashtags exceeds maximum length of ${maxLength} characters (${formattedLength})`
+      );
+      result.valid = false;
+    }
     if (content.mediaUrls && content.mediaUrls.length > 0) {
       result.errors.push('LinkedIn posts with images or videos are not supported yet');
       result.valid = false;
