@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui';
+import type { CampaignTracking } from '@/types/campaign';
 import styles from '@/styles/Campaign.module.css';
 
 interface PostLink {
@@ -19,37 +20,48 @@ interface ChannelLink {
 }
 
 interface LinksResponse {
-  updatedAt: string;
   configured: boolean;
+  /** The tracking settings the links were built from; null when none are saved. */
+  tracking: CampaignTracking | null;
   posts: PostLink[];
   channels: ChannelLink[];
 }
 
 interface TrackedLinksProps {
   campaignId: string;
-  /** The campaign's updatedAt in the browser. Links are read until the saved copy catches up. */
+  /** The campaign's updatedAt in the browser. A change reloads the links. */
   updatedAt: string;
+  /** The tracking settings on screen. Links are read until the saved copy matches them. */
+  tracking?: CampaignTracking;
 }
 
 const RETRY_DELAYS_MS = [0, 500, 1000, 2000, 3000, 5000, 8000];
-const STALE_MESSAGE =
-  'Your latest changes are still saving. Links will update when they are saved.';
+const STALE_MESSAGE = 'Your latest changes are still saving, so these links may be out of date.';
+const FAILED_MESSAGE = 'Tracked links could not be loaded.';
 
-function isAtLeast(saved: string, expected: string): boolean {
-  return new Date(saved).getTime() >= new Date(expected).getTime();
+function matchesTracking(
+  saved: CampaignTracking | null | undefined,
+  landingUrl: string,
+  utmCampaign: string
+): boolean {
+  return (saved?.landingUrl ?? '') === landingUrl && (saved?.utmCampaign ?? '') === utmCampaign;
 }
 
-export function TrackedLinks({ campaignId, updatedAt }: TrackedLinksProps) {
+export function TrackedLinks({ campaignId, updatedAt, tracking }: TrackedLinksProps) {
   const [links, setLinks] = useState<LinksResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
+  const landingUrl = tracking?.landingUrl ?? '';
+  const utmCampaign = tracking?.utmCampaign ?? '';
 
   useEffect(() => {
     let cancelled = false;
     let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
 
-    // Edits are saved in the background. Read links until the saved campaign is at least
-    // as new as the one on screen, so copied links never use older settings.
+    // Edits are saved in the background. Read links until they were built from the tracking
+    // settings on screen, so copied links never use older settings. Comparing the settings
+    // themselves avoids trusting the browser's clock against the server's.
     const load = async (attempt: number) => {
       try {
         const response = await fetch(`/api/campaigns/${encodeURIComponent(campaignId)}/links`, {
@@ -60,7 +72,7 @@ export function TrackedLinks({ campaignId, updatedAt }: TrackedLinksProps) {
         if (response.ok) {
           const payload = (await response.json()) as LinksResponse;
           if (cancelled) return;
-          if (isAtLeast(payload.updatedAt, updatedAt)) {
+          if (matchesTracking(payload.tracking, landingUrl, utmCampaign)) {
             setLinks(payload);
             setError(null);
             return;
@@ -78,17 +90,20 @@ export function TrackedLinks({ campaignId, updatedAt }: TrackedLinksProps) {
           setError(STALE_MESSAGE);
         }
       } catch {
-        if (!cancelled) setError('Tracked links could not be loaded. Save the campaign and retry.');
+        if (!cancelled) setError(FAILED_MESSAGE);
       }
     };
 
     setLinks(null);
+    setError(null);
     void load(0);
     return () => {
       cancelled = true;
       if (timeout) globalThis.clearTimeout(timeout);
     };
-  }, [campaignId, updatedAt]);
+  }, [campaignId, updatedAt, landingUrl, utmCampaign, reloadCount]);
+
+  const retry = useCallback(() => setReloadCount(count => count + 1), []);
 
   const copy = useCallback(async (key: string, url: string) => {
     try {
@@ -102,7 +117,14 @@ export function TrackedLinks({ campaignId, updatedAt }: TrackedLinksProps) {
   return (
     <div className={styles.campaignCard} style={{ marginBottom: '2rem' }}>
       <h3 style={{ marginBottom: '0.5rem' }}>Tracked links</h3>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? (
+        <div role="alert">
+          <p style={{ marginBottom: '0.5rem' }}>{error}</p>
+          <Button type="button" variant="secondary" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {!error && links && !links.configured ? (
         <p>Edit the campaign and add a landing page and UTM campaign name to get tracked links.</p>
       ) : null}
