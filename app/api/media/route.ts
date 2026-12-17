@@ -4,6 +4,7 @@ import { createErrorResponse, Errors, withErrorHandling } from '@/app/api/_utils
 import { RateLimitPresets, withRateLimit } from '@/app/api/_utils/rateLimit';
 import { getMediaStorageConfig } from '@/lib/media/config';
 import { MAX_MEDIA_REQUEST_BYTES, MediaUploadError, uploadMediaFile } from '@/lib/media/upload';
+import { readLimitedFormData, RequestTooLargeError } from '@/lib/media/request';
 
 export const runtime = 'nodejs';
 
@@ -53,8 +54,16 @@ export const POST = withRateLimit(
 
     let form: FormData;
     try {
-      form = await request.formData();
-    } catch {
+      form = await readLimitedFormData(request, contentType, MAX_MEDIA_REQUEST_BYTES);
+    } catch (error: unknown) {
+      if (error instanceof RequestTooLargeError) {
+        return createErrorResponse(
+          'The upload is too large. Videos can be at most 250 MB and images 8 MB.',
+          413,
+          undefined,
+          'FILE_TOO_LARGE'
+        );
+      }
       return Errors.badRequest('The upload could not be read. Please try again.');
     }
 
