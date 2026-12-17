@@ -18,7 +18,7 @@ export const MAX_SAVED_MEDIA = 20;
 export const MEDIA_LIMITS: Record<string, number> = { instagram: 10 };
 
 export const MEDIA_ACCEPT: Record<string, string> = {
-  tiktok: 'image/jpeg,image/webp,video/mp4,video/quicktime,video/webm',
+  tiktok: 'image/jpeg,image/webp,video/mp4,video/quicktime',
 };
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'm4v']);
@@ -48,7 +48,7 @@ function mediaWarnings(platformId: string, mediaUrls: readonly string[]): string
         extension => !VIDEO_EXTENSIONS.has(extension) && !TIKTOK_PHOTO_EXTENSIONS.has(extension)
       )
     ) {
-      warnings.push('TikTok takes an MP4, MOV or WebM video, or JPEG or WebP photos.');
+      warnings.push('TikTok takes an MP4 or MOV video, or JPEG or WebP photos.');
     }
     if (videos > 1 || (videos === 1 && mediaUrls.length > 1)) {
       warnings.push('A TikTok post takes either one video or a set of photos, not both.');
