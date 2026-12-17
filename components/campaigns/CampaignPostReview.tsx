@@ -10,19 +10,16 @@ import { useState } from 'react';
 import { Button } from '@/components/ui';
 import { MediaUploader } from '@/components/media/MediaUploader';
 import { PendingNotice } from '@/components/setup/PendingNotice';
+import {
+  adaptationWarnings,
+  MAX_SAVED_MEDIA,
+  MEDIA_ACCEPT,
+  MEDIA_LIMITS,
+  PLATFORM_LIMITS,
+} from '@/lib/campaigns/post-warnings';
 import type { SetupFeature } from '@/lib/setup/steps';
 import type { Campaign, CampaignContent, PlatformAdaptation } from '@/types/campaign';
 import styles from '@/styles/Campaign.module.css';
-
-const PLATFORM_LIMITS: Record<string, number> = {
-  twitter: 280,
-  linkedin: 3000,
-  facebook: 63206,
-  instagram: 2200,
-  tiktok: 2200,
-};
-
-const MEDIA_REQUIRED = new Set(['instagram', 'tiktok']);
 
 const SETUP_FEATURE_BY_PLATFORM: Record<string, SetupFeature> = {
   linkedin: 'linkedin',
@@ -124,21 +121,6 @@ async function loadSavedVersion(
   throw new Error('Your latest edits are still saving. Wait a moment and try again.');
 }
 
-function adaptationWarnings(adaptation: PlatformAdaptation): string[] {
-  const warnings: string[] = [];
-  const limit = PLATFORM_LIMITS[adaptation.platformId];
-  if (limit && adaptation.content.length > limit) {
-    warnings.push(`${adaptation.content.length} of ${limit} characters, too long to publish.`);
-  }
-  if (MEDIA_REQUIRED.has(adaptation.platformId) && !adaptation.mediaUrls?.length) {
-    warnings.push(`${adaptation.platformName} needs an image or video before it can be scheduled.`);
-  }
-  if (adaptation.content.includes('{{tracked_link}}')) {
-    warnings.push('Replace {{tracked_link}} with the tracked link for this platform.');
-  }
-  return warnings;
-}
-
 function AdaptationRow({
   campaign,
   content,
@@ -154,7 +136,7 @@ function AdaptationRow({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const id = `post-${content.id}-${adaptation.variantId}`;
-  const warnings = adaptationWarnings(adaptation);
+  const warnings = adaptationWarnings(campaign, adaptation);
   const isLocked = adaptation.status === 'scheduled' || adaptation.status === 'published';
   const feature = SETUP_FEATURE_BY_PLATFORM[adaptation.platformId];
 
@@ -238,7 +220,8 @@ function AdaptationRow({
         <MediaUploader
           value={adaptation.mediaUrls ?? []}
           onChange={mediaUrls => update({ mediaUrls })}
-          max={adaptation.platformId === 'instagram' ? 10 : 35}
+          max={MEDIA_LIMITS[adaptation.platformId] ?? MAX_SAVED_MEDIA}
+          accept={MEDIA_ACCEPT[adaptation.platformId]}
           label={`Media for ${adaptation.platformName}`}
         />
       )}
