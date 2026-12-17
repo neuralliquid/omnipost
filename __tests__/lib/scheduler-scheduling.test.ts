@@ -241,4 +241,37 @@ describe('scheduler request idempotency', () => {
     );
     jest.useRealTimers();
   });
+
+  test('keeps a post whose provider outcome is unknown out of the dead-letter queue', async () => {
+    const job = (await new Scheduler().scheduleWithResult(input)).job;
+    const updateClaimed = jest.fn().mockResolvedValue(true);
+    jest.mocked(getQueue).mockReturnValue({ updateClaimed } as unknown as JobQueue);
+    jest.mocked(getRetryHandler).mockReturnValue({
+      shouldRetry: () => ({
+        retry: false,
+        classification: {
+          code: 'PUBLISH_UNCONFIRMED',
+          message: 'LinkedIn accepted the post but returned no post id.',
+          retryable: false,
+        },
+      }),
+    } as unknown as ReturnType<typeof getRetryHandler>);
+    const scheduler = new Scheduler();
+    const handleFailure = (
+      scheduler as unknown as {
+        handleFailure: (job: unknown, leaseToken: string, error: Error) => Promise<unknown>;
+      }
+    ).handleFailure.bind(scheduler);
+
+    await handleFailure(job, 'lease-1', new Error('unconfirmed'));
+
+    expect(updateClaimed).toHaveBeenCalledWith(
+      job.id,
+      'lease-1',
+      expect.objectContaining({
+        status: 'reconciliation_required',
+        errorCode: 'PUBLISH_UNCONFIRMED',
+      })
+    );
+  });
 });

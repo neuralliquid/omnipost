@@ -62,6 +62,19 @@ function isUsable(expiresAt: Date | null): boolean {
   return !expiresAt || expiresAt.getTime() > Date.now() + EXPIRY_MARGIN_MS;
 }
 
+function connectionRevision(account: { updatedAt: Date } | null): string | null {
+  return account ? account.updatedAt.toISOString() : null;
+}
+
+/** The stored connection's revision, captured when Connect starts. */
+export async function getLinkedInConnectionBaseline(userId: string): Promise<string | null> {
+  const account = await getClient().platformAccount.findUnique({
+    where: { userId_platform: { userId, platform: LINKEDIN_PLATFORM_ID } },
+    select: { updatedAt: true },
+  });
+  return connectionRevision(account);
+}
+
 /**
  * Stores the member's LinkedIn authorization. LinkedIn issues member tokens for
  * about 60 days without a refresh token for most apps, so an expired account
@@ -70,12 +83,17 @@ function isUsable(expiresAt: Date | null): boolean {
 export async function saveLinkedInAccount(
   userId: string,
   identity: LinkedInIdentity,
-  tokens: LinkedInTokenResponse
+  tokens: LinkedInTokenResponse,
+  baseline: string | null
 ) {
   const client = getClient();
   const existing = await client.platformAccount.findUnique({
     where: { userId_platform: { userId, platform: LINKEDIN_PLATFORM_ID } },
   });
+  // A Disconnect or another Connect since this flow started changes the revision.
+  if (connectionRevision(existing) !== baseline) {
+    throw new LinkedInAccountConflictError();
+  }
   const data = {
     providerAccountId: identity.id,
     providerUsername: identity.name,

@@ -7,6 +7,24 @@ import { ScheduledJob, PlatformPublishResult, ValidationResult } from './types';
 import { getAdapter } from './adapters';
 import { getRateLimiter } from './rate-limiter';
 import { getRetryHandler } from './retry-handler';
+import { AccountChangedError } from './errors';
+import { getConnectedProviderAccountId } from '@/lib/platforms/account-status';
+
+type ResolveConnectedAccountId = (userId: string, platformId: string) => Promise<string | null>;
+
+const PLATFORM_LABELS: Record<string, string> = {
+  twitter: 'X',
+  linkedin: 'LinkedIn',
+  facebook: 'Facebook',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+};
+
+/** A job bound to one provider account must not publish to a different one. */
+function accountChangedError(platformId: string): PublishError {
+  const error = new AccountChangedError(PLATFORM_LABELS[platformId] ?? platformId);
+  return new PublishError(error.message, error.code, false, error);
+}
 
 /**
  * Publisher error
@@ -43,6 +61,10 @@ export interface PublishResultWithMeta {
 export class Publisher {
   private readonly rateLimiter = getRateLimiter();
   private readonly retryHandler = getRetryHandler();
+
+  constructor(
+    private readonly resolveConnectedAccountId: ResolveConnectedAccountId = getConnectedProviderAccountId
+  ) {}
 
   /**
    * Validate content for a platform
@@ -121,6 +143,17 @@ export class Publisher {
     }
 
     try {
+      if (job.targetAccountId && job.createdBy) {
+        const connected = await this.resolveConnectedAccountId(job.createdBy, job.platformId);
+        if (connected !== job.targetAccountId) {
+          return {
+            success: false,
+            error: accountChangedError(job.platformId),
+            duration: Date.now() - startTime,
+            rateLimited: false,
+          };
+        }
+      }
       if (options.beforeProviderCall && !(await options.beforeProviderCall())) {
         return {
           success: false,
@@ -134,7 +167,10 @@ export class Publisher {
         };
       }
       // Publish
-      const result = await adapter.publish(job.content, { userId: job.createdBy });
+      const result = await adapter.publish(job.content, {
+        userId: job.createdBy,
+        targetAccountId: job.targetAccountId,
+      });
 
       return {
         success: true,

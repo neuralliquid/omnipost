@@ -11,7 +11,7 @@ import {
   ScheduledJob,
 } from './types';
 import { getPlatformConfig } from '@/lib/config/platforms';
-import { PlatformHttpError } from './errors';
+import { AccountChangedError, PlatformHttpError } from './errors';
 import {
   FACEBOOK_MAX_LENGTH,
   INSTAGRAM_MAX_LENGTH,
@@ -355,6 +355,9 @@ export class LinkedInAdapter extends BasePlatformAdapter {
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('LinkedIn account owner is required');
       const account = await this.resolveAccount(context.userId);
+      if (context.targetAccountId && account.memberId !== context.targetAccountId) {
+        throw new AccountChangedError('LinkedIn');
+      }
       try {
         const post = await this.publishPost({
           accessToken: account.accessToken,

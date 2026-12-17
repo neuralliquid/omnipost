@@ -36,3 +36,19 @@ export class PublishUnconfirmedError extends Error {
     this.name = 'PublishUnconfirmedError';
   }
 }
+
+/**
+ * The provider account connected now is not the one the post was scheduled for.
+ * It is not retryable: the post must not go to another account's feed.
+ */
+export class AccountChangedError extends Error {
+  readonly code = 'ACCOUNT_CHANGED';
+  readonly retryable = false;
+
+  constructor(platformLabel: string) {
+    super(
+      `The connected ${platformLabel} account changed after this post was scheduled. Schedule it again to post from the account that is connected now.`
+    );
+    this.name = 'AccountChangedError';
+  }
+}

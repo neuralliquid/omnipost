@@ -9,6 +9,7 @@ import {
   LINKEDIN_OAUTH_FLOW_COOKIE,
   LINKEDIN_OAUTH_FLOW_MAX_AGE_SECONDS,
 } from '@/lib/platforms/linkedin/oauth';
+import { getLinkedInConnectionBaseline } from '@/lib/platforms/linkedin/repository';
 
 export const POST = withRateLimit(
   withErrorHandling(async () => {
@@ -16,6 +17,7 @@ export const POST = withRateLimit(
     const userId = await getCurrentUserId();
     if (!userId) return Errors.unauthorized();
 
+    const baseline = await getLinkedInConnectionBaseline(userId);
     const request = createLinkedInAuthorizationRequest();
     const response = NextResponse.json({ authorizationUrl: request.authorizationUrl });
     response.cookies.set(
@@ -24,6 +26,7 @@ export const POST = withRateLimit(
         state: request.state,
         userId,
         expiresAt: Date.now() + LINKEDIN_OAUTH_FLOW_MAX_AGE_SECONDS * 1000,
+        baseline,
       }),
       {
         httpOnly: true,

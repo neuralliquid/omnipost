@@ -1,3 +1,4 @@
+import { PublishUnconfirmedError } from '@/lib/scheduler/errors';
 import { LinkedInRequestError, withLinkedInTimeout } from './oauth';
 
 /** LinkedIn Posts API version (YYYYMM). LinkedIn supports each version for about a year. */
@@ -71,18 +72,30 @@ export async function publishLinkedInMemberPost(input: {
   };
 
   return withLinkedInTimeout(async signal => {
-    const response = await fetch('https://api.linkedin.com/rest/posts', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${input.accessToken}`,
-        'Content-Type': 'application/json',
-        'LinkedIn-Version': linkedInApiVersion(),
-        'X-Restli-Protocol-Version': '2.0.0',
-      },
-      body: JSON.stringify(body),
-      cache: 'no-store',
-      signal,
-    });
+    let response: Response;
+    try {
+      response = await fetch('https://api.linkedin.com/rest/posts', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${input.accessToken}`,
+          'Content-Type': 'application/json',
+          'LinkedIn-Version': linkedInApiVersion(),
+          'X-Restli-Protocol-Version': '2.0.0',
+        },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        signal,
+      });
+    } catch (error) {
+      // A request that timed out was already sent, so LinkedIn may have published it.
+      if (signal.aborted) {
+        throw new PublishUnconfirmedError(
+          'PUBLISH_UNCONFIRMED',
+          'LinkedIn did not answer in time, so the post may already be live. Check the LinkedIn feed before scheduling it again.'
+        );
+      }
+      throw error;
+    }
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { message?: unknown } | null;
       throw new LinkedInRequestError(
@@ -93,7 +106,10 @@ export async function publishLinkedInMemberPost(input: {
     }
     const id = response.headers.get('x-restli-id') ?? response.headers.get('x-linkedin-id');
     if (!id) {
-      throw new Error('LinkedIn accepted the post but returned no post id');
+      throw new PublishUnconfirmedError(
+        'PUBLISH_UNCONFIRMED',
+        'LinkedIn accepted the post but returned no post id. Check the LinkedIn feed before scheduling it again.'
+      );
     }
     return { id, url: `https://www.linkedin.com/feed/update/${id}` };
   });

@@ -62,3 +62,20 @@ export async function getStoredPlatformConnection(
     connectedAt: account.connectedAt.toISOString(),
   };
 }
+
+/**
+ * The provider's id for the connected account, such as a LinkedIn member id, or
+ * null when nothing is connected. Scheduled jobs keep it so a later reconnect to
+ * a different account cannot redirect them.
+ */
+export async function getConnectedProviderAccountId(
+  userId: string,
+  platform: string
+): Promise<string | null> {
+  const account = await getClient().platformAccount.findUnique({
+    where: { userId_platform: { userId, platform } },
+    select: { providerAccountId: true, status: true },
+  });
+  if (!account || account.status === 'revoked' || !account.providerAccountId) return null;
+  return account.providerAccountId;
+}

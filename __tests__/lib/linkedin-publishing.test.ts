@@ -70,11 +70,17 @@ describe('LinkedIn OAuth', () => {
       state: 's'.repeat(40),
       userId: 'user-1',
       expiresAt: Date.now() + 60_000,
+      baseline: null,
     });
     expect(openLinkedInOAuthFlow(sealed)?.userId).toBe('user-1');
     expect(
       openLinkedInOAuthFlow(
-        sealLinkedInOAuthFlow({ state: 's'.repeat(40), userId: 'u', expiresAt: Date.now() - 1 })
+        sealLinkedInOAuthFlow({
+          state: 's'.repeat(40),
+          userId: 'u',
+          expiresAt: Date.now() - 1,
+          baseline: null,
+        })
       )
     ).toBeNull();
     expect(openLinkedInOAuthFlow('tampered')).toBeNull();
@@ -159,6 +165,13 @@ describe('LinkedIn posts', () => {
     });
   });
 
+  test('treats an accepted post without an id as unconfirmed, not retryable', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(null, 201));
+    await expect(
+      publishLinkedInMemberPost({ accessToken: 't', memberId: 'm', text: 'Hi' })
+    ).rejects.toMatchObject({ code: 'PUBLISH_UNCONFIRMED', retryable: false });
+  });
+
   test('carries LinkedIn error status and message', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Duplicate post' }, 422));
     await expect(
@@ -196,6 +209,28 @@ describe('LinkedIn adapter', () => {
       text: 'New story\n\n#ReadTogether',
     });
     expect(result.url).toBe('https://www.linkedin.com/feed/update/urn:li:share:1');
+  });
+
+  test('does not publish when a different member is connected than at scheduling', async () => {
+    setNodeEnv('production');
+    const publishPost = jest.fn(async () => ({
+      id: 'urn:li:share:2',
+      url: 'https://example.test',
+    }));
+    const adapter = new LinkedInAdapter(
+      async () => ({
+        accessToken: 'token',
+        memberId: 'member-b',
+        accountId: 'acct-1',
+        accountUpdatedAt: new Date(0),
+      }),
+      publishPost
+    );
+
+    await expect(
+      adapter.publish({ text: 'New story' }, { userId: 'user-1', targetAccountId: 'member-a' })
+    ).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED', retryable: false });
+    expect(publishPost).not.toHaveBeenCalled();
   });
 
   test('requires the job owner in production', async () => {

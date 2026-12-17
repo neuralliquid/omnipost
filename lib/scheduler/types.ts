@@ -38,6 +38,8 @@ export interface ScheduledJob {
   variantId?: string;
   contentId: string;
   platformId: string;
+  /** Provider account the post was scheduled for, such as a LinkedIn member id. */
+  targetAccountId?: string;
 
   // Content to publish
   content: {
@@ -173,6 +175,7 @@ export interface CreateJobInput {
   variantId?: string;
   contentId: string;
   platformId: string;
+  targetAccountId?: string;
   content: ScheduledJob['content'];
   /** Original client content used only to fingerprint an idempotent request. */
   idempotencyContent?: ScheduledJob['content'];
@@ -252,6 +255,8 @@ export interface PlatformAdapter {
 
 export interface PlatformPublishContext {
   userId?: string;
+  /** When set, publish only if the connected provider account still matches. */
+  targetAccountId?: string;
 }
 
 /**

@@ -5,6 +5,12 @@ const flowPayloadSchema = z.object({
   state: z.string().min(32).max(500),
   userId: z.string().min(1),
   expiresAt: z.number().int().positive(),
+  /**
+   * The stored connection's revision when Connect started, or null when there was
+   * none. The callback saves only if it is unchanged, so a Disconnect made while
+   * the member was on LinkedIn is not undone.
+   */
+  baseline: z.string().min(1).max(64).nullable(),
 });
 
 export type LinkedInOAuthFlowPayload = z.infer<typeof flowPayloadSchema>;

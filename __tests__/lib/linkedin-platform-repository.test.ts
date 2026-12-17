@@ -86,6 +86,8 @@ describe('LinkedIn platform account repository', () => {
     process.env = { ...originalEnvironment };
   });
 
+  const BASELINE = '2026-01-01T00:00:00.000Z';
+
   function existingAccount() {
     return {
       id: 'account-1',
@@ -100,7 +102,7 @@ describe('LinkedIn platform account repository', () => {
     mockFindUniqueOrThrow.mockResolvedValueOnce({ id: 'account-1', status: 'connected' });
     mockRevokeLinkedInToken.mockResolvedValueOnce();
 
-    const account = await repository.saveLinkedInAccount('user-1', identity, tokens);
+    const account = await repository.saveLinkedInAccount('user-1', identity, tokens, BASELINE);
 
     expect(account).toEqual({ id: 'account-1', status: 'connected' });
     expect(mockTransaction).toHaveBeenCalledTimes(1);
@@ -115,9 +117,9 @@ describe('LinkedIn platform account repository', () => {
     mockFindUnique.mockResolvedValueOnce(existingAccount());
     mockFindUniqueOrThrow.mockRejectedValueOnce(new Error('read failed'));
 
-    await expect(repository.saveLinkedInAccount('user-1', identity, tokens)).rejects.toThrow(
-      'read failed'
-    );
+    await expect(
+      repository.saveLinkedInAccount('user-1', identity, tokens, BASELINE)
+    ).rejects.toThrow('read failed');
 
     expect(committed).toHaveLength(0);
     expect(mockRevokeLinkedInToken).not.toHaveBeenCalled();
@@ -130,10 +132,35 @@ describe('LinkedIn platform account repository', () => {
       return callback(transactionClient);
     });
 
-    await expect(repository.saveLinkedInAccount('user-1', identity, tokens)).rejects.toBeInstanceOf(
-      repository.LinkedInAccountConflictError
-    );
+    await expect(
+      repository.saveLinkedInAccount('user-1', identity, tokens, BASELINE)
+    ).rejects.toBeInstanceOf(repository.LinkedInAccountConflictError);
     expect(mockFindUniqueOrThrow).not.toHaveBeenCalled();
     expect(mockRevokeLinkedInToken).not.toHaveBeenCalled();
+  });
+
+  test('does not undo a Disconnect made after Connect started', async () => {
+    // Disconnect in another tab moved the row to a newer revision.
+    mockFindUnique.mockResolvedValueOnce({
+      ...existingAccount(),
+      status: 'revoked',
+      encryptedAccessToken: '',
+      updatedAt: new Date('2026-01-01T00:05:00.000Z'),
+    });
+
+    await expect(
+      repository.saveLinkedInAccount('user-1', identity, tokens, BASELINE)
+    ).rejects.toBeInstanceOf(repository.LinkedInAccountConflictError);
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test('does not save when an account appeared after a Connect that found none', async () => {
+    mockFindUnique.mockResolvedValueOnce(existingAccount());
+
+    await expect(
+      repository.saveLinkedInAccount('user-1', identity, tokens, null)
+    ).rejects.toBeInstanceOf(repository.LinkedInAccountConflictError);
+    expect(mockTransaction).not.toHaveBeenCalled();
   });
 });

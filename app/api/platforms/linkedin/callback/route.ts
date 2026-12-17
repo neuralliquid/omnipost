@@ -69,7 +69,7 @@ export const GET = withRateLimit(
     try {
       issuedTokens = await exchangeLinkedInAuthorizationCode(parsed.data.code);
       const identity = await fetchLinkedInIdentity(issuedTokens.access_token);
-      await saveLinkedInAccount(flow.userId, identity, issuedTokens);
+      await saveLinkedInAccount(flow.userId, identity, issuedTokens, flow.baseline);
       issuedTokens = null;
       return clearFlowCookie(settingsRedirect('success'));
     } catch (error) {

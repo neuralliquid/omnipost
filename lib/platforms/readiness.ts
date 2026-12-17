@@ -4,14 +4,22 @@ import { isXOAuthClientConfigured } from '@/lib/platforms/x/oauth';
 import { getXConnectionStatus } from '@/lib/platforms/x/repository';
 import { isLinkedInOAuthClientConfigured } from '@/lib/platforms/linkedin/oauth';
 import { getLinkedInConnectionStatus } from '@/lib/platforms/linkedin/repository';
-import { getStoredPlatformConnection } from '@/lib/platforms/account-status';
+import {
+  getConnectedProviderAccountId,
+  getStoredPlatformConnection,
+} from '@/lib/platforms/account-status';
 import { isMetaOAuthClientConfigured } from '@/lib/platforms/meta/oauth';
 import { isTikTokOAuthClientConfigured } from '@/lib/platforms/tiktok/oauth';
 
 export type LivePublishingPlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
 
 export type PublishReadiness =
-  | { canPublish: true; platform: LivePublishingPlatform }
+  | {
+      canPublish: true;
+      platform: LivePublishingPlatform;
+      /** The connected provider account, which scheduled jobs are bound to. */
+      accountId?: string;
+    }
   | {
       canPublish: false;
       platform: string;
@@ -97,5 +105,6 @@ export async function getPublishReadiness(
       message: `Connect ${live.label} before publishing`,
     };
   }
-  return { canPublish: true, platform: platform.slug };
+  const accountId = await getConnectedProviderAccountId(userId, platform.slug);
+  return { canPublish: true, platform: platform.slug, accountId: accountId ?? undefined };
 }
