@@ -48,8 +48,9 @@ export async function getStoredPlatformConnection(
   if (!account || account.status === 'revoked') {
     return { platform, connected: false, status: 'revoked', scopes: [] };
   }
+  // A refresh in progress is a normal state: the publisher waits for its result.
   const connected =
-    account.status === 'connected' &&
+    (account.status === 'connected' || account.status === 'refreshing') &&
     (isAccessTokenUsable(account.expiresAt) || Boolean(account.encryptedRefreshToken));
   return {
     platform,

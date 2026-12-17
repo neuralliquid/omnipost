@@ -27,9 +27,10 @@ async function isConnected(userId: string, platform: string): Promise<boolean> {
 
 /** Works out which manual steps are still pending for this member and this deployment. */
 export async function getSetupSteps(userId: string): Promise<SetupStepView[]> {
-  const [linkedin, facebook, tiktok] = await Promise.all([
+  const [linkedin, facebook, instagram, tiktok] = await Promise.all([
     isConnected(userId, 'linkedin'),
     isConnected(userId, 'facebook'),
+    isConnected(userId, 'instagram'),
     isConnected(userId, 'tiktok'),
   ]);
 
@@ -42,6 +43,7 @@ export async function getSetupSteps(userId: string): Promise<SetupStepView[]> {
     'meta-app': isMetaAppConfigured(),
     'meta-review': isMetaAppReviewApproved(),
     'meta-connect': facebook,
+    'instagram-connect': instagram,
     'tiktok-app': isTikTokAppConfigured(),
     'tiktok-audit': isTikTokAppAudited(),
     'tiktok-domain': isTikTokMediaDomainVerified(),

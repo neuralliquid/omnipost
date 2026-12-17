@@ -19,6 +19,7 @@ export type SetupStepId =
   | 'meta-app'
   | 'meta-review'
   | 'meta-connect'
+  | 'instagram-connect'
   | 'tiktok-app'
   | 'tiktok-audit'
   | 'tiktok-domain'
@@ -151,15 +152,24 @@ export const SETUP_STEPS: readonly SetupStepDefinition[] = [
   },
   {
     id: 'meta-connect',
-    title: 'Connect your Facebook Page and Instagram account',
+    title: 'Connect your Facebook Page',
     owner: 'member',
-    why: 'Posts go out from the Page you pick and the Instagram professional account linked to it.',
+    why: 'Facebook posts go out from the Page you pick.',
+    steps: ['Open Platform Connections and choose Connect on Facebook, then pick the Page.'],
+    inAppLink: { label: 'Platform Connections', href: '/settings/platforms' },
+    features: ['facebook'],
+  },
+  {
+    id: 'instagram-connect',
+    title: 'Connect your Instagram account',
+    owner: 'member',
+    why: 'Instagram posts go out from the professional account linked to your Facebook Page, and only if you allow the Instagram permissions when you connect.',
     steps: [
       'Make sure your Instagram account is a business or creator account linked to your Facebook Page.',
-      'Open Platform Connections and choose Connect on Facebook, then pick the Page.',
+      'Open Platform Connections and choose Connect on Instagram. Keep the Instagram permissions ticked in the Meta dialog.',
     ],
     inAppLink: { label: 'Platform Connections', href: '/settings/platforms' },
-    features: ['facebook', 'instagram'],
+    features: ['instagram'],
   },
   {
     id: 'tiktok-app',
