@@ -64,19 +64,29 @@ const settingsPlatforms = platforms.filter(platform => platform.slug !== 'custom
 
 const CONNECTABLE: Record<
   ConnectablePlatform,
-  { label: string; connectPath: string; disconnectPath: string; outcomeParam: string }
+  {
+    label: string;
+    connectPath: string;
+    disconnectPath: string;
+    outcomeParam: string;
+    /** What disconnecting does, as the confirmation states it. */
+    disconnectNote: string;
+  }
 > = {
   twitter: {
     label: 'X',
     connectPath: '/api/platforms/x/connect',
     disconnectPath: '/api/platforms/x',
     outcomeParam: 'xConnection',
+    disconnectNote: 'OmniPost will revoke its access at X and remove its stored connection.',
   },
   linkedin: {
     label: 'LinkedIn',
     connectPath: '/api/platforms/linkedin/connect',
     disconnectPath: '/api/platforms/linkedin',
     outcomeParam: 'linkedinConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. LinkedIn may not let OmniPost revoke its access from here, so to remove that access fully, remove OmniPost in LinkedIn under Settings > Data privacy > Permitted services.',
   },
 };
 
@@ -366,7 +376,9 @@ export function PlatformSettingsPage() {
               {isConnectable(modal.platformSlug) ? CONNECTABLE[modal.platformSlug].label : ''}?
             </h2>
             <p className={styles.confirmText}>
-              OmniPost will revoke the authorization and remove its stored tokens.
+              {isConnectable(modal.platformSlug)
+                ? CONNECTABLE[modal.platformSlug].disconnectNote
+                : 'OmniPost will remove its stored connection.'}
             </p>
             <div className={styles.modalActions}>
               <button className={styles.modalButtonCancel} onClick={() => setModal(null)}>
