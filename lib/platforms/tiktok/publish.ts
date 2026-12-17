@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PublishUnconfirmedError } from '@/lib/scheduler/errors';
 import type { ScheduledJob } from '@/lib/scheduler/types';
 import {
   readTikTokJson,
@@ -77,7 +78,7 @@ export interface TikTokPublishOutcome {
    * when polling stopped. The post is not re-sent in that case, so it cannot
    * go out twice.
    */
-  status: 'PUBLISH_COMPLETE' | 'PROCESSING';
+  status: 'PUBLISH_COMPLETE';
   creatorUsername?: string;
   url: string;
 }
@@ -315,10 +316,25 @@ export async function publishTikTokPost(
     ? `https://www.tiktok.com/@${encodeURIComponent(username)}`
     : 'https://www.tiktok.com/';
 
+  // TikTok has accepted the post from here on. Any failure to read its status must not
+  // be retried, because a retry would start a second post while the first may finish.
+  const unconfirmed = (reason: string) =>
+    new PublishUnconfirmedError(
+      'PUBLISH_UNCONFIRMED',
+      `TikTok accepted the post (publish id ${publishId}) but ${reason}. Check the TikTok account before scheduling it again.`,
+      publishId
+    );
+
   for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
     await sleep(pollIntervalMs);
-    const result = await call('/v2/post/publish/status/fetch/', { publish_id: publishId });
-    const status = statusSchema.parse(result.body).data;
+    let result: { raw: string; body: unknown };
+    let status: z.infer<typeof statusSchema>['data'];
+    try {
+      result = await call('/v2/post/publish/status/fetch/', { publish_id: publishId });
+      status = statusSchema.parse(result.body).data;
+    } catch {
+      throw unconfirmed('OmniPost could not read its publishing status');
+    }
     if (status.status === 'FAILED') {
       throw new TikTokRequestError(
         422,
@@ -343,13 +359,5 @@ export async function publishTikTokPost(
     }
   }
 
-  return {
-    platformPostId: publishId,
-    publishId,
-    privacy,
-    mediaType,
-    status: 'PROCESSING',
-    creatorUsername: username,
-    url: profileUrl,
-  };
+  throw unconfirmed('it was still processing when OmniPost stopped checking');
 }

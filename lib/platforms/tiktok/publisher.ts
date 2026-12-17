@@ -50,9 +50,6 @@ export async function publishToTikTok(
         'Posted to TikTok as private (only the account owner can see it) because the TikTok app has not passed TikTok’s audit or the account does not allow public posts.'
       );
     }
-    if (outcome.status === 'PROCESSING') {
-      notices.push('TikTok was still processing the post when OmniPost stopped checking.');
-    }
     return {
       id: outcome.platformPostId,
       url: outcome.url,

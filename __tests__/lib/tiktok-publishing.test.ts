@@ -14,7 +14,7 @@ import {
   classifyTikTokMedia,
   publishTikTokPost,
 } from '../../lib/platforms/tiktok/publish';
-import { PlatformHttpError } from '../../lib/scheduler/errors';
+import { PlatformHttpError, PublishUnconfirmedError } from '../../lib/scheduler/errors';
 
 const mockFindUnique = jest.fn<(args: unknown) => Promise<unknown>>();
 const mockUpsert = jest.fn<(args: unknown) => Promise<unknown>>();
@@ -479,18 +479,43 @@ describe('TikTok publishing', () => {
     });
   });
 
-  test('stops polling after the limit without re-sending the post', async () => {
+  test('stops polling after the limit with a non-retryable unconfirmed error', async () => {
     fetchMock
       .mockResolvedValueOnce(creatorInfo(['SELF_ONLY']))
       .mockResolvedValueOnce(jsonResponse({ data: { publish_id: 'v_pub_url~3' }, error: ok }))
       .mockResolvedValue(jsonResponse({ data: { status: 'PROCESSING_DOWNLOAD' }, error: ok }));
-    const outcome = await publishTikTokPost(
+    const failure = publishTikTokPost(
       'token',
       { text: 'Clip', mediaUrls: ['https://cdn.example/clip.webm'] },
       { audited: false, fetch: fetchMock, sleep: noSleep, maxPollAttempts: 3 }
     );
+    await expect(failure).rejects.toBeInstanceOf(PublishUnconfirmedError);
+    await expect(failure).rejects.toMatchObject({
+      retryable: false,
+      code: 'PUBLISH_UNCONFIRMED',
+      providerReference: 'v_pub_url~3',
+    });
     expect(fetchMock).toHaveBeenCalledTimes(5);
-    expect(outcome).toMatchObject({ status: 'PROCESSING', platformPostId: 'v_pub_url~3' });
+  });
+
+  test('a status check failure after TikTok accepts the post is not retryable', async () => {
+    fetchMock
+      .mockResolvedValueOnce(creatorInfo(['SELF_ONLY']))
+      .mockResolvedValueOnce(jsonResponse({ data: { publish_id: 'v_pub_url~4' }, error: ok }))
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { code: 'internal_error', message: 'boom' } }, 500)
+      );
+    const failure = publishTikTokPost(
+      'token',
+      { text: 'Clip', mediaUrls: ['https://cdn.example/clip.webm'] },
+      { audited: false, fetch: fetchMock, sleep: noSleep }
+    );
+    await expect(failure).rejects.toMatchObject({
+      retryable: false,
+      code: 'PUBLISH_UNCONFIRMED',
+      providerReference: 'v_pub_url~4',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test('does not call TikTok for PNG photos', async () => {

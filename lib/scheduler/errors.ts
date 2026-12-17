@@ -19,3 +19,20 @@ export class PlatformHttpError extends Error {
     };
   }
 }
+
+/**
+ * A provider accepted a post but OmniPost could not confirm the final result.
+ * It is not retryable: starting again could publish the post twice.
+ */
+export class PublishUnconfirmedError extends Error {
+  readonly retryable = false;
+
+  constructor(
+    readonly code: 'PUBLISH_UNCONFIRMED',
+    message: string,
+    readonly providerReference?: string
+  ) {
+    super(message);
+    this.name = 'PublishUnconfirmedError';
+  }
+}
