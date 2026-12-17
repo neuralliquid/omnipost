@@ -192,7 +192,10 @@ describe('LinkedIn adapter', () => {
 
   test('requires the job owner in production', async () => {
     setNodeEnv('production');
-    const adapter = new LinkedInAdapter(jest.fn(), jest.fn());
+    const adapter = new LinkedInAdapter(
+      async () => ({ accessToken: 't', memberId: 'm' }),
+      async () => ({ id: 'urn:li:share:1', url: 'https://www.linkedin.com/feed/update/x' })
+    );
     await expect(adapter.publish({ text: 'x' })).rejects.toThrow('account owner');
   });
 
