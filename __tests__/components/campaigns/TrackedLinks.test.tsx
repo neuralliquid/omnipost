@@ -2,7 +2,7 @@
  * TrackedLinks Component Tests
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TrackedLinks } from '@/app/(dashboard)/campaigns/[id]/TrackedLinks';
 
@@ -83,14 +83,14 @@ describe('TrackedLinks', () => {
       );
 
       for (let i = 0; i < 10; i += 1) {
-        await jest.runOnlyPendingTimersAsync();
+        await act(() => jest.runOnlyPendingTimersAsync());
       }
       expect(await screen.findByText(/still saving/)).toBeInTheDocument();
       const callsBeforeRetry = fetchMock.mock.calls.length;
 
       fetchMock.mockResolvedValue(linksResponse(tracking));
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-      await jest.runOnlyPendingTimersAsync();
+      await act(() => jest.runOnlyPendingTimersAsync());
 
       expect(await screen.findByText(channelUrl)).toBeInTheDocument();
       expect(fetchMock.mock.calls.length).toBe(callsBeforeRetry + 1);
