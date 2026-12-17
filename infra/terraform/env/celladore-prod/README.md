@@ -22,7 +22,8 @@ All in `southafricanorth` (celladore-sub refuses new resources in
 - PostgreSQL Flexible Server `cel-prod-omnipost-psql` (B1ms, v16), database
   `omnipost_app`. It starts empty; no data is copied from NeuralLiquid.
 - Container Apps environment and scheduler job (every two minutes), with its own
-  identity that can read only the cron secret
+  identity that can read only the cron secret. It calls the Web App's Azure
+  hostname, so it never depends on the custom domain or its certificate.
 - Optional: custom hostname, managed certificate and SNI binding, behind
   `enable_custom_hostname`
 
@@ -76,7 +77,9 @@ hand.
 4. Dispatch with `action=deploy`. It builds, runs Prisma migrations against the
    new database, deploys, and only passes when
    `https://cel-prod-omnipost-web.azurewebsites.net/api/health` reports this
-   run's commit and `environment: celladore-prod`.
+   run's commit and `environment: celladore-prod`. When `PUBLIC_SITE_URL` is
+   not the Azure hostname, it also checks that the public origin serves the
+   same build over HTTPS, so run this after step 6 once the hostname is bound.
 5. **DNS.** In `celladore/celladore-org` `infrastructure/dns`, add
    `omnipost` CNAME → the Web App default hostname, and `asuid.omnipost` TXT →
    `az webapp show -g cel-prod-omnipost-rg -n cel-prod-omnipost-web --query customDomainVerificationId -o tsv`.
@@ -87,4 +90,6 @@ hand.
    `https://omnipost.celladoresystems.com`.
 7. Add `https://omnipost.celladoresystems.com/...` callbacks to the X OAuth app
    and the Mystira Identity client, then deploy again so the build and
-   `X_OAUTH_REDIRECT_URI` pick up the new hostname.
+   `X_OAUTH_REDIRECT_URI` pick up the new hostname. Starting X linking from the
+   Azure hostname sends the browser to the custom hostname first, because the
+   flow cookie only works on the callback's own host.

@@ -398,3 +398,25 @@ jobs:
           echo "❌ Expected deployment artifact was not verified."
           echo "az webapp log tail --name ${APP_NAME} --resource-group ${RESOURCE_GROUP}"
           exit 1
+
+      # The package publishes PUBLIC_SITE_URL in its sitemap, robots and OAuth
+      # callbacks, so that origin must serve the same build over HTTPS too.
+      - name: Verify public origin
+        if: ${{ !startsWith(env.PUBLIC_SITE_URL, format('https://{0}.azurewebsites.net', env.APP_NAME)) }}
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          PUBLIC_URL="${PUBLIC_SITE_URL%/}"
+          for attempt in $(seq 1 12); do
+            HEALTH_JSON=$(curl --silent --show-error --fail "${PUBLIC_URL}/api/health" 2>/dev/null | jq -c 'if type == "object" then . else {} end' 2>/dev/null || echo '{}')
+            ACTUAL_COMMIT=$(jq -r '.commit // empty' <<<"$HEALTH_JSON")
+            ACTUAL_ENVIRONMENT=$(jq -r '.environment // empty' <<<"$HEALTH_JSON")
+            if [ "$ACTUAL_COMMIT" = "$EXPECTED_COMMIT" ] && [ "$ACTUAL_ENVIRONMENT" = "$DEPLOY_ENVIRONMENT" ]; then
+              echo "✅ ${PUBLIC_URL} serves ${DEPLOY_ENVIRONMENT}/${EXPECTED_COMMIT}"
+              exit 0
+            fi
+            echo "Attempt $attempt/12: ${PUBLIC_URL} observed ${ACTUAL_ENVIRONMENT:-missing}/${ACTUAL_COMMIT:-missing}"
+            sleep 15
+          done
+          echo "❌ ${PUBLIC_URL} does not serve this build over HTTPS. Check the custom hostname binding and certificate, or set CELLADORE_PUBLIC_SITE_URL."
+          exit 1
