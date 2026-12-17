@@ -15,6 +15,21 @@ jest.mock('../../lib/platforms/x/flow', () => ({
   sealXOAuthFlow: jest.fn(() => 'sealed-flow'),
 }));
 
+// The shared next/server mock returns a plain Response, which has no cookie
+// jar, so give this route's responses one we can inspect.
+const mockCookieSet = jest.fn();
+jest.mock('next/server', () => ({
+  NextResponse: {
+    json: jest.fn((data: unknown, init?: ResponseInit) => {
+      const response = new Response(JSON.stringify(data), {
+        headers: { 'Content-Type': 'application/json' },
+        status: init?.status ?? 200,
+      });
+      return Object.assign(response, { cookies: { set: mockCookieSet } });
+    }),
+  },
+}));
+
 const mockCreateAuthorizationRequest = jest.fn(() => ({
   authorizationUrl: 'https://x.com/i/oauth2/authorize?state=abc',
   state: 'a'.repeat(43),
@@ -54,6 +69,7 @@ describe('POST /api/platforms/x/connect', () => {
 
   beforeEach(() => {
     mockCreateAuthorizationRequest.mockClear();
+    mockCookieSet.mockClear();
   });
 
   test('starts the flow on the callback host', async () => {
@@ -61,7 +77,11 @@ describe('POST /api/platforms/x/connect', () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as { authorizationUrl: string | null };
     expect(body.authorizationUrl).toContain('https://x.com/');
-    expect(response.headers.get('set-cookie')).toContain('omnipost-x-oauth-flow=sealed-flow');
+    expect(mockCookieSet).toHaveBeenCalledWith(
+      'omnipost-x-oauth-flow',
+      'sealed-flow',
+      expect.objectContaining({ httpOnly: true, path: '/api/platforms/x/callback' })
+    );
     expect(mockCreateAuthorizationRequest).toHaveBeenCalledTimes(1);
   });
 
@@ -76,7 +96,7 @@ describe('POST /api/platforms/x/connect', () => {
     expect(body.restartUrl).toBe(
       'https://omnipost.example.com/settings/platforms?xConnection=moved'
     );
-    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(mockCookieSet).not.toHaveBeenCalled();
     expect(mockCreateAuthorizationRequest).not.toHaveBeenCalled();
   });
 });
