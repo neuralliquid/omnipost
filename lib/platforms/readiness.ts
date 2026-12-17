@@ -4,8 +4,11 @@ import { isXOAuthClientConfigured } from '@/lib/platforms/x/oauth';
 import { getXConnectionStatus } from '@/lib/platforms/x/repository';
 import { isLinkedInOAuthClientConfigured } from '@/lib/platforms/linkedin/oauth';
 import { getLinkedInConnectionStatus } from '@/lib/platforms/linkedin/repository';
+import { getStoredPlatformConnection } from '@/lib/platforms/account-status';
+import { isMetaOAuthClientConfigured } from '@/lib/platforms/meta/oauth';
+import { isTikTokOAuthClientConfigured } from '@/lib/platforms/tiktok/oauth';
 
-export type LivePublishingPlatform = 'twitter' | 'linkedin';
+export type LivePublishingPlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
 
 export type PublishReadiness =
   | { canPublish: true; platform: LivePublishingPlatform }
@@ -33,6 +36,21 @@ const LIVE_PLATFORMS: Record<
     label: 'LinkedIn',
     isConfigured: isLinkedInOAuthClientConfigured,
     isConnected: async userId => (await getLinkedInConnectionStatus(userId)).connected,
+  },
+  facebook: {
+    label: 'Facebook',
+    isConfigured: isMetaOAuthClientConfigured,
+    isConnected: async userId => (await getStoredPlatformConnection(userId, 'facebook')).connected,
+  },
+  instagram: {
+    label: 'Instagram',
+    isConfigured: isMetaOAuthClientConfigured,
+    isConnected: async userId => (await getStoredPlatformConnection(userId, 'instagram')).connected,
+  },
+  tiktok: {
+    label: 'TikTok',
+    isConfigured: isTikTokOAuthClientConfigured,
+    isConnected: async userId => (await getStoredPlatformConnection(userId, 'tiktok')).connected,
   },
 };
 

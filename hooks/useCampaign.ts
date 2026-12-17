@@ -263,6 +263,7 @@ export interface UseCampaignReturn {
 
   // CRUD Operations
   createCampaign: (input: CreateCampaignInput) => Campaign;
+  addImportedCampaign: (campaign: Campaign) => Campaign;
   updateCampaign: (id: string, updates: UpdateCampaignInput) => Campaign | null;
   deleteCampaign: (id: string) => boolean;
   duplicateCampaign: (id: string) => Campaign | null;
@@ -537,6 +538,12 @@ export function useCampaign(): UseCampaignReturn {
 
     setCampaigns(prev => [...prev, newCampaign]);
     return newCampaign;
+  }, []);
+
+  // Add a campaign built elsewhere, such as a reviewed AI import. It is saved like any new campaign.
+  const addImportedCampaign = useCallback((campaign: Campaign): Campaign => {
+    setCampaigns(prev => [...prev.filter(c => c.id !== campaign.id), campaign]);
+    return campaign;
   }, []);
 
   // Update campaign
@@ -1081,6 +1088,7 @@ export function useCampaign(): UseCampaignReturn {
     selectCampaign,
     getCampaign,
     createCampaign,
+    addImportedCampaign,
     updateCampaign,
     deleteCampaign,
     duplicateCampaign,

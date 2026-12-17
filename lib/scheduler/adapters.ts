@@ -11,6 +11,16 @@ import {
   ScheduledJob,
 } from './types';
 import { getPlatformConfig } from '@/lib/config/platforms';
+import { PlatformHttpError } from './errors';
+import {
+  FACEBOOK_MAX_LENGTH,
+  INSTAGRAM_MAX_LENGTH,
+  publishToFacebook,
+  publishToInstagram,
+} from '@/lib/platforms/meta/publisher';
+import { classifyTikTokMedia } from '@/lib/platforms/tiktok/publish';
+import { publishToTikTok, TIKTOK_MAX_LENGTH } from '@/lib/platforms/tiktok/publisher';
+import { TikTokRequestError } from '@/lib/platforms/tiktok/oauth';
 import { getValidXAccessToken } from '@/lib/platforms/x/repository';
 import { LinkedInRequestError } from '@/lib/platforms/linkedin/oauth';
 import { publishLinkedInMemberPost } from '@/lib/platforms/linkedin/posts';
@@ -21,81 +31,7 @@ import {
 import { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { generatePlatformPostId } from '@/lib/utils/id';
 
-/**
- * Default timeout values for platform API requests (in milliseconds)
- * LinkedIn/Facebook use longer timeouts for text-heavy API calls
- * Instagram uses shorter timeout as media upload endpoints typically respond faster
- */
-const DEFAULT_TIMEOUT_MS = 30000; // 30 seconds
-const INSTAGRAM_TIMEOUT_MS = 10000; // 10 seconds for media-focused API
-
-/**
- * Configuration for fetch requests with timeout
- */
-interface FetchWithTimeoutOptions {
-  url: string;
-  method: 'POST' | 'GET' | 'PUT' | 'DELETE';
-  headers: Record<string, string>;
-  body: unknown;
-  timeoutMs: number;
-  platformName: string;
-}
-
-/**
- * Provider HTTP failure with structured status metadata for retry policy.
- * The response shape intentionally matches the subset consumed by RetryHandler.
- */
-export class PlatformHttpError extends Error {
-  readonly response: { status: number; data?: { message?: string } };
-
-  constructor(platformName: string, status: number, message?: string) {
-    const providerMessage = message?.trim();
-    super(
-      providerMessage
-        ? `${platformName} API error: ${status} - ${providerMessage}`
-        : `${platformName} API error: ${status}`
-    );
-    this.name = 'PlatformHttpError';
-    this.response = {
-      status,
-      data: providerMessage ? { message: providerMessage } : undefined,
-    };
-  }
-}
-
-/**
- * Execute a fetch request with timeout handling
- * Centralizes AbortController logic to reduce code duplication
- */
-async function fetchWithTimeout<T>(options: FetchWithTimeoutOptions): Promise<T> {
-  const { url, method, headers, body, timeoutMs, platformName } = options;
-
-  // AbortController is a global in Node.js 16+ and all modern browsers
-  const controller = new globalThis.AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, {
-      method,
-      headers,
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new PlatformHttpError(platformName, response.status, response.statusText);
-    }
-
-    return await response.json();
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`${platformName} API request timed out after ${timeoutMs}ms`);
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
+export { PlatformHttpError };
 
 /**
  * Error class for partial thread publish failures
@@ -194,12 +130,6 @@ abstract class BasePlatformAdapter implements PlatformAdapter {
   }
 
   protected abstract getMockUrl(postId: string): string;
-
-  protected assertProductionCredentials(config: { apiKey?: string } | undefined): void {
-    if (process.env.NODE_ENV === 'production' && !config?.apiKey) {
-      throw new Error(`${this.platformId} API key is not configured`);
-    }
-  }
 }
 
 /**
@@ -470,50 +400,33 @@ export class LinkedInAdapter extends BasePlatformAdapter {
   }
 }
 
+/** Instagram takes one image or video, or a carousel of up to ten. */
+const INSTAGRAM_MAX_MEDIA = 10;
+
 /**
- * Facebook Adapter
+ * Facebook Page adapter. In production it posts to the Page the owner
+ * connected through Meta; elsewhere it simulates.
  */
 export class FacebookAdapter extends BasePlatformAdapter {
   platformId = 'facebook';
 
+  constructor(private readonly publishPost: typeof publishToFacebook = publishToFacebook) {
+    super();
+  }
+
   getMaxLength(): number {
-    return 63206;
+    return FACEBOOK_MAX_LENGTH;
   }
 
-  async publish(content: ScheduledJob['content']): Promise<PlatformPublishResult> {
-    const config = getPlatformConfig('facebook');
-
-    if (config?.apiKey && process.env.NODE_ENV === 'production') {
-      return this.publishToFacebook(content, config);
-    }
-    this.assertProductionCredentials(config);
-
-    return this.simulatePublish(content, 'Facebook');
-  }
-
-  private async publishToFacebook(
+  async publish(
     content: ScheduledJob['content'],
-    config: { apiUrl: string; apiKey: string; timeoutMs?: number }
+    context?: PlatformPublishContext
   ): Promise<PlatformPublishResult> {
-    const data = await fetchWithTimeout<{ id: string }>({
-      url: config.apiUrl,
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: {
-        message: content.text,
-      },
-      timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      platformName: 'Facebook',
-    });
-
-    return {
-      id: data.id,
-      url: `https://www.facebook.com/${data.id}`,
-      platformData: data,
-    };
+    if (process.env.NODE_ENV === 'production') {
+      if (!context?.userId) throw new Error('Facebook account owner is required');
+      return this.publishPost(context.userId, content);
+    }
+    return this.simulatePublish(content, 'Facebook');
   }
 
   protected getMockUrl(postId: string): string {
@@ -522,67 +435,29 @@ export class FacebookAdapter extends BasePlatformAdapter {
 }
 
 /**
- * Instagram Adapter
+ * Instagram professional account adapter, published through the Page the
+ * owner connected through Meta. Every Instagram post needs media.
  */
 export class InstagramAdapter extends BasePlatformAdapter {
   platformId = 'instagram';
 
+  constructor(private readonly publishPost: typeof publishToInstagram = publishToInstagram) {
+    super();
+  }
+
   getMaxLength(): number {
-    return 2200;
+    return INSTAGRAM_MAX_LENGTH;
   }
 
-  async publish(content: ScheduledJob['content']): Promise<PlatformPublishResult> {
-    const config = getPlatformConfig('instagram');
-
-    if (config?.apiKey && process.env.NODE_ENV === 'production') {
-      return this.publishToInstagram(content, config);
-    }
-    this.assertProductionCredentials(config);
-
-    return this.simulatePublish(content, 'Instagram');
-  }
-
-  private async publishToInstagram(
+  async publish(
     content: ScheduledJob['content'],
-    config: { apiUrl: string; apiKey: string; timeoutMs?: number }
+    context?: PlatformPublishContext
   ): Promise<PlatformPublishResult> {
-    // Instagram requires media for posts
-    if (!content.mediaUrls || content.mediaUrls.length === 0) {
-      throw new Error('Instagram posts require at least one image');
+    if (process.env.NODE_ENV === 'production') {
+      if (!context?.userId) throw new Error('Instagram account owner is required');
+      return this.publishPost(context.userId, content);
     }
-
-    const data = await fetchWithTimeout<{ id: string }>({
-      url: config.apiUrl,
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: {
-        caption: this.formatContent(content),
-        media_url: content.mediaUrls[0],
-      },
-      timeoutMs: config.timeoutMs ?? INSTAGRAM_TIMEOUT_MS,
-      platformName: 'Instagram',
-    });
-
-    return {
-      id: data.id,
-      url: `https://www.instagram.com/p/${data.id}`,
-      platformData: data,
-    };
-  }
-
-  private formatContent(content: ScheduledJob['content']): string {
-    let text = content.text;
-
-    // Instagram uses more hashtags
-    if (content.hashtags && content.hashtags.length > 0) {
-      const hashtags = content.hashtags.map(h => (h.startsWith('#') ? h : `#${h}`)).join(' ');
-      text = `${text}\n\n.\n.\n.\n${hashtags}`;
-    }
-
-    return text;
+    return this.simulatePublish(content, 'Instagram');
   }
 
   protected getMockUrl(postId: string): string {
@@ -591,92 +466,42 @@ export class InstagramAdapter extends BasePlatformAdapter {
 
   validateContent(content: ScheduledJob['content']): ValidationResult {
     const result = super.validateContent(content);
-
-    // Instagram requires media (in production)
-    if (process.env.NODE_ENV === 'production') {
-      if (!content.mediaUrls || content.mediaUrls.length === 0) {
-        result.errors.push('Instagram posts require at least one image');
-        result.valid = false;
-      }
+    const mediaCount = content.mediaUrls?.length ?? 0;
+    if (mediaCount === 0) {
+      result.errors.push('Instagram posts require at least one image or video');
+      result.valid = false;
+    } else if (mediaCount > INSTAGRAM_MAX_MEDIA) {
+      result.errors.push(`Instagram posts take at most ${INSTAGRAM_MAX_MEDIA} images or videos`);
+      result.valid = false;
     }
-
     return result;
   }
 }
 
 /**
- * TikTok Adapter
+ * TikTok adapter. In production it posts through the owner's connected
+ * TikTok account; until TikTok audits the app those posts are private.
  */
 export class TikTokAdapter extends BasePlatformAdapter {
   platformId = 'tiktok';
 
+  constructor(private readonly publishPost: typeof publishToTikTok = publishToTikTok) {
+    super();
+  }
+
   getMaxLength(): number {
-    return 2200;
+    return TIKTOK_MAX_LENGTH;
   }
 
-  async publish(content: ScheduledJob['content']): Promise<PlatformPublishResult> {
-    const config = getPlatformConfig('tiktok');
-
-    if (config?.apiKey && process.env.NODE_ENV === 'production') {
-      return this.publishToTikTok(content, config);
-    }
-    this.assertProductionCredentials(config);
-
-    return this.simulatePublish(content, 'TikTok');
-  }
-
-  private async publishToTikTok(
+  async publish(
     content: ScheduledJob['content'],
-    config: { apiUrl: string; apiKey: string; timeoutMs?: number }
+    context?: PlatformPublishContext
   ): Promise<PlatformPublishResult> {
-    if (!content.mediaUrls || content.mediaUrls.length === 0) {
-      throw new Error('TikTok posts require a video URL');
+    if (process.env.NODE_ENV === 'production') {
+      if (!context?.userId) throw new Error('TikTok account owner is required');
+      return this.publishPost(context.userId, content);
     }
-
-    const privacyLevel = content.tiktokPrivacyLevel || process.env.TIKTOK_PRIVACY_LEVEL;
-    if (!privacyLevel) {
-      throw new Error('TikTok privacy level is required for direct posts');
-    }
-
-    const data = await fetchWithTimeout<{
-      data?: { publish_id?: string };
-      error?: { code?: string; message?: string };
-    }>({
-      url: config.apiUrl,
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: {
-        post_info: {
-          title: content.text,
-          privacy_level: privacyLevel,
-        },
-        source_info: {
-          source: 'PULL_FROM_URL',
-          video_url: content.mediaUrls[0],
-        },
-      },
-      timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      platformName: 'TikTok',
-    });
-
-    if (data.error?.code && data.error.code !== 'ok') {
-      const message = data.error.message ? ` - ${data.error.message}` : '';
-      throw new Error(`TikTok API error: ${data.error.code}${message}`);
-    }
-
-    const id = data.data?.publish_id;
-    if (!id) {
-      throw new Error('TikTok publish response did not include a publish ID');
-    }
-
-    return {
-      id,
-      url: `https://www.tiktok.com/upload?publish_id=${id}`,
-      platformData: data,
-    };
+    return this.simulatePublish(content, 'TikTok');
   }
 
   protected getMockUrl(postId: string): string {
@@ -685,12 +510,18 @@ export class TikTokAdapter extends BasePlatformAdapter {
 
   validateContent(content: ScheduledJob['content']): ValidationResult {
     const result = super.validateContent(content);
-
     if (!content.mediaUrls || content.mediaUrls.length === 0) {
-      result.errors.push('TikTok posts require a video URL');
+      result.errors.push('TikTok posts require a video or photos');
+      result.valid = false;
+      return result;
+    }
+    try {
+      classifyTikTokMedia(content.mediaUrls);
+    } catch (error) {
+      if (!(error instanceof TikTokRequestError)) throw error;
+      result.errors.push(error.providerMessage ?? error.message);
       result.valid = false;
     }
-
     return result;
   }
 }

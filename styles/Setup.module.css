@@ -1,0 +1,109 @@
+.notice {
+  background-color: #fffbeb;
+  border: 1px solid #fbbf24;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: #92400e;
+  margin-bottom: 1rem;
+}
+
+.noticeTitle {
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+
+.noticeList {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.noticeList a {
+  color: #92400e;
+  text-decoration: underline;
+}
+
+.page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.intro {
+  color: #4b5563;
+  margin-bottom: 1.5rem;
+}
+
+.group {
+  margin-bottom: 2rem;
+}
+
+.step {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  scroll-margin-top: 5rem;
+}
+
+.step:target {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+}
+
+.stepHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.stepTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  white-space: nowrap;
+}
+
+.badgePending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.badgeDone {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.badgeOutside {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.meta {
+  color: #6b7280;
+  font-size: 0.8rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.why {
+  margin: 0 0 0.5rem;
+}
+
+.steps {
+  margin: 0 0 0.5rem;
+  padding-left: 1.25rem;
+}
+
+.links {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.875rem;
+}

@@ -28,15 +28,15 @@ export const platforms: Platform[] = [
     id: 1,
     name: 'Facebook',
     slug: 'facebook',
-    description: 'Facebook social media platform',
-    comingSoon: true,
+    description: 'Facebook Page posts',
   },
   {
     id: 2,
     name: 'Instagram',
     slug: 'instagram',
-    description: 'Instagram photo sharing platform',
-    comingSoon: true,
+    description: 'Instagram professional account posts',
+    defaultContentFlow: false,
+    requiresMedia: true,
   },
   {
     id: 3,
@@ -52,7 +52,6 @@ export const platforms: Platform[] = [
     description: 'TikTok short-form video platform',
     defaultContentFlow: false,
     requiresMedia: true,
-    comingSoon: true,
   },
   {
     id: 6,

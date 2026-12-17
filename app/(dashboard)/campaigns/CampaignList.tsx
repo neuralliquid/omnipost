@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import AiCampaignImport from '@/components/campaigns/AiCampaignImport';
 import { CampaignCard, CampaignForm, EmptyState } from '@/components/campaigns';
 import { Button, LoadingSpinner, useToast } from '@/components/ui';
 import { useCampaign } from '@/hooks/useCampaign';
@@ -214,11 +215,13 @@ export default function CampaignList() {
     deleteCampaign,
     duplicateCampaign,
     updateStatus,
+    addImportedCampaign,
   } = useCampaign();
   const { isAuthenticated } = useAuth();
   const toast = useToast();
 
   const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'kanban'>('grid');
   const [statusFilter, setStatusFilter] = useState<CampaignStatus | 'all'>('all');
 
@@ -226,6 +229,15 @@ export default function CampaignList() {
     createCampaign(data);
     setShowForm(false);
     toast.success('Campaign initialized successfully!', 4000);
+  };
+
+  const handleImportedCampaign = (campaign: Campaign) => {
+    addImportedCampaign(campaign);
+    setShowImport(false);
+    toast.success(
+      `${campaign.name} was added as a draft. Open it to review each post before scheduling.`,
+      6000
+    );
   };
 
   const handleMoveStage = (
@@ -258,7 +270,7 @@ export default function CampaignList() {
 
         {error ? <div className={styles.errorMessage}>{error}</div> : null}
 
-        {!showForm && campaigns.length > 0 ? (
+        {!showForm && !showImport && campaigns.length > 0 ? (
           <div className={styles.headerActions}>
             <div
               style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}
@@ -316,6 +328,21 @@ export default function CampaignList() {
               </Button>
             )}
           </div>
+        ) : null}
+
+        {isAuthenticated && !showForm && !showImport ? (
+          <div className={styles.headerActions}>
+            <Button variant="secondary" onClick={() => setShowImport(true)}>
+              Import campaign with AI
+            </Button>
+          </div>
+        ) : null}
+
+        {showImport ? (
+          <AiCampaignImport
+            onCreate={handleImportedCampaign}
+            onCancel={() => setShowImport(false)}
+          />
         ) : null}
 
         {showForm ? (

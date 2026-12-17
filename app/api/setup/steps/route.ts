@@ -1,0 +1,18 @@
+import { NextResponse } from 'next/server';
+import { getCurrentUserId, isAuthenticated } from '@/app/api/_utils/auth';
+import { Errors, withErrorHandling } from '@/app/api/_utils/errors';
+import { RateLimitPresets, withRateLimit } from '@/app/api/_utils/rateLimit';
+import { getSetupSteps } from '@/lib/setup/status';
+
+export const GET = withRateLimit(
+  withErrorHandling(async () => {
+    if (!(await isAuthenticated())) return Errors.unauthorized();
+    const userId = await getCurrentUserId();
+    if (!userId) return Errors.unauthorized();
+
+    const steps = await getSetupSteps(userId);
+    return NextResponse.json({ steps }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  }),
+  '/api/setup/steps',
+  RateLimitPresets.GENERAL
+);
