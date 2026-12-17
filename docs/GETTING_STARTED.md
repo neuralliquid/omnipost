@@ -98,9 +98,8 @@ To publish to social platforms, you need API credentials for each one. Add these
 
 **LinkedIn:**
 
-1. Create an app at [linkedin.com/developers](https://www.linkedin.com/developers/)
-2. Request the `w_member_social` permission and generate an access token
-3. Set `LINKEDIN_API_KEY` in `.env.local`
+LinkedIn connects through OAuth, not a static key. Follow
+[LinkedIn (member profile posts)](#linkedin-member-profile-posts) below.
 
 **Twitter/X:**
 

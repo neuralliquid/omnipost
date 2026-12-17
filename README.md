@@ -335,9 +335,10 @@ TIKTOK_API_URL=https://open.tiktokapis.com/v2/post/publish/video/init/
 TIKTOK_API_KEY=your-tiktok-api-key
 TIKTOK_PRIVACY_LEVEL=SELF_ONLY
 
-# LinkedIn
-LINKEDIN_API_URL=https://api.linkedin.com
-LINKEDIN_API_KEY=your-linkedin-api-key
+# LinkedIn (OAuth; members connect in Settings → Platform Connections)
+LINKEDIN_CLIENT_ID=your-linkedin-client-id
+LINKEDIN_CLIENT_SECRET=your-linkedin-client-secret
+LINKEDIN_OAUTH_REDIRECT_URI=http://localhost:3000/api/platforms/linkedin/callback
 
 # Twitter/X
 TWITTER_API_URL=https://api.twitter.com

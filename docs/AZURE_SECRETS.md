@@ -118,13 +118,10 @@ az webapp config appsettings set \
     AZURE_MEDIA_CONTAINER_SAS_URL="https://account.blob.core.windows.net/media?sv=...&sig=..." \
     MEDIA_PUBLIC_BASE_URL="https://account.blob.core.windows.net/media"
 
-# LinkedIn
-az webapp config appsettings set \
-  --name nl-dev-omnipost-web \
-  --resource-group nl-dev-omnipost-rg \
-  --settings \
-    LINKEDIN_API_URL="https://api.linkedin.com" \
-    LINKEDIN_API_KEY="your-api-key"
+# LinkedIn connects through OAuth. Store LINKEDIN_CLIENT_ID and
+# LINKEDIN_CLIENT_SECRET through the approved Key Vault interface, and set
+# LINKEDIN_OAUTH_REDIRECT_URI to the deployed callback. LINKEDIN_API_KEY is no
+# longer read.
 
 # Twitter/X OAuth application (Gate 3 C1)
 # Add both values through the approved Key Vault interface. Do not paste them
