@@ -18,6 +18,8 @@ const authenticatedPaths = [
   '/api/feedback',
   '/api/notifications',
   '/api/scheduler',
+  '/api/media',
+  '/api/setup',
 ];
 
 // These exact machine/provider routes enforce their own dedicated
@@ -25,6 +27,8 @@ const authenticatedPaths = [
 const authenticationExemptPaths = [
   '/api/platforms/x/callback',
   '/api/platforms/linkedin/callback',
+  '/api/platforms/meta/callback',
+  '/api/platforms/tiktok/callback',
   '/api/scheduler/process',
 ];
 
