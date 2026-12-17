@@ -114,9 +114,6 @@ export class PartialPublishError extends Error {
   }
 }
 
-/**
- * Base adapter with common functionality
- */
 /** X counts every http(s) link as this many characters, whatever its real length. */
 export const X_LINK_LENGTH = 23;
 
@@ -130,6 +127,9 @@ export function getXWeightedLength(text: string): number {
   return text.replaceAll(X_LINK_PATTERN, 'x'.repeat(X_LINK_LENGTH)).length;
 }
 
+/**
+ * Base adapter with common functionality
+ */
 abstract class BasePlatformAdapter implements PlatformAdapter {
   abstract platformId: string;
   abstract getMaxLength(): number;
