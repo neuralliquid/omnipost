@@ -19,6 +19,7 @@ interface ChannelLink {
 }
 
 interface LinksResponse {
+  updatedAt: string;
   configured: boolean;
   posts: PostLink[];
   channels: ChannelLink[];
@@ -26,41 +27,68 @@ interface LinksResponse {
 
 interface TrackedLinksProps {
   campaignId: string;
-  /** Changes whenever the campaign is edited, so links are read again after it saves. */
-  revision: string;
+  /** The campaign's updatedAt in the browser. Links are read until the saved copy catches up. */
+  updatedAt: string;
 }
 
-const RELOAD_DELAY_MS = 1500;
+const RETRY_DELAYS_MS = [0, 500, 1000, 2000, 3000, 5000, 8000];
+const STALE_MESSAGE =
+  'Your latest changes are still saving. Links will update when they are saved.';
 
-export function TrackedLinks({ campaignId, revision }: TrackedLinksProps) {
+function isAtLeast(saved: string, expected: string): boolean {
+  return new Date(saved).getTime() >= new Date(expected).getTime();
+}
+
+export function TrackedLinks({ campaignId, updatedAt }: TrackedLinksProps) {
   const [links, setLinks] = useState<LinksResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    // Edits are saved in the background, so wait briefly before reading links back.
-    const timeout = globalThis.setTimeout(async () => {
+    let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+
+    // Edits are saved in the background. Read links until the saved campaign is at least
+    // as new as the one on screen, so copied links never use older settings.
+    const load = async (attempt: number) => {
       try {
         const response = await fetch(`/api/campaigns/${encodeURIComponent(campaignId)}/links`, {
           credentials: 'include',
           cache: 'no-store',
         });
-        if (!response.ok) throw new Error(`Links request failed with status ${response.status}`);
-        const payload = (await response.json()) as LinksResponse;
-        if (!cancelled) {
-          setLinks(payload);
-          setError(null);
+        if (cancelled) return;
+        if (response.ok) {
+          const payload = (await response.json()) as LinksResponse;
+          if (cancelled) return;
+          if (isAtLeast(payload.updatedAt, updatedAt)) {
+            setLinks(payload);
+            setError(null);
+            return;
+          }
+        } else if (response.status !== 404) {
+          throw new Error(`Links request failed with status ${response.status}`);
+        }
+        if (attempt + 1 < RETRY_DELAYS_MS.length) {
+          timeout = globalThis.setTimeout(
+            () => void load(attempt + 1),
+            RETRY_DELAYS_MS[attempt + 1]
+          );
+        } else {
+          setLinks(null);
+          setError(STALE_MESSAGE);
         }
       } catch {
         if (!cancelled) setError('Tracked links could not be loaded. Save the campaign and retry.');
       }
-    }, RELOAD_DELAY_MS);
+    };
+
+    setLinks(null);
+    void load(0);
     return () => {
       cancelled = true;
-      globalThis.clearTimeout(timeout);
+      if (timeout) globalThis.clearTimeout(timeout);
     };
-  }, [campaignId, revision]);
+  }, [campaignId, updatedAt]);
 
   const copy = useCallback(async (key: string, url: string) => {
     try {

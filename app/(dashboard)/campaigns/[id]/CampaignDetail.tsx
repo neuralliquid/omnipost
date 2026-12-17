@@ -378,12 +378,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
               </div>
             </div>
 
-            <TrackedLinks
-              campaignId={campaign.id}
-              revision={`${campaign.updatedAt}|${campaign.tracking?.landingUrl ?? ''}|${
-                campaign.tracking?.utmCampaign ?? ''
-              }`}
-            />
+            <TrackedLinks campaignId={campaign.id} updatedAt={campaign.updatedAt} />
 
             {/* Linked Series */}
             {linkedSeries.length > 0 ? (

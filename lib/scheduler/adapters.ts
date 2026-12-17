@@ -14,7 +14,10 @@ import { getPlatformConfig } from '@/lib/config/platforms';
 import { getValidXAccessToken } from '@/lib/platforms/x/repository';
 import { LinkedInRequestError } from '@/lib/platforms/linkedin/oauth';
 import { publishLinkedInMemberPost } from '@/lib/platforms/linkedin/posts';
-import { getLinkedInPublishingAccount } from '@/lib/platforms/linkedin/repository';
+import {
+  getLinkedInPublishingAccount,
+  markLinkedInAuthorizationRejected,
+} from '@/lib/platforms/linkedin/repository';
 import { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { generatePlatformPostId } from '@/lib/utils/id';
 
@@ -357,7 +360,8 @@ export class LinkedInAdapter extends BasePlatformAdapter {
 
   constructor(
     private readonly resolveAccount: typeof getLinkedInPublishingAccount = getLinkedInPublishingAccount,
-    private readonly publishPost: typeof publishLinkedInMemberPost = publishLinkedInMemberPost
+    private readonly publishPost: typeof publishLinkedInMemberPost = publishLinkedInMemberPost,
+    private readonly markRejected: typeof markLinkedInAuthorizationRejected = markLinkedInAuthorizationRejected
   ) {
     super();
   }
@@ -366,10 +370,27 @@ export class LinkedInAdapter extends BasePlatformAdapter {
     return 3000;
   }
 
+  validateContent(content: ScheduledJob['content']): ValidationResult {
+    const result = super.validateContent(content);
+    if (content.mediaUrls && content.mediaUrls.length > 0) {
+      result.errors.push('LinkedIn posts with images or videos are not supported yet');
+      result.valid = false;
+    }
+    return result;
+  }
+
   async publish(
     content: ScheduledJob['content'],
     context?: PlatformPublishContext
   ): Promise<PlatformPublishResult> {
+    if (content.mediaUrls && content.mediaUrls.length > 0) {
+      // Publishing text alone would report success while dropping the approved media.
+      throw new PlatformHttpError(
+        'LinkedIn',
+        400,
+        'LinkedIn posts with images or videos are not supported yet'
+      );
+    }
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('LinkedIn account owner is required');
       const account = await this.resolveAccount(context.userId);
@@ -382,6 +403,13 @@ export class LinkedInAdapter extends BasePlatformAdapter {
         return { id: post.id, url: post.url, platformData: { id: post.id } };
       } catch (error) {
         if (error instanceof LinkedInRequestError) {
+          if (error.status === 401) {
+            await this.markRejected(account).catch(markError => {
+              console.warn('[LinkedIn] Could not mark the rejected authorization', {
+                error: markError instanceof Error ? markError.message : 'Unknown error',
+              });
+            });
+          }
           throw new PlatformHttpError('LinkedIn', error.status, error.providerMessage);
         }
         throw error;

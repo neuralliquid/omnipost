@@ -8,21 +8,42 @@ export function linkedInApiVersion(): string {
 
 const LITTLE_TEXT_RESERVED = /[\\|{}@[\]()<>#*_~]/g;
 
+const URL_PATTERN = /https?:\/\/[^\s<>]+/giu;
+const HASHTAG_PATTERN = /(^|[^\p{L}\p{N}_&/])#([\p{L}\p{N}_]+)/gu;
+
+function escapeLittleText(text: string): string {
+  return text.replace(LITTLE_TEXT_RESERVED, '\\$&');
+}
+
+function convertSegment(text: string): string {
+  let result = '';
+  let last = 0;
+  for (const match of text.matchAll(HASHTAG_PATTERN)) {
+    const start = match.index ?? 0;
+    const prefix = match[1];
+    result += escapeLittleText(text.slice(last, start + prefix.length));
+    result += `{hashtag|\\#|${escapeLittleText(match[2])}}`;
+    last = start + match[0].length;
+  }
+  return result + escapeLittleText(text.slice(last));
+}
+
 /**
  * Post commentary uses LinkedIn's "little text" format, where characters such
  * as ( ) # @ * _ are markup. Escape them so the post reads as written, and keep
- * hashtags as real hashtags.
+ * standalone hashtags as real hashtags. A # inside a link (such as a page anchor)
+ * stays part of the link.
  */
 export function toLinkedInCommentary(text: string): string {
-  return text
-    .split(/(#[\p{L}\p{N}_]+)/u)
-    .map(part => {
-      if (/^#[\p{L}\p{N}_]+$/u.test(part)) {
-        return `{hashtag|\\#|${part.slice(1).replace(LITTLE_TEXT_RESERVED, '\\$&')}}`;
-      }
-      return part.replace(LITTLE_TEXT_RESERVED, '\\$&');
-    })
-    .join('');
+  let result = '';
+  let last = 0;
+  for (const match of text.matchAll(URL_PATTERN)) {
+    const start = match.index ?? 0;
+    result += convertSegment(text.slice(last, start));
+    result += escapeLittleText(match[0]);
+    last = start + match[0].length;
+  }
+  return result + convertSegment(text.slice(last));
 }
 
 export interface LinkedInPostResult {

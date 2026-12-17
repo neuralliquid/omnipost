@@ -117,6 +117,9 @@ describe('LinkedIn posts', () => {
     expect(toLinkedInCommentary('Stories (ages 3-5) for kids_first! #ReadTogether')).toBe(
       'Stories \\(ages 3-5\\) for kids\\_first! {hashtag|\\#|ReadTogether}'
     );
+    expect(toLinkedInCommentary('See https://example.com/#pricing and #Stories')).toBe(
+      'See https://example.com/\\#pricing and {hashtag|\\#|Stories}'
+    );
     expect(toLinkedInCommentary('Visit https://example.com/a?b=1')).toBe(
       'Visit https://example.com/a?b=1'
     );
@@ -170,7 +173,12 @@ describe('LinkedIn adapter', () => {
 
   test('publishes as the job owner in production with hashtags added', async () => {
     setNodeEnv('production');
-    const resolveAccount = jest.fn(async () => ({ accessToken: 'token', memberId: 'abc123' }));
+    const resolveAccount = jest.fn(async () => ({
+      accessToken: 'token',
+      memberId: 'abc123',
+      accountId: 'acct-1',
+      accountUpdatedAt: new Date(0),
+    }));
     const publishPost = jest.fn(async () => ({
       id: 'urn:li:share:1',
       url: 'https://www.linkedin.com/feed/update/urn:li:share:1',
@@ -193,7 +201,12 @@ describe('LinkedIn adapter', () => {
   test('requires the job owner in production', async () => {
     setNodeEnv('production');
     const adapter = new LinkedInAdapter(
-      async () => ({ accessToken: 't', memberId: 'm' }),
+      async () => ({
+        accessToken: 't',
+        memberId: 'm',
+        accountId: 'acct-1',
+        accountUpdatedAt: new Date(0),
+      }),
       async () => ({ id: 'urn:li:share:1', url: 'https://www.linkedin.com/feed/update/x' })
     );
     await expect(adapter.publish({ text: 'x' })).rejects.toThrow('account owner');
@@ -202,7 +215,12 @@ describe('LinkedIn adapter', () => {
   test('turns LinkedIn errors into scheduler HTTP errors', async () => {
     setNodeEnv('production');
     const adapter = new LinkedInAdapter(
-      async () => ({ accessToken: 't', memberId: 'm' }),
+      async () => ({
+        accessToken: 't',
+        memberId: 'm',
+        accountId: 'acct-1',
+        accountUpdatedAt: new Date(0),
+      }),
       async () => {
         throw new LinkedInRequestError(429, undefined, 'Too many requests');
       }
@@ -210,5 +228,40 @@ describe('LinkedIn adapter', () => {
     const failure = adapter.publish({ text: 'x' }, { userId: 'user-1' });
     await expect(failure).rejects.toBeInstanceOf(PlatformHttpError);
     await expect(failure).rejects.toMatchObject({ response: { status: 429 } });
+  });
+
+  test('marks the stored authorization expired when LinkedIn rejects the token', async () => {
+    setNodeEnv('production');
+    const account = {
+      accessToken: 't',
+      memberId: 'm',
+      accountId: 'acct-1',
+      accountUpdatedAt: new Date(0),
+    };
+    const markRejected = jest.fn(async () => true);
+    const adapter = new LinkedInAdapter(
+      async () => account,
+      async () => {
+        throw new LinkedInRequestError(401, undefined, 'Invalid access token');
+      },
+      markRejected
+    );
+    await expect(adapter.publish({ text: 'x' }, { userId: 'user-1' })).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(markRejected).toHaveBeenCalledWith(account);
+  });
+
+  test('rejects posts with media instead of dropping it', async () => {
+    const publishPost = jest.fn(async () => ({ id: 'urn:li:share:1', url: 'https://x' }));
+    const adapter = new LinkedInAdapter(async () => {
+      throw new Error('not reached');
+    }, publishPost);
+    const content = { text: 'x', mediaUrls: ['https://cdn.example.com/a.jpg'] };
+    expect(adapter.validateContent(content).valid).toBe(false);
+    await expect(adapter.publish(content, { userId: 'user-1' })).rejects.toMatchObject({
+      response: { status: 400 },
+    });
+    expect(publishPost).not.toHaveBeenCalled();
   });
 });

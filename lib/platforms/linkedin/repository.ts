@@ -32,6 +32,26 @@ export interface LinkedInConnectionStatus {
 export interface LinkedInPublishingAccount {
   accessToken: string;
   memberId: string;
+  /** Identifies the stored authorization the token came from. */
+  accountId: string;
+  accountUpdatedAt: Date;
+}
+
+/** The stored LinkedIn account changed while a new authorization was being saved. */
+export class LinkedInAccountConflictError extends Error {
+  constructor() {
+    super('LinkedIn account changed while connecting; try connecting again');
+    this.name = 'LinkedInAccountConflictError';
+  }
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'P2002'
+  );
 }
 
 function tokenExpiry(tokens: LinkedInTokenResponse): Date {
@@ -70,11 +90,28 @@ export async function saveLinkedInAccount(
     revokedAt: null,
   };
 
-  const account = await client.platformAccount.upsert({
-    where: { userId_platform: { userId, platform: LINKEDIN_PLATFORM_ID } },
-    create: { userId, platform: LINKEDIN_PLATFORM_ID, ...data },
-    update: data,
-  });
+  // Write only if the row is unchanged since it was read, so a disconnect that lands
+  // while this callback runs is not silently undone.
+  let account;
+  if (existing) {
+    const update = await client.platformAccount.updateMany({
+      where: { id: existing.id, updatedAt: existing.updatedAt },
+      data,
+    });
+    if (update.count !== 1) {
+      throw new LinkedInAccountConflictError();
+    }
+    account = await client.platformAccount.findUniqueOrThrow({ where: { id: existing.id } });
+  } else {
+    try {
+      account = await client.platformAccount.create({
+        data: { userId, platform: LINKEDIN_PLATFORM_ID, ...data },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) throw new LinkedInAccountConflictError();
+      throw error;
+    }
+  }
 
   if (existing?.status === 'connected' && existing.encryptedAccessToken) {
     try {
@@ -136,7 +173,23 @@ export async function getLinkedInPublishingAccount(
   return {
     accessToken: decryptSecret(account.encryptedAccessToken, ACCESS_TOKEN_PURPOSE),
     memberId: account.providerAccountId,
+    accountId: account.id,
+    accountUpdatedAt: account.updatedAt,
   };
+}
+
+/**
+ * Marks the authorization that LinkedIn rejected as expired, so Settings offers
+ * Reconnect. A newer connection saved since the token was read is left alone.
+ */
+export async function markLinkedInAuthorizationRejected(
+  account: Pick<LinkedInPublishingAccount, 'accountId' | 'accountUpdatedAt'>
+): Promise<boolean> {
+  const update = await getClient().platformAccount.updateMany({
+    where: { id: account.accountId, status: 'connected', updatedAt: account.accountUpdatedAt },
+    data: { status: 'expired' },
+  });
+  return update.count === 1;
 }
 
 /** Removes the stored authorization. A failed revoke at LinkedIn does not keep the token here. */
