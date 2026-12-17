@@ -5,7 +5,7 @@
 
 'use client';
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -16,6 +16,11 @@ import { DEFAULT_PLATFORM_CONFIGS } from '@/types/campaign';
 import type { PostStatus } from '@/types/campaign';
 import type { JobType } from '@/lib/scheduler/types';
 import { CONTENT_STORAGE_KEY, type StoredContent } from '@/lib/content/local-content';
+import {
+  describeSubmissionFailure,
+  queueRemainingPlatforms,
+  type ContentSubmission,
+} from '@/lib/content/submission';
 import styles from '@/styles/ContentCreate.module.css';
 
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -149,6 +154,9 @@ export function ContentCreatePage() {
   const [scheduledTime, setScheduledTime] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  // One submission keeps its content id and the jobs already queued, so a retry after a
+  // partial failure queues only the platforms that failed, never a second copy of the rest.
+  const submissionRef = useRef<ContentSubmission | null>(null);
 
   // ── Derived values ──────────────────────────────────────────────────────
 
@@ -224,11 +232,15 @@ export function ContentCreatePage() {
     const time =
       scheduleMode === 'now' ? new Date().toISOString() : new Date(scheduledTime).toISOString();
     const status: PostStatus = scheduleMode === 'now' ? 'queued' : 'scheduled';
-    const contentId = generateId();
+    if (!submissionRef.current) {
+      submissionRef.current = { contentId: generateId(), jobIds: {} };
+    }
+    const submission = submissionRef.current;
+    const contentId = submission.contentId;
 
     try {
-      // Create a scheduler job for each enabled platform
-      const jobPromises = enabledPlatforms.map(async platform => {
+      // Queue each enabled platform not already queued by this submission
+      const result = await queueRemainingPlatforms(submission, enabledPlatforms, async platform => {
         const charLimit = PLATFORM_CHAR_LIMITS[platform.slug] ?? 5000;
         const adaptedText = truncateContent(body, charLimit);
         const hashtags = platform.hashtags
@@ -270,8 +282,8 @@ export function ContentCreatePage() {
         if (!payload.job?.id) throw new Error('Scheduler did not return a job ID');
         return payload.job.id;
       });
-
-      const schedulerJobIds = await Promise.all(jobPromises);
+      if (result.failures.length > 0) throw new Error(describeSubmissionFailure(result));
+      const schedulerJobIds = result.jobIds;
 
       // Save to sessionStorage as well
       const drafts = loadDrafts();
@@ -299,6 +311,7 @@ export function ContentCreatePage() {
         status,
       });
 
+      submissionRef.current = null;
       router.push('/content');
     } catch (error) {
       setPublishError(error instanceof Error ? error.message : 'Failed to queue the post');
