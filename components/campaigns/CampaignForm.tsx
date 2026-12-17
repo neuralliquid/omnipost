@@ -152,34 +152,35 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className={styles.form}>
+    <form onSubmit={handleSubmit} className={styles.form} noValidate>
       <h2 className={styles.formTitle}>{initialData ? 'Edit Campaign' : 'Create New Campaign'}</h2>
 
       <div className={styles.formGrid}>
         {/* Campaign Name */}
-        <FormField label="Campaign Name" required error={errors.name}>
-          <input
-            name="name"
-            type="text"
-            value={formData.name}
-            onChange={handleInputChange}
-            className={`${styles.formInput} ${errors.name ? styles.inputError : ''}`}
-            placeholder="e.g., Q1 Product Launch"
-          />
-        </FormField>
+        <FormField
+          label="Campaign Name"
+          name="name"
+          type="text"
+          required
+          error={errors.name}
+          value={formData.name}
+          onChange={handleInputChange}
+          placeholder="e.g., Q1 Product Launch"
+        />
 
         {/* Tags */}
-        <FormField label="Tags" hint="Press Enter to add a tag">
-          <input
+        <div className={styles.formGroup}>
+          <FormField
+            label="Tags"
+            hint="Press Enter to add a tag"
             type="text"
             value={tagInput}
             onChange={e => setTagInput(e.target.value)}
             onKeyDown={handleAddTag}
-            className={styles.formInput}
             placeholder="Add tags..."
           />
           {formData.tags && formData.tags.length > 0 ? (
-            <div className={styles.tagList} style={{ marginTop: '0.5rem' }}>
+            <div className={styles.tagList}>
               {formData.tags.map(tag => (
                 <button
                   key={tag}
@@ -193,20 +194,19 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
               ))}
             </div>
           ) : null}
-        </FormField>
+        </div>
 
         {/* Description */}
         <div className={styles.formGroupFull}>
-          <FormField label="Description">
-            <textarea
-              name="description"
-              value={formData.description}
-              onChange={handleInputChange}
-              className={styles.formTextarea}
-              placeholder="Describe your campaign goals and strategy..."
-              rows={4}
-            />
-          </FormField>
+          <FormField
+            as="textarea"
+            label="Description"
+            name="description"
+            value={formData.description}
+            onChange={handleInputChange}
+            placeholder="Describe your campaign goals and strategy..."
+            rows={4}
+          />
         </div>
 
         {/* Tracked links */}
@@ -214,43 +214,43 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
           label="Landing page"
           hint="Where posts, ads and outreach send people, for example https://mystira.app/"
           error={errors.landingUrl}
-        >
-          <input
-            name="landingUrl"
-            type="url"
-            value={landingUrl}
-            onChange={e => {
-              setLandingUrl(e.target.value);
-              if (errors.landingUrl) setErrors(prev => ({ ...prev, landingUrl: '' }));
-            }}
-            className={`${styles.formInput} ${errors.landingUrl ? styles.inputError : ''}`}
-            placeholder="https://"
-          />
-        </FormField>
+          name="landingUrl"
+          type="url"
+          value={landingUrl}
+          onChange={e => {
+            setLandingUrl(e.target.value);
+            if (errors.landingUrl) setErrors(prev => ({ ...prev, landingUrl: '' }));
+          }}
+          placeholder="https://"
+        />
 
         <FormField
           label="UTM campaign name"
           hint="The campaign name your landing site's tracking reports on"
           error={errors.utmCampaign}
-        >
-          <input
-            name="utmCampaign"
-            type="text"
-            value={utmCampaign}
-            onChange={e => {
-              setUtmCampaign(e.target.value);
-              if (errors.utmCampaign) setErrors(prev => ({ ...prev, utmCampaign: '' }));
-            }}
-            className={`${styles.formInput} ${errors.utmCampaign ? styles.inputError : ''}`}
-            placeholder="e.g., home_marketing_2027q1"
-          />
-        </FormField>
+          name="utmCampaign"
+          type="text"
+          value={utmCampaign}
+          onChange={e => {
+            setUtmCampaign(e.target.value);
+            if (errors.utmCampaign) setErrors(prev => ({ ...prev, utmCampaign: '' }));
+          }}
+          placeholder="e.g., home_marketing_2027q1"
+        />
 
         {/* Platform Selection */}
         <div className={styles.formGroupFull}>
-          <FormField label="Target Platforms" required error={errors.platforms}>
-            <fieldset className={styles.platformSelection} aria-label="Target platforms">
-              <legend className="sr-only">Select target platforms</legend>
+          <fieldset
+            className={styles.choiceGroup}
+            aria-describedby={errors.platforms ? 'campaign-platforms-error' : undefined}
+          >
+            <legend className={styles.formLabel}>
+              Target Platforms{' '}
+              <span className={styles.requiredMark} aria-hidden="true">
+                *
+              </span>
+            </legend>
+            <div className={styles.platformSelection}>
               {availablePlatforms.map(platform => (
                 <label
                   key={platform.slug}
@@ -280,19 +280,24 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                   <span className={styles.platformName}>{platform.name}</span>
                 </label>
               ))}
-            </fieldset>
-          </FormField>
+            </div>
+            {errors.platforms ? (
+              <p id="campaign-platforms-error" className={styles.fieldErrorText} role="alert">
+                {errors.platforms}
+              </p>
+            ) : null}
+          </fieldset>
         </div>
 
         {/* Series Selection */}
         {series.length > 0 ? (
           <div className={styles.formGroupFull}>
-            <FormField
-              label="Link to Content Series"
-              hint="Connect this campaign to your content series"
-            >
-              <fieldset className={styles.seriesSelection} aria-label="Content series">
-                <legend className="sr-only">Select content series</legend>
+            <fieldset className={styles.choiceGroup} aria-describedby="campaign-series-hint">
+              <legend className={styles.formLabel}>Link to Content Series</legend>
+              <p id="campaign-series-hint" className={styles.fieldHint}>
+                Connect this campaign to your content series
+              </p>
+              <div className={styles.seriesSelection}>
                 {series.map(s => (
                   <label
                     key={s.id}
@@ -332,8 +337,8 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                     </div>
                   </label>
                 ))}
-              </fieldset>
-            </FormField>
+              </div>
+            </fieldset>
           </div>
         ) : null}
       </div>
