@@ -4,7 +4,7 @@ import type { ScheduledJob } from '../../../../lib/scheduler';
 import { QueueItem, PublishResult } from '../../../../types';
 import featureFlags from '../../../../lib/featureFlags';
 import { withErrorHandling, Errors } from '../../_utils/errors';
-import { isAuthenticated } from '../../_utils/auth';
+import { getCurrentUserId, isAuthenticated } from '../../_utils/auth';
 import { createLogEntry, logToAuditTrail } from '../../_utils/audit';
 import { validateArray } from '../../_utils/validation';
 
@@ -63,9 +63,10 @@ function getContentText(item: QueueItem): string {
 }
 
 /**
- * Converts legacy queue items into scheduler publisher jobs.
+ * Converts legacy queue items into scheduler publisher jobs owned by the approving user,
+ * so adapters can load that user's platform credentials.
  */
-function toPublishJob(item: QueueItem): ScheduledJob {
+function toPublishJob(item: QueueItem, userId: string): ScheduledJob {
   const now = new Date().toISOString();
   const platformId = item.platform.name.toLowerCase().replaceAll(/\s+/g, '-');
   const contentId = item.content.id || `queue-${platformId}-${Date.now()}`;
@@ -90,6 +91,7 @@ function toPublishJob(item: QueueItem): ScheduledJob {
     maxAttempts: 1,
     createdAt: now,
     updatedAt: now,
+    createdBy: userId,
   };
 }
 
@@ -97,7 +99,7 @@ function toPublishJob(item: QueueItem): ScheduledJob {
  * Publishes a single item to its platform
  * Returns a PublishResult with error property if failed
  */
-async function publishItem(item: QueueItem): Promise<PublishResult> {
+async function publishItem(item: QueueItem, userId: string): Promise<PublishResult> {
   // Validate item structure
   const itemValidation = validateQueueItem(item);
   if (!itemValidation.valid) {
@@ -115,7 +117,7 @@ async function publishItem(item: QueueItem): Promise<PublishResult> {
     });
     await logToAuditTrail(publishLogEntry);
 
-    const publishResult = await getPublisher().publish(toPublishJob(item));
+    const publishResult = await getPublisher().publish(toPublishJob(item, userId));
 
     if (!publishResult.success) {
       return {
@@ -154,6 +156,11 @@ export const POST = withErrorHandling(async (request: Request) => {
     return Errors.unauthorized('Authentication required to approve queue');
   }
 
+  const currentUserId = await getCurrentUserId();
+  if (!currentUserId) {
+    return Errors.unauthorized('User ID not found');
+  }
+
   // Check if platform connectors feature is enabled
   if (!featureFlags.platformConnectors) {
     return Errors.forbidden('Platform connectors feature is disabled');
@@ -179,7 +186,11 @@ export const POST = withErrorHandling(async (request: Request) => {
   await logToAuditTrail(approvalLogEntry);
 
   // Process all items concurrently with throttling
-  const publishResults = await mapWithConcurrency(queue, MAX_CONCURRENT_REQUESTS, publishItem);
+  const publishResults = await mapWithConcurrency(
+    queue as QueueItem[],
+    MAX_CONCURRENT_REQUESTS,
+    item => publishItem(item, currentUserId)
+  );
 
   // Process results
   const results: { success: PublishResult[]; failed: PublishResult[] } = {
