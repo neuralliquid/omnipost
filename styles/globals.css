@@ -782,8 +782,10 @@ textarea:focus-visible {
   z-index: 1000;
   padding: 0.5rem 1rem;
   border-radius: 0.375rem;
-  background: var(--color-primary-dark);
-  color: #fff;
+  /* A fixed dark pair keeps 4.5:1 in every theme; the border keeps it visible on dark pages. */
+  background: var(--color-bg-dark);
+  color: var(--color-text-inverse);
+  border: 2px solid var(--color-text-inverse);
   text-decoration: none;
   transform: translateY(-200%);
 }

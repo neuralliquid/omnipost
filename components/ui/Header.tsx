@@ -64,6 +64,13 @@ const Header: React.FC = () => {
     document.documentElement.dataset.theme = preferredTheme;
   }, []);
 
+  // The header persists across dashboard pages, so a menu opened by its toggle would otherwise
+  // stay open after following one of its links.
+  useEffect(() => {
+    setOpenDropdown(null);
+    setDismissedDropdown(null);
+  }, [pathname]);
+
   // Handle escape key to close menu
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -126,6 +133,12 @@ const Header: React.FC = () => {
                     openDropdown === item.path ? styles.dropdownOpen : ''
                   } ${dismissedDropdown === item.path ? styles.dropdownDismissed : ''}`}
                   onMouseLeave={() => setDismissedDropdown(null)}
+                  onBlur={event => {
+                    // Keyboard users who tab away and back must get the menu again.
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      setDismissedDropdown(null);
+                    }
+                  }}
                   onKeyDown={event => {
                     if (event.key === 'Escape' && item.children) {
                       setOpenDropdown(null);
@@ -154,8 +167,11 @@ const Header: React.FC = () => {
                         aria-controls={`dropdown-${item.name}`}
                         aria-label={`${item.name} menu`}
                         onClick={() => {
-                          setDismissedDropdown(null);
-                          setOpenDropdown(prev => (prev === item.path ? null : item.path));
+                          // Closing also dismisses, so hover or focus-within cannot keep the menu
+                          // showing while aria-expanded says it is closed.
+                          const closing = openDropdown === item.path;
+                          setOpenDropdown(closing ? null : item.path);
+                          setDismissedDropdown(closing ? item.path : null);
                         }}
                       >
                         <svg

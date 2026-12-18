@@ -4,7 +4,7 @@ import { SUPPORT_EMAIL } from '@/lib/config/support';
 import styles from '@/styles/Privacy.module.css';
 
 export const metadata: Metadata = {
-  title: 'Terms of Service | OmniPost',
+  title: 'Terms of Service',
   description: 'The terms that apply when you use OmniPost.',
   alternates: { canonical: '/terms' },
 };

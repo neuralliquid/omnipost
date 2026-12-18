@@ -17,6 +17,15 @@ describe('safeNextPath', () => {
     }
   );
 
+  // URL parsers strip tabs and newlines, so these would otherwise resolve to //evil.example.
+  test.each(['/\t/evil.example', '/\n/evil.example', '/\r/evil.example', '/\u0000/evil.example'])(
+    'refuses control characters that parse into a protocol-relative URL (%j)',
+    raw => {
+      expect(safeNextPath(raw)).toBe('/dashboard');
+      expect(nextPathFromLocation(`?next=${encodeURIComponent(raw)}`)).toBe('/dashboard');
+    }
+  );
+
   test('does not loop back to the login or signup pages', () => {
     expect(safeNextPath('/login')).toBe('/dashboard');
     expect(safeNextPath('/signup?next=/x')).toBe('/dashboard');
