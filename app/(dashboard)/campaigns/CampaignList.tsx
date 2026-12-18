@@ -7,7 +7,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { CampaignCard, CampaignForm, EmptyState } from '@/components/campaigns';
+import AiCampaignImport from '@/components/campaigns/AiCampaignImport';
+import { CampaignCard, CampaignForm, CampaignSaveStatus, EmptyState } from '@/components/campaigns';
 import { Button, LoadingSpinner, useToast } from '@/components/ui';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -210,22 +211,38 @@ export default function CampaignList() {
     campaigns,
     isLoading,
     error,
+    saveState,
+    saveError,
+    lastSavedAt,
+    retrySave,
     createCampaign,
     deleteCampaign,
     duplicateCampaign,
     updateStatus,
+    addImportedCampaign,
   } = useCampaign();
   const { isAuthenticated } = useAuth();
   const toast = useToast();
 
   const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'kanban'>('grid');
   const [statusFilter, setStatusFilter] = useState<CampaignStatus | 'all'>('all');
 
   const handleCreateCampaign = (data: CreateCampaignInput) => {
     createCampaign(data);
     setShowForm(false);
-    toast.success('Campaign initialized successfully!', 4000);
+    // Saving runs in the background; the save status line says when it lands or fails.
+    toast.info('Campaign added. Saving...', 4000);
+  };
+
+  const handleImportedCampaign = (campaign: Campaign) => {
+    addImportedCampaign(campaign);
+    setShowImport(false);
+    toast.success(
+      `${campaign.name} was added as a draft. Open it to review each post before scheduling.`,
+      6000
+    );
   };
 
   const handleMoveStage = (
@@ -234,7 +251,7 @@ export default function CampaignList() {
     toStatus: CampaignStatus
   ) => {
     updateStatus(campaignId, toStatus);
-    toast.success(`Campaign moved to ${toStatus.toUpperCase()}`, 6000, {
+    toast.info(`Campaign moved to ${toStatus.toUpperCase()}. Saving...`, 6000, {
       label: 'Undo',
       onClick: () => {
         updateStatus(campaignId, fromStatus);
@@ -256,9 +273,20 @@ export default function CampaignList() {
           platforms.
         </p>
 
-        {error ? <div className={styles.errorMessage}>{error}</div> : null}
+        {error ? (
+          <div className={styles.errorMessage} role="alert">
+            {error}
+          </div>
+        ) : null}
 
-        {!showForm && campaigns.length > 0 ? (
+        <CampaignSaveStatus
+          saveState={saveState}
+          saveError={saveError}
+          lastSavedAt={lastSavedAt}
+          onRetry={retrySave}
+        />
+
+        {!showForm && !showImport && campaigns.length > 0 ? (
           <div className={styles.headerActions}>
             <div
               style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}
@@ -316,6 +344,21 @@ export default function CampaignList() {
               </Button>
             )}
           </div>
+        ) : null}
+
+        {isAuthenticated && !showForm && !showImport ? (
+          <div className={styles.headerActions}>
+            <Button variant="secondary" onClick={() => setShowImport(true)}>
+              Import campaign with AI
+            </Button>
+          </div>
+        ) : null}
+
+        {showImport ? (
+          <AiCampaignImport
+            onCreate={handleImportedCampaign}
+            onCancel={() => setShowImport(false)}
+          />
         ) : null}
 
         {showForm ? (

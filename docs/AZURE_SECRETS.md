@@ -89,38 +89,39 @@ az webapp config appsettings set \
 ### Social Media Platform APIs
 
 ```bash
-# Facebook
+# Facebook Pages and Instagram (one Meta app; each member connects in Settings)
 az webapp config appsettings set \
   --name nl-dev-omnipost-web \
   --resource-group nl-dev-omnipost-rg \
   --settings \
-    FACEBOOK_API_URL="https://graph.facebook.com" \
-    FACEBOOK_API_KEY="your-api-key"
+    META_APP_ID="your-meta-app-id" \
+    META_APP_SECRET="your-meta-app-secret" \
+    META_OAUTH_REDIRECT_URI="https://your-host/api/platforms/meta/callback" \
+    META_APP_REVIEW_APPROVED="false"
 
-# Instagram
+# TikTok Content Posting API (posts stay private until TikTok audits the app)
 az webapp config appsettings set \
   --name nl-dev-omnipost-web \
   --resource-group nl-dev-omnipost-rg \
   --settings \
-    INSTAGRAM_API_URL="https://graph.instagram.com" \
-    INSTAGRAM_API_KEY="your-api-key"
+    TIKTOK_CLIENT_KEY="your-tiktok-client-key" \
+    TIKTOK_CLIENT_SECRET="your-tiktok-client-secret" \
+    TIKTOK_OAUTH_REDIRECT_URI="https://your-host/api/platforms/tiktok/callback" \
+    TIKTOK_APP_AUDITED="false" \
+    TIKTOK_MEDIA_DOMAIN_VERIFIED="false"
 
-# TikTok
+# Media uploads for Instagram and TikTok (Create-only container SAS)
 az webapp config appsettings set \
   --name nl-dev-omnipost-web \
   --resource-group nl-dev-omnipost-rg \
   --settings \
-    TIKTOK_API_URL="https://open.tiktokapis.com/v2/post/publish/video/init/" \
-    TIKTOK_API_KEY="your-api-key" \
-    TIKTOK_PRIVACY_LEVEL="SELF_ONLY"
+    AZURE_MEDIA_CONTAINER_SAS_URL="https://account.blob.core.windows.net/media?sv=...&sig=..." \
+    MEDIA_PUBLIC_BASE_URL="https://account.blob.core.windows.net/media"
 
-# LinkedIn
-az webapp config appsettings set \
-  --name nl-dev-omnipost-web \
-  --resource-group nl-dev-omnipost-rg \
-  --settings \
-    LINKEDIN_API_URL="https://api.linkedin.com" \
-    LINKEDIN_API_KEY="your-api-key"
+# LinkedIn connects through OAuth. Store LINKEDIN_CLIENT_ID and
+# LINKEDIN_CLIENT_SECRET through the approved Key Vault interface, and set
+# LINKEDIN_OAUTH_REDIRECT_URI to the deployed callback. LINKEDIN_API_KEY is no
+# longer read.
 
 # Twitter/X OAuth application (Gate 3 C1)
 # Add both values through the approved Key Vault interface. Do not paste them
@@ -250,26 +251,17 @@ curl https://nl-dev-omnipost-web.azurewebsites.net/api/health
 
 ## R13 Live Publish Readiness
 
-The current-release posting baseline fails closed in production when provider credentials are missing. Before running a controlled publish smoke, verify the App Service has the required provider settings:
+Production publishing fails closed: a post only goes out when the platform's app settings are present and the job owner has connected the account in Settings > Platform Connections. The Setup Steps page (`/setup`) shows which settings and connections are still missing. To check the App Service settings:
 
 ```bash
 az webapp config appsettings list \
   --name nl-dev-omnipost-web \
   --resource-group nl-dev-omnipost-rg \
-  --query "[?name=='FACEBOOK_API_KEY' || name=='INSTAGRAM_API_KEY' || name=='TIKTOK_API_KEY' || name=='TIKTOK_PRIVACY_LEVEL'].name" \
+  --query "[?starts_with(name, 'META_') || starts_with(name, 'TIKTOK_') || starts_with(name, 'LINKEDIN_') || name=='AZURE_MEDIA_CONTAINER_SAS_URL' || name=='MEDIA_PUBLIC_BASE_URL'].name" \
   --output tsv
 ```
 
-Expected settings for the R13 smoke:
-
-```text
-FACEBOOK_API_KEY
-INSTAGRAM_API_KEY
-TIKTOK_API_KEY
-TIKTOK_PRIVACY_LEVEL
-```
-
-Use `TIKTOK_PRIVACY_LEVEL=SELF_ONLY` for the first controlled TikTok smoke unless the account owner explicitly selects another creator privacy option.
+TikTok posts go out as private (only the account owner can see them) until TikTok audits the app and `TIKTOK_APP_AUDITED=true` is set.
 
 ## GitHub Secrets for CI/CD
 

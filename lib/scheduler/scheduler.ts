@@ -93,6 +93,7 @@ export class Scheduler {
       variantId: input.variantId,
       contentId: input.contentId,
       platformId: input.platformId,
+      targetAccountId: input.targetAccountId,
       content: input.content,
       scheduledTime: input.scheduledTime,
       timezone,
@@ -473,9 +474,13 @@ export class Scheduler {
       };
     }
 
+    // A provider may already have published the post, so keep it apart from
+    // confirmed failures: it cannot be retried until someone checks the account.
+    const outcomeUnknown = shouldRetry.classification.code === 'PUBLISH_UNCONFIRMED';
+
     // Move to dead letter queue (no more retries)
     const updated = await this.queue.updateClaimed(job.id, leaseToken, {
-      status: 'dead',
+      status: outcomeUnknown ? 'reconciliation_required' : 'dead',
       errorCode: shouldRetry.classification.code,
       error: shouldRetry.classification.message,
       updatedAt: now,

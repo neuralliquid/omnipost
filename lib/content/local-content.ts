@@ -47,15 +47,152 @@ export interface StoredContent {
 
 export const CONTENT_STORAGE_KEY = 'omnipost_content_drafts';
 
-export function loadStoredContent(): StoredContent[] {
-  if (typeof window === 'undefined') return [];
+/**
+ * The prefix of one account's localStorage keys. Each item is stored under its own key, so
+ * two tabs saving different drafts never overwrite each other's list, and a different
+ * account signed in on the same browser never sees them.
+ */
+export function contentKeyPrefix(ownerId: string): string {
+  return `${CONTENT_STORAGE_KEY}:${ownerId}:`;
+}
 
+/** The localStorage key for one item of one account. */
+export function contentItemKey(ownerId: string, contentId: string): string {
+  return `${contentKeyPrefix(ownerId)}${contentId}`;
+}
+
+type StorageArea = 'local' | 'session';
+
+/** Reading a storage object can itself throw when the browser blocks storage. */
+function getStorage(area: StorageArea): Storage | null {
   try {
-    const raw = sessionStorage.getItem(CONTENT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredContent[]) : [];
+    return area === 'local' ? globalThis.window.localStorage : globalThis.window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isStoredContent(value: unknown): value is StoredContent {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { id?: unknown }).id === 'string' &&
+    Boolean((value as { id: string }).id)
+  );
+}
+
+function readList(area: StorageArea, key: string): StoredContent[] {
+  try {
+    const raw = getStorage(area)?.getItem(key);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(isStoredContent) : [];
   } catch {
     return [];
   }
+}
+
+function writeList(area: StorageArea, key: string, items: StoredContent[]): boolean {
+  try {
+    const storage = getStorage(area);
+    if (!storage) return false;
+    storage.setItem(key, JSON.stringify(items));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readOwnerItems(ownerId: string): StoredContent[] {
+  const storage = getStorage('local');
+  if (!storage) return [];
+  const prefix = contentKeyPrefix(ownerId);
+  const items: StoredContent[] = [];
+  try {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (!key?.startsWith(prefix)) continue;
+      try {
+        const parsed: unknown = JSON.parse(storage.getItem(key) ?? 'null');
+        if (isStoredContent(parsed)) items.push(parsed);
+      } catch {
+        // Skip one unreadable item rather than hiding the rest.
+      }
+    }
+  } catch {
+    return items;
+  }
+  return items;
+}
+
+function readOwnerItem(ownerId: string, contentId: string): StoredContent | null {
+  try {
+    const raw = getStorage('local')?.getItem(contentItemKey(ownerId, contentId));
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return isStoredContent(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOwnerItem(ownerId: string, item: StoredContent): boolean {
+  try {
+    const storage = getStorage('local');
+    if (!storage) return false;
+    storage.setItem(contentItemKey(ownerId, item.id), JSON.stringify(item));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function byNewestFirst(a: StoredContent, b: StoredContent): number {
+  return (b.createdAt || '').localeCompare(a.createdAt || '');
+}
+
+/**
+ * Content and drafts for the signed-in account, kept in localStorage so they survive closing
+ * the tab. Older builds kept drafts in sessionStorage under one shared key with no record of
+ * who wrote them. That copy is still shown in the tab that holds it, as before, but it is
+ * never moved into an account or deleted: an account only owns what it saves itself.
+ * Without an account, drafts stay in sessionStorage for this tab only.
+ */
+export function loadStoredContent(ownerId?: string | null): StoredContent[] {
+  if (globalThis.window === undefined) return [];
+  const tabOnly = readList('session', CONTENT_STORAGE_KEY);
+  if (!ownerId) return tabOnly.sort(byNewestFirst);
+
+  const owned = readOwnerItems(ownerId);
+  const ownedIds = new Set(owned.map(item => item.id));
+  return [...owned, ...tabOnly.filter(item => !ownedIds.has(item.id))].sort(byNewestFirst);
+}
+
+/** Returns false when the browser refused to store an item (blocked storage, quota). */
+export function saveStoredContent(items: StoredContent[], ownerId?: string | null): boolean {
+  if (globalThis.window === undefined) return false;
+  if (!ownerId) return writeList('session', CONTENT_STORAGE_KEY, items);
+  return items.map(item => writeOwnerItem(ownerId, item)).every(Boolean);
+}
+
+/**
+ * Saves one item, replacing an earlier save of the same id instead of adding a copy. For an
+ * account this writes only that item's own key, so saves of other items in other tabs are
+ * never undone by it.
+ */
+export function upsertStoredContent(item: StoredContent, ownerId?: string | null): boolean {
+  if (globalThis.window === undefined) return false;
+  if (ownerId) {
+    const existing = readOwnerItem(ownerId, item.id);
+    return writeOwnerItem(ownerId, {
+      ...item,
+      createdAt: existing?.createdAt || item.createdAt,
+    });
+  }
+  const items = readList('session', CONTENT_STORAGE_KEY);
+  const index = items.findIndex(existing => existing.id === item.id);
+  if (index === -1) return writeList('session', CONTENT_STORAGE_KEY, [item, ...items]);
+  const next = [...items];
+  next[index] = { ...item, createdAt: items[index].createdAt || item.createdAt };
+  return writeList('session', CONTENT_STORAGE_KEY, next);
 }
 
 export function getContentStatusLabel(status: ContentStatus, schedulerJobIds?: string[]): string {
@@ -116,6 +253,22 @@ export function synchronizeContentStatuses(
 
     return status === item.status ? item : { ...item, status };
   });
+}
+
+/**
+ * Content whose scheduler jobs were not all found in a successful check, so its status is
+ * still this browser's last record and not one the scheduler confirmed.
+ */
+export function findUnconfirmedContent(
+  items: StoredContent[],
+  schedulerJobs: SchedulerJobSnapshot[]
+): StoredContent[] {
+  const jobsById = new Map(schedulerJobs.map(job => [job.id, job]));
+  return items.filter(
+    item =>
+      (item.schedulerJobIds?.length ?? 0) > 0 &&
+      item.schedulerJobIds!.some(jobId => jobsById.get(jobId)?.contentId !== item.id)
+  );
 }
 
 export async function fetchAllSchedulerJobs(signal?: AbortSignal): Promise<SchedulerJobSnapshot[]> {

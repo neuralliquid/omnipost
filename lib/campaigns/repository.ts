@@ -5,6 +5,11 @@ import { recordAnalyticsEvents } from '@/lib/analytics/repository';
 import type { ScheduledJob } from '@/lib/scheduler/types';
 import type { Campaign } from '@/types/campaign';
 import {
+  adaptationTrackedLink,
+  resolveTrackedLinkPlaceholder,
+  TRACKED_LINK_PLACEHOLDER,
+} from './tracked-links';
+import {
   campaignContentHash,
   campaignContentHashes,
   campaignSnapshotSchema,
@@ -18,6 +23,7 @@ export type CampaignPersistenceErrorCode =
   | 'CAMPAIGN_FORBIDDEN'
   | 'CAMPAIGN_APPROVAL_REQUIRED'
   | 'CAMPAIGN_CONTENT_HASH_MISMATCH'
+  | 'CAMPAIGN_TRACKING_REQUIRED'
   | 'CAMPAIGN_PERSISTENCE_UNAVAILABLE';
 
 export class CampaignPersistenceError extends Error {
@@ -406,6 +412,14 @@ export async function assertApprovedForQueue(input: {
     );
   }
 
+  const trackedLink = adaptationTrackedLink(snapshot, adaptation);
+  if (adaptation.content.includes(TRACKED_LINK_PLACEHOLDER) && !trackedLink) {
+    throw new CampaignPersistenceError(
+      'CAMPAIGN_TRACKING_REQUIRED',
+      'Add a landing URL and UTM campaign to the campaign before queueing a post with a tracked link'
+    );
+  }
+
   const approval = await client.campaignApproval.findFirst({
     where: {
       campaignVersionId: version.id,
@@ -427,7 +441,7 @@ export async function assertApprovedForQueue(input: {
     versionId: version.id,
     contentHash: approval.contentHash,
     content: {
-      text: adaptation.content,
+      text: resolveTrackedLinkPlaceholder(adaptation.content, trackedLink),
       mediaUrls: adaptation.mediaUrls,
       hashtags: adaptation.hashtags,
       mentions: adaptation.mentions,

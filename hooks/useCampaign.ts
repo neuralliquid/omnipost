@@ -248,6 +248,12 @@ function calculateCampaignMetrics(contentItems: CampaignContent[]): CampaignMetr
 }
 
 /**
+ * Whether edits shown on screen are saved on the server yet. Edits are applied on screen
+ * first, so the page has to say when a save is still running or has failed.
+ */
+export type CampaignSaveState = 'idle' | 'saving' | 'saved' | 'failed';
+
+/**
  * Campaign hook return type
  */
 export interface UseCampaignReturn {
@@ -256,6 +262,10 @@ export interface UseCampaignReturn {
   selectedCampaign: Campaign | null;
   isLoading: boolean;
   error: string | null;
+  saveState: CampaignSaveState;
+  saveError: string | null;
+  lastSavedAt: Date | null;
+  retrySave: () => void;
 
   // Selection
   selectCampaign: (id: string | null) => void;
@@ -263,6 +273,7 @@ export interface UseCampaignReturn {
 
   // CRUD Operations
   createCampaign: (input: CreateCampaignInput) => Campaign;
+  addImportedCampaign: (campaign: Campaign) => Campaign;
   updateCampaign: (id: string, updates: UpdateCampaignInput) => Campaign | null;
   deleteCampaign: (id: string) => boolean;
   duplicateCampaign: (id: string) => Campaign | null;
@@ -348,6 +359,12 @@ export function useCampaign(): UseCampaignReturn {
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<CampaignSaveState>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [saveAttempt, setSaveAttempt] = useState(0);
+  // Counts changes to save; only the save for the latest one may report saved or failed.
+  const saveRevisionRef = useRef(0);
   const [hasMounted, setHasMounted] = useState(false);
   const persistedRef = useRef(new Map<string, PersistedCampaignEnvelope>());
   const syncedSnapshotsRef = useRef(new Map<string, string>());
@@ -437,11 +454,30 @@ export function useCampaign(): UseCampaignReturn {
   useEffect(() => {
     if (!hasMounted || isLoading || !persistenceReadyRef.current) return;
 
+    // Every change is a new revision. Only the save for the latest revision may report saved
+    // or failed, so an earlier save finishing never covers edits that are still unsaved.
+    const revision = ++saveRevisionRef.current;
+    const isLatest = () => revision === saveRevisionRef.current;
+    setSaveState(previous => (previous === 'saved' ? 'saving' : previous));
+
     const timeout = globalThis.setTimeout(() => {
       const snapshot = campaigns;
       persistenceQueueRef.current = persistenceQueueRef.current
         .then(async () => {
+          // Compare only once earlier saves have finished, so a campaign deleted while its
+          // first save was still running is deleted on the server too.
           const currentIds = new Set(snapshot.map(campaign => campaign.id));
+          const needsSave =
+            [...persistedRef.current.keys()].some(id => !currentIds.has(id)) ||
+            snapshot.some(
+              campaign => syncedSnapshotsRef.current.get(campaign.id) !== JSON.stringify(campaign)
+            );
+          if (!needsSave) {
+            if (isLatest()) setSaveState(previous => (previous === 'saving' ? 'saved' : previous));
+            return;
+          }
+          if (isLatest()) setSaveState('saving');
+
           for (const [id] of persistedRef.current) {
             if (!currentIds.has(id)) {
               await campaignRequest<void>(`/api/campaigns/${encodeURIComponent(id)}`, {
@@ -471,20 +507,31 @@ export function useCampaign(): UseCampaignReturn {
             persistedRef.current.set(campaign.id, persisted);
             syncedSnapshotsRef.current.set(campaign.id, serialized);
           }
-          setError(null);
+          if (!isLatest()) return;
+          setSaveError(null);
+          setSaveState('saved');
+          setLastSavedAt(new Date());
         })
         .catch(persistenceError => {
+          console.error('Error persisting campaigns:', persistenceError);
+          // A newer save is queued and retries everything that is still unsaved.
+          if (!isLatest()) return;
           const message =
             persistenceError instanceof Error
               ? persistenceError.message
               : 'Failed to persist campaign changes';
-          setError(message);
-          console.error('Error persisting campaigns:', persistenceError);
+          setSaveError(message);
+          setSaveState('failed');
         });
     }, 250);
 
     return () => globalThis.clearTimeout(timeout);
-  }, [campaigns, isLoading, hasMounted]);
+  }, [campaigns, isLoading, hasMounted, saveAttempt]);
+
+  // Runs the save again for edits that failed to reach the server.
+  const retrySave = useCallback(() => {
+    setSaveAttempt(attempt => attempt + 1);
+  }, []);
 
   // Get selected campaign
   const selectedCampaign = campaigns.find(c => c.id === selectedCampaignId) || null;
@@ -532,10 +579,17 @@ export function useCampaign(): UseCampaignReturn {
       createdAt: now,
       updatedAt: now,
       tags: input.tags || [],
+      ...(input.tracking ? { tracking: input.tracking } : {}),
     };
 
     setCampaigns(prev => [...prev, newCampaign]);
     return newCampaign;
+  }, []);
+
+  // Add a campaign built elsewhere, such as a reviewed AI import. It is saved like any new campaign.
+  const addImportedCampaign = useCallback((campaign: Campaign): Campaign => {
+    setCampaigns(prev => [...prev.filter(c => c.id !== campaign.id), campaign]);
+    return campaign;
   }, []);
 
   // Update campaign
@@ -1077,9 +1131,14 @@ export function useCampaign(): UseCampaignReturn {
     selectedCampaign,
     isLoading,
     error,
+    saveState,
+    saveError,
+    lastSavedAt,
+    retrySave,
     selectCampaign,
     getCampaign,
     createCampaign,
+    addImportedCampaign,
     updateCampaign,
     deleteCampaign,
     duplicateCampaign,

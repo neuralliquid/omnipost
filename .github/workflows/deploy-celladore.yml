@@ -57,6 +57,9 @@ env:
   # Baked into the build (sitemap, robots, OAuth callbacks). The repo variable
   # CELLADORE_PUBLIC_SITE_URL overrides the custom hostname when set.
   PUBLIC_SITE_URL: ${{ vars.CELLADORE_PUBLIC_SITE_URL || 'https://omnipost.celladoresystems.com' }}
+  # Mystira Identity sign-in. Wired only when its client secret is in Key Vault.
+  MYSTIRA_IDENTITY_ISSUER_URL: ${{ vars.CELLADORE_MYSTIRA_IDENTITY_ISSUER_URL || 'https://identity.mystira.app' }}
+  MYSTIRA_IDENTITY_CLIENT_ID: neuralliquid-omnipost-web
 
 jobs:
   validate:
@@ -359,7 +362,13 @@ jobs:
             echo "::warning::X OAuth secrets are not in Key Vault; X publishing not wired."
           fi
           if has_secret MYSTIRA-IDENTITY-CLIENT-SECRET; then
+            settings+=("MYSTIRA_IDENTITY_ENABLED=true")
+            settings+=("MYSTIRA_IDENTITY_ISSUER_URL=${MYSTIRA_IDENTITY_ISSUER_URL}")
+            settings+=("MYSTIRA_IDENTITY_CLIENT_ID=${MYSTIRA_IDENTITY_CLIENT_ID}")
+            settings+=("MYSTIRA_IDENTITY_PROVIDER_ID=mystira")
             settings+=("MYSTIRA_IDENTITY_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/MYSTIRA-IDENTITY-CLIENT-SECRET)")
+          else
+            echo "::warning::MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault; Mystira Identity sign-in not wired."
           fi
 
           if [ ${#settings[@]} -gt 0 ]; then

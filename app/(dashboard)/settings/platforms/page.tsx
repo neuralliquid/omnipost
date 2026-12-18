@@ -1,7 +1,8 @@
 /**
  * Platform Connections Settings Page
  *
- * X uses a server-owned OAuth lifecycle. Tokens never enter browser state.
+ * Every connectable platform uses a server-owned OAuth lifecycle. Tokens never enter
+ * browser state. Facebook and Instagram share one Meta connection.
  */
 
 'use client';
@@ -16,10 +17,14 @@ import { apiClient } from '@/lib/api-client';
 import type { PlatformCapacitySignals } from '@/lib/platforms/capacity';
 import { platformOperationalProfiles } from '@/lib/platforms/operational-profiles';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { PendingNotice } from '@/components/setup/PendingNotice';
+import type { SetupFeature } from '@/lib/setup/steps';
 import styles from '@/styles/PlatformSettings.module.css';
 
+type ConnectablePlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
+
 interface PlatformConnection {
-  platform: 'twitter';
+  platform: ConnectablePlatform;
   connected: boolean;
   configured: boolean;
   status: 'connected' | 'expired' | 'revoked';
@@ -30,9 +35,7 @@ interface PlatformConnection {
 }
 
 interface PlatformConnectionsResponse {
-  connections: {
-    twitter: PlatformConnection;
-  };
+  connections: Partial<Record<ConnectablePlatform, PlatformConnection>>;
   capacity: PlatformCapacitySignals;
 }
 
@@ -43,6 +46,7 @@ function getPlatformIconLetter(slug: string): string {
     facebook: 'f',
     instagram: 'Ig',
     linkedin: 'in',
+    tiktok: 'Tt',
     twitter: 'X',
   };
   return map[slug] ?? slug.charAt(0).toUpperCase();
@@ -59,6 +63,91 @@ function getIconColorClass(slug: string): string {
 }
 
 const settingsPlatforms = platforms.filter(platform => platform.slug !== 'custom-channel');
+
+interface ConnectableTarget {
+  label: string;
+  connectPath: string;
+  disconnectPath: string;
+  outcomeParam: string;
+  /** What disconnecting does, as the confirmation states it. */
+  disconnectNote: string;
+  /** Other platforms that one authorization connects and disconnects together. */
+  sharedWith?: string;
+}
+
+const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
+  twitter: {
+    label: 'X',
+    connectPath: '/api/platforms/x/connect',
+    disconnectPath: '/api/platforms/x',
+    outcomeParam: 'xConnection',
+    disconnectNote: 'OmniPost will revoke its access at X and remove its stored connection.',
+  },
+  linkedin: {
+    label: 'LinkedIn',
+    connectPath: '/api/platforms/linkedin/connect',
+    disconnectPath: '/api/platforms/linkedin',
+    outcomeParam: 'linkedinConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. LinkedIn may not let OmniPost revoke its access from here, so to remove that access fully, remove OmniPost in LinkedIn under Settings > Data privacy > Permitted services.',
+  },
+  facebook: {
+    label: 'Facebook',
+    connectPath: '/api/platforms/meta/connect',
+    disconnectPath: '/api/platforms/meta',
+    outcomeParam: 'metaConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. To remove its access at Meta too, remove OmniPost in Facebook under Settings & privacy > Settings > Business integrations.',
+    sharedWith: 'Instagram',
+  },
+  instagram: {
+    label: 'Instagram',
+    connectPath: '/api/platforms/meta/connect',
+    disconnectPath: '/api/platforms/meta',
+    outcomeParam: 'metaConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection. To remove its access at Meta too, remove OmniPost in Facebook under Settings & privacy > Settings > Business integrations.',
+    sharedWith: 'Facebook',
+  },
+  tiktok: {
+    label: 'TikTok',
+    connectPath: '/api/platforms/tiktok/connect',
+    disconnectPath: '/api/platforms/tiktok',
+    outcomeParam: 'tiktokConnection',
+    disconnectNote: 'OmniPost will revoke its access at TikTok and remove its stored connection.',
+  },
+};
+
+/** Outcome messages, keyed by the value a callback puts in its outcome parameter. */
+const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
+  denied: label => `${label} authorization was cancelled.`,
+  invalid: label => `The ${label} authorization request expired or could not be verified.`,
+  failed: label => `${label} could not be connected. Please try again.`,
+  error: label => `${label} could not be connected. Please try again.`,
+  moved: label => `OmniPost has moved to this address. Choose Connect again to link ${label}.`,
+  no_page: () =>
+    'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
+};
+
+/** One entry per outcome parameter, since Facebook and Instagram share one. */
+const OUTCOME_TARGETS: { label: string; outcomeParam: string }[] = [
+  { label: 'X', outcomeParam: 'xConnection' },
+  { label: 'LinkedIn', outcomeParam: 'linkedinConnection' },
+  { label: 'Meta', outcomeParam: 'metaConnection' },
+  { label: 'TikTok', outcomeParam: 'tiktokConnection' },
+];
+
+const PLATFORM_SETUP_FEATURES: readonly SetupFeature[] = [
+  'linkedin',
+  'facebook',
+  'instagram',
+  'tiktok',
+  'media',
+];
+
+function isConnectable(slug: string): slug is ConnectablePlatform {
+  return Object.prototype.hasOwnProperty.call(CONNECTABLE, slug);
+}
 
 export function PlatformSettingsPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -96,61 +185,72 @@ export function PlatformSettingsPage() {
   }, [isAuthenticated, isLoading, loadConnections, router]);
 
   useEffect(() => {
-    const outcome = searchParams.get('xConnection');
-    if (outcome === 'success') {
-      track('platform_connected', { platformName: 'X' });
-    } else if (outcome === 'denied') {
-      setOperationError('X authorization was cancelled.');
-    } else if (outcome === 'invalid') {
-      setOperationError('The X authorization request expired or could not be verified.');
-    } else if (outcome === 'failed') {
-      setOperationError('X could not be connected. Please try again.');
-    } else if (outcome === 'moved') {
-      setOperationError('OmniPost has moved to this address. Choose Connect again to link X.');
+    let handled = false;
+    for (const { label, outcomeParam } of OUTCOME_TARGETS) {
+      const outcome = searchParams.get(outcomeParam);
+      if (!outcome) continue;
+      handled = true;
+      if (outcome === 'success' || outcome === 'connected') {
+        track('platform_connected', { platformName: label });
+      } else {
+        const message = OUTCOME_ERRORS[outcome];
+        if (message) setOperationError(message(label));
+      }
     }
-    if (outcome) router.replace('/settings/platforms');
+    if (handled) router.replace('/settings/platforms');
   }, [router, searchParams, track]);
 
   const handleConnect = useCallback(async (platformSlug: string) => {
-    if (platformSlug !== 'twitter') return;
+    if (!isConnectable(platformSlug)) return;
+    const target = CONNECTABLE[platformSlug];
     setOperationError('');
     try {
       const response = await apiClient.post<{
         authorizationUrl: string | null;
         restartUrl?: string;
-      }>('/api/platforms/x/connect');
-      const target = response.authorizationUrl ?? response.restartUrl;
-      if (!target) throw new Error('No X authorization URL');
-      globalThis.location.assign(target);
+      }>(target.connectPath);
+      const next = response.authorizationUrl ?? response.restartUrl;
+      if (!next) throw new Error(`No ${target.label} authorization URL`);
+      globalThis.location.assign(next);
     } catch {
-      setOperationError('X authorization could not be started.');
+      setOperationError(`${target.label} authorization could not be started.`);
     }
   }, []);
 
-  const handleDisconnect = useCallback(async () => {
-    setOperationError('');
-    setNotice('');
-    setDisconnecting(true);
-    try {
-      const response = await apiClient.delete<{ disconnected: boolean }>('/api/platforms/x');
-      setModal(null);
-      await loadConnections();
-      if (!response.disconnected) {
-        setOperationError(
-          'The X connection changed before it could be disconnected. Review it and try again.'
-        );
-        return;
+  const handleDisconnect = useCallback(
+    async (platformSlug: string) => {
+      if (!isConnectable(platformSlug)) return;
+      const target = CONNECTABLE[platformSlug];
+      setOperationError('');
+      setNotice('');
+      setDisconnecting(true);
+      try {
+        const response = await apiClient.delete<{ disconnected: boolean }>(target.disconnectPath);
+        setModal(null);
+        await loadConnections();
+        if (!response.disconnected) {
+          setOperationError(
+            `The ${target.label} connection changed before it could be disconnected. Review it and try again.`
+          );
+          return;
+        }
+        track('platform_disconnected', { platformName: target.label, totalPlatforms: 0 });
+        setNotice(`${target.label} was disconnected.`);
+      } catch {
+        // Close the dialog so the error banner behind it is visible and not inert.
+        setModal(null);
+        setOperationError(`${target.label} could not be disconnected. Please try again.`);
+      } finally {
+        setDisconnecting(false);
       }
-      track('platform_disconnected', { platformName: 'X', totalPlatforms: 0 });
-      setNotice('X was disconnected.');
-    } catch {
-      // Close the dialog so the error banner behind it is visible and not inert.
-      setModal(null);
-      setOperationError('X could not be disconnected. Please try again.');
-    } finally {
-      setDisconnecting(false);
-    }
-  }, [loadConnections, track]);
+    },
+    [loadConnections, track]
+  );
+
+  const disconnectTarget =
+    modal?.type === 'disconnect' && isConnectable(modal.platformSlug)
+      ? CONNECTABLE[modal.platformSlug]
+      : null;
 
   if (isLoading || (isAuthenticated && connectionsLoading)) {
     return <LoadingSpinner size="lg" label="Loading..." />;
@@ -163,6 +263,8 @@ export function PlatformSettingsPage() {
         <h1>Platform Connections</h1>
         <p>Connect your social media accounts to publish content across platforms.</p>
       </div>
+
+      <PendingNotice features={PLATFORM_SETUP_FEATURES} label="platform setup" />
 
       {operationError && (
         <div className={styles.mockNotice} role="alert">
@@ -177,11 +279,13 @@ export function PlatformSettingsPage() {
 
       <div className={styles.platformGrid}>
         {settingsPlatforms.map(platform => {
-          const connection = platform.slug === 'twitter' ? connections?.twitter : undefined;
+          const connection = isConnectable(platform.slug)
+            ? connections?.[platform.slug]
+            : undefined;
           const isConnected = Boolean(connection?.connected);
           const requiresReconnect = connection?.status === 'expired';
           const requiresConfiguration =
-            platform.slug === 'twitter' && connection?.configured === false;
+            isConnectable(platform.slug) && connection?.configured === false;
           const config = platformConfigurations[platform.slug];
           const operationalProfile = platformOperationalProfiles[platform.slug];
           const capacitySignal = platform.slug === 'twitter' ? capacity?.twitter : undefined;
@@ -239,7 +343,15 @@ export function PlatformSettingsPage() {
 
               {connection?.username && (
                 <div className={styles.connectedInfo}>
-                  <strong>Handle:</strong> @{connection.username}
+                  {platform.slug === 'linkedin' ? (
+                    <>
+                      <strong>Profile:</strong> {connection.username}
+                    </>
+                  ) : (
+                    <>
+                      <strong>Handle:</strong> @{connection.username}
+                    </>
+                  )}
                 </div>
               )}
 
@@ -315,7 +427,7 @@ export function PlatformSettingsPage() {
                       className={`${styles.connectButton} ${styles.connectButtonPrimary}`}
                       onClick={() => void handleConnect(platform.slug)}
                       disabled={
-                        isComingSoon || platform.slug !== 'twitter' || requiresConfiguration
+                        isComingSoon || !isConnectable(platform.slug) || requiresConfiguration
                       }
                     >
                       {isComingSoon ? 'Coming Soon' : requiresReconnect ? 'Reconnect' : 'Connect'}
@@ -340,13 +452,21 @@ export function PlatformSettingsPage() {
 
       <ConfirmDialog
         open={modal?.type === 'disconnect'}
-        title="Disconnect X?"
-        description="OmniPost will revoke the authorization and remove its stored tokens. Posts already scheduled to X will fail until you reconnect."
+        title={`Disconnect ${disconnectTarget?.label ?? ''}?`}
+        description={
+          disconnectTarget
+            ? `${disconnectTarget.disconnectNote}${
+                disconnectTarget.sharedWith
+                  ? ` This also disconnects ${disconnectTarget.sharedWith}, which shares the same Meta connection.`
+                  : ''
+              } Posts already scheduled to ${disconnectTarget.label} will fail until you reconnect.`
+            : 'OmniPost will remove its stored connection.'
+        }
         confirmLabel="Disconnect"
         destructive
         pending={disconnecting}
         onCancel={() => setModal(null)}
-        onConfirm={() => void handleDisconnect()}
+        onConfirm={() => modal && void handleDisconnect(modal.platformSlug)}
       />
     </>
   );

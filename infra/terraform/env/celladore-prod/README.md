@@ -71,9 +71,13 @@ hand.
 3. Add the integration secrets to `cel-prod-omnipost-kv` as needed:
    - `omnipost-sluice-api-key`: OmniPost's virtual key on Celladore Sluice
    - `X-CLIENT-ID`, `X-CLIENT-SECRET`: X OAuth app
-   - `MYSTIRA-IDENTITY-CLIENT-SECRET` if sign-in uses a confidential client
-   - the non-secret `MYSTIRA_IDENTITY_*` values go on the Web App as app
-     settings, the same way they are set on `nl-dev-omnipost-web`
+   - `MYSTIRA-IDENTITY-CLIENT-SECRET`: Mystira Identity client
+     `neuralliquid-omnipost-web`. When it is present, the deploy also sets
+     `MYSTIRA_IDENTITY_ENABLED`, `MYSTIRA_IDENTITY_ISSUER_URL` (default
+     `https://identity.mystira.app`, override with the repo variable
+     `CELLADORE_MYSTIRA_IDENTITY_ISSUER_URL`), `MYSTIRA_IDENTITY_CLIENT_ID` and
+     `MYSTIRA_IDENTITY_PROVIDER_ID`. Deploy only after that client exists in
+     production Identity, or sign-in will fail.
 4. Dispatch with `action=deploy`. It builds, runs Prisma migrations against the
    new database, deploys, and only passes when
    `https://cel-prod-omnipost-web.azurewebsites.net/api/health` reports this

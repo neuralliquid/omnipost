@@ -42,12 +42,6 @@ export interface ImageResult {
   error?: string;
 }
 
-export interface ApproveResult {
-  success: boolean;
-  message?: string;
-  error?: string;
-}
-
 /**
  * Parse raw content using AI
  * Calls the parse service directly instead of making an HTTP request
@@ -165,26 +159,6 @@ export async function generateImage(
   }
 }
 
-/**
- * Approve and publish content
- */
-export async function approveContent(
-  _prevState: ApproveResult | null,
-  _formData: FormData
-): Promise<ApproveResult> {
-  try {
-    // In a real implementation, this would save to a database and trigger publishing
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    return {
-      success: true,
-      message: 'Content approved successfully!',
-    };
-  } catch (error) {
-    console.error('Approve action error:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Approval failed',
-    };
-  }
-}
+// Approval does not live here: the final review step hands the reviewed text to
+// /content/new, which queues it per platform through the scheduler. There is no
+// server action that claims to publish.

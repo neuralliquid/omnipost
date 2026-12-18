@@ -93,6 +93,15 @@ const scheduledPostSchema = z
   })
   .strict();
 
+/** True for an absolute HTTPS URL; false (never a throw) for anything else. */
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export const campaignSnapshotSchema: z.ZodType<Campaign> = z
   .object({
     id: z.string().min(1).max(128),
@@ -113,6 +122,13 @@ export const campaignSnapshotSchema: z.ZodType<Campaign> = z
         posts: z.array(scheduledPostSchema).max(10_000),
       })
       .strict(),
+    tracking: z
+      .object({
+        landingUrl: z.string().url().max(2048).refine(isHttpsUrl, 'Landing URL must use HTTPS'),
+        utmCampaign: z.string().regex(/^[a-z0-9._-]{1,64}$/),
+      })
+      .strict()
+      .optional(),
     metrics: z
       .object({
         totalPosts: z.number().int().nonnegative(),

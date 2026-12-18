@@ -5,7 +5,7 @@
  * Kanban-style task management board powered by baton MCP.
  */
 
-import { useState, useEffect, useCallback, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
 import styles from '@/styles/Tasks.module.css';
 import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 import { Dialog } from '@/components/ui/Dialog';
@@ -271,6 +271,9 @@ export default function TasksPage() {
   const [projects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // When the board was last loaded, so a failed refresh can say how old the shown tasks are.
+  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   // Filters
@@ -278,32 +281,48 @@ export default function TasksPage() {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterAssignee, setFilterAssignee] = useState<string>('');
 
+  // Counts loads; only the newest may change the board, so a slow older load (for example a
+  // retry under an earlier filter) can't replace newer results.
+  const loadGenerationRef = useRef(0);
+
   const fetchTasks = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    const isCurrent = () => generation === loadGenerationRef.current;
     try {
       const params = new URLSearchParams();
       if (filterProject) params.set('projectId', filterProject);
       if (filterStatus) params.set('status', filterStatus);
 
       const res = await fetch(`/api/tasks?${params.toString()}`);
-      const data: TasksApiResponse = await res.json();
+      const data = (await res.json().catch(() => ({}))) as Partial<TasksApiResponse>;
+      if (!isCurrent()) return;
 
       if (res.status === 503) {
         setError(data.error ?? 'Task management service is unavailable');
         setTasks([]);
+        setLastLoadedAt(null);
         return;
       }
 
-      if (!res.ok) {
-        setError(data.error ?? 'Failed to load tasks');
+      if (!res.ok || !Array.isArray(data.tasks)) {
+        setError(data.error ?? `Failed to load tasks (${res.status})`);
         return;
       }
 
       setTasks(data.tasks);
+      setLastLoadedAt(new Date());
       setError(null);
     } catch {
+      if (!isCurrent()) return;
       setError('Failed to connect to task management service');
     }
   }, [filterProject, filterStatus]);
+
+  const retry = useCallback(async () => {
+    setRefreshing(true);
+    await fetchTasks();
+    setRefreshing(false);
+  }, [fetchTasks]);
 
   const fetchProjects = useCallback(async () => {
     try {
@@ -331,10 +350,13 @@ export default function TasksPage() {
     void load();
   }, [fetchTasks, fetchProjects]);
 
-  // Client-side assignee filter
-  const filteredTasks = filterAssignee
-    ? tasks.filter(t => t.assignee?.toLowerCase().includes(filterAssignee.toLowerCase()))
-    : tasks;
+  // Filters also apply on screen, so a failed refresh never shows tasks the filters exclude.
+  const filteredTasks = tasks.filter(
+    t =>
+      (!filterProject || t.projectId === filterProject) &&
+      (!filterStatus || t.status === filterStatus) &&
+      (!filterAssignee || t.assignee?.toLowerCase().includes(filterAssignee.toLowerCase()))
+  );
 
   // Extract unique assignees from loaded tasks
   const assignees = Array.from(new Set(tasks.map(t => t.assignee).filter(Boolean))) as string[];
@@ -365,6 +387,14 @@ export default function TasksPage() {
             Baton task management is not configured or the service is currently unreachable. Enable
             it via the `baton` feature flag and configure the BATON_MCP_URL environment variable.
           </p>
+          <button
+            type="button"
+            className={styles.createButton}
+            onClick={() => void retry()}
+            disabled={refreshing}
+          >
+            {refreshing ? 'Trying again...' : 'Try again'}
+          </button>
         </div>
       </div>
     );
@@ -427,7 +457,20 @@ export default function TasksPage() {
         </div>
       </div>
 
-      {error && <div className={styles.errorBanner}>{error}</div>}
+      {error && (
+        <div className={styles.errorBanner} role="alert">
+          Could not refresh tasks: {error}.{' '}
+          {lastLoadedAt
+            ? `Showing tasks from ${lastLoadedAt.toLocaleTimeString(undefined, {
+                hour: 'numeric',
+                minute: '2-digit',
+              })}, which may be out of date.`
+            : 'The tasks shown may be out of date.'}{' '}
+          <button type="button" onClick={() => void retry()} disabled={refreshing}>
+            {refreshing ? 'Trying again...' : 'Try again'}
+          </button>
+        </div>
+      )}
 
       <div className={styles.board}>
         {STATUS_COLUMNS.map(col => (

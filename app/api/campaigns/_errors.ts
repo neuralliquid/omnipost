@@ -12,6 +12,7 @@ export function campaignErrorResponse(error: unknown): Response | undefined {
     CAMPAIGN_FORBIDDEN: 403,
     CAMPAIGN_APPROVAL_REQUIRED: 409,
     CAMPAIGN_CONTENT_HASH_MISMATCH: 409,
+    CAMPAIGN_TRACKING_REQUIRED: 422,
     CAMPAIGN_PERSISTENCE_UNAVAILABLE: 503,
   } as const;
 

@@ -1,0 +1,89 @@
+import { PlatformHttpError } from '@/lib/scheduler/errors';
+import type { PlatformPublishResult } from '@/lib/scheduler/types';
+import { META_INSTAGRAM_PLATFORM_ID, META_PLATFORM_ID } from './config';
+import { MetaRequestError } from './oauth';
+import {
+  FACEBOOK_CAPTION_MAX_LENGTH,
+  INSTAGRAM_CAPTION_MAX_LENGTH,
+  type MetaPublishContent,
+  type MetaPublishDependencies,
+  type MetaPublishedPost,
+  type MetaPublishTarget,
+  publishFacebookPagePost,
+  publishInstagramMedia,
+} from './publish';
+import { getMetaPublishingAccount } from './repository';
+
+export const FACEBOOK_MAX_LENGTH = FACEBOOK_CAPTION_MAX_LENGTH;
+export const INSTAGRAM_MAX_LENGTH = INSTAGRAM_CAPTION_MAX_LENGTH;
+
+export interface MetaPublisherDependencies extends MetaPublishDependencies {
+  resolveAccount?: typeof getMetaPublishingAccount;
+}
+
+/** Graph error codes for an invalid or expired token (190) or session (102). */
+const TOKEN_ERROR_CODES = new Set([102, 190]);
+/** Graph error codes for app, user, Page and custom rate limits. */
+const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80001, 80002]);
+/** Graph error codes for temporary service problems. */
+const TRANSIENT_CODES = new Set([1, 2]);
+
+/**
+ * Graph answers most failures with HTTP 400 and puts the cause in error.code, so
+ * map the code to the status the scheduler's retry logic understands.
+ */
+export function metaErrorStatus(error: MetaRequestError): number {
+  const { code } = error;
+  if (code !== undefined) {
+    if (TOKEN_ERROR_CODES.has(code)) return 401;
+    if (code === 10 || (code >= 200 && code <= 299)) return 403;
+    if (RATE_LIMIT_CODES.has(code)) return 429;
+    if (TRANSIENT_CODES.has(code)) return 503;
+  }
+  if (error.transient && error.status < 500) return 503;
+  return error.status;
+}
+
+async function publishWith(
+  label: 'Facebook' | 'Instagram',
+  account: MetaPublishTarget,
+  publish: () => Promise<MetaPublishedPost>
+): Promise<PlatformPublishResult> {
+  try {
+    const post = await publish();
+    return {
+      id: post.platformPostId,
+      url: post.url,
+      platformData: { id: post.platformPostId, accountId: account.accountId },
+    };
+  } catch (error) {
+    if (error instanceof MetaRequestError) {
+      throw new PlatformHttpError(label, metaErrorStatus(error), error.providerMessage);
+    }
+    throw error;
+  }
+}
+
+export async function publishToFacebook(
+  userId: string,
+  content: MetaPublishContent,
+  dependencies: MetaPublisherDependencies = {}
+): Promise<PlatformPublishResult> {
+  const { resolveAccount = getMetaPublishingAccount, ...publishDependencies } = dependencies;
+  const account = await resolveAccount(userId, META_PLATFORM_ID);
+  return publishWith('Facebook', account, () =>
+    publishFacebookPagePost(account, content, publishDependencies)
+  );
+}
+
+export async function publishToInstagram(
+  userId: string,
+  content: MetaPublishContent,
+  dependencies: MetaPublisherDependencies = {}
+): Promise<PlatformPublishResult> {
+  const { resolveAccount = getMetaPublishingAccount, ...publishDependencies } = dependencies;
+  const account = await resolveAccount(userId, META_INSTAGRAM_PLATFORM_ID);
+  return publishWith('Instagram', account, () =>
+    publishInstagramMedia(account, content, publishDependencies)
+  );
+}

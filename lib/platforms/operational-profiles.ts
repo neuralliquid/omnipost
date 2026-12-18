@@ -42,9 +42,10 @@ export const platformOperationalProfiles: Record<string, PlatformOperationalProf
     verifiedAt: '2026-07-28',
   },
   linkedin: {
-    messageTypes: ['text', 'image', 'article'],
+    messageTypes: ['text'],
     contentLimit: '3,000 character OmniPost adapter limit',
-    accessModel: 'Planned — Community Management access is vetted',
+    accessModel:
+      'Share on LinkedIn: posts to the connected member profile; company pages need vetted Community Management access',
     testSurface: 'Development tier plus manually created LinkedIn test profiles',
     costSummary: ['No OmniPost per-post fee', 'No public per-post API price'],
     quotaSummary: 'Development tier: 500 app requests/day and 100 member requests/day',

@@ -125,6 +125,16 @@ export interface CampaignMetrics {
 }
 
 /**
+ * Where a campaign's posts send people, and the UTM campaign name the landing
+ * site's own tracking should credit. Links follow the landing site's canonical
+ * vocabulary (utm_source, utm_medium, utm_campaign, utm_content and mtk).
+ */
+export interface CampaignTracking {
+  landingUrl: string;
+  utmCampaign: string;
+}
+
+/**
  * Main Campaign interface
  */
 export interface Campaign {
@@ -142,6 +152,9 @@ export interface Campaign {
 
   // Scheduling
   schedule: CampaignSchedule;
+
+  // Attribution for links in posts, ads and outreach
+  tracking?: CampaignTracking;
 
   // Metrics
   metrics: CampaignMetrics;
@@ -162,6 +175,7 @@ export interface CreateCampaignInput {
   platforms?: string[];
   tags?: string[];
   schedule?: Partial<CampaignSchedule>;
+  tracking?: CampaignTracking;
 }
 
 /**
@@ -173,6 +187,7 @@ export interface UpdateCampaignInput {
   status?: CampaignStatus;
   seriesIds?: string[];
   tags?: string[];
+  tracking?: CampaignTracking;
 }
 
 /**

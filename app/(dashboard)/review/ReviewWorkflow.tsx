@@ -2,22 +2,18 @@
 
 /**
  * Review Workflow Client Component
- * Multi-step content review process using Server Actions
+ * Multi-step content review process using Server Actions.
+ * Review publishes nothing itself: the final step hands the reviewed text to Create Content,
+ * where the user picks connected platforms and the scheduler publishes it.
  */
 
-import { useActionState, useEffect, useState } from 'react';
+import { useReducer, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import {
-  parseContent,
-  summarizeContent,
-  generateImage,
-  approveContent,
-  ParseResult,
-  SummarizeResult,
-  ImageResult,
-  ApproveResult,
-} from './actions';
+import { parseContent, summarizeContent, generateImage } from './actions';
+import { initialReviewState, reviewReducer } from './reviewMachine';
+import { buildReviewHandoff, saveReviewHandoff } from '@/lib/content/review-handoff';
+import { useAuth } from '@/components/providers/AuthProvider';
 import styles from '@/styles/HumanReview.module.css';
 import reviewConfig from '@/data/reviewConfig.json';
 
@@ -102,7 +98,7 @@ function InputStep({
 }: Readonly<{
   rawInput: string;
   setRawInput: (value: string) => void;
-  parseAction: (payload: FormData) => void;
+  parseAction: (payload: FormData) => void | Promise<void>;
 }>) {
   return (
     <form action={parseAction} className={styles.reviewStage}>
@@ -129,12 +125,12 @@ function InputStep({
 
 // Summarizing step component
 function SummarizingStep({
-  parseResult,
+  parsed,
   summaryAction,
   onReset,
 }: Readonly<{
-  parseResult: ParseResult;
-  summaryAction: (payload: FormData) => void;
+  parsed: unknown;
+  summaryAction: (payload: FormData) => void | Promise<void>;
   onReset: () => void;
 }>) {
   return (
@@ -142,9 +138,9 @@ function SummarizingStep({
       <h2>Step 2: Review & Summarize</h2>
       <div className={styles.parsedContent}>
         <h3>Parsed Content:</h3>
-        <pre className={styles.preformatted}>{JSON.stringify(parseResult.data, null, 2)}</pre>
+        <pre className={styles.preformatted}>{JSON.stringify(parsed, null, 2)}</pre>
       </div>
-      <input type="hidden" name="content" value={stringifyData(parseResult.data)} />
+      <input type="hidden" name="content" value={stringifyData(parsed)} />
       <div className={styles.buttonGroup}>
         <button type="button" onClick={onReset} className={styles.secondaryButton}>
           Start Over
@@ -157,15 +153,15 @@ function SummarizingStep({
 
 // Generating step component
 function GeneratingStep({
-  summaryResult,
+  summary,
   imageAction,
   onBack,
 }: Readonly<{
-  summaryResult: SummarizeResult;
-  imageAction: (payload: FormData) => void;
+  summary: unknown;
+  imageAction: (payload: FormData) => void | Promise<void>;
   onBack: () => void;
 }>) {
-  const summaryText = stringifyData(summaryResult.data);
+  const summaryText = stringifyData(summary);
   return (
     <form action={imageAction} className={styles.reviewStage}>
       <h2>Step 3: Generate Image</h2>
@@ -184,146 +180,143 @@ function GeneratingStep({
   );
 }
 
-// Approving step component
+// Final review step: hands off to the real publish path instead of pretending to publish
 function ApprovingStep({
-  imageResult,
-  summaryResult,
-  approveAction,
+  image,
+  onContinue,
   onBack,
 }: Readonly<{
-  imageResult: ImageResult;
-  summaryResult: SummarizeResult | null;
-  approveAction: (payload: FormData) => void;
+  image: unknown;
+  onContinue: () => void;
   onBack: () => void;
 }>) {
   return (
-    <form action={approveAction} className={styles.reviewStage}>
-      <h2>Step 4: Final Review & Approve</h2>
+    <div className={styles.reviewStage}>
+      <h2>Step 4: Final Review</h2>
       <div className={styles.imagePreview}>
         <h3>Generated Image:</h3>
-        {hasImageUrl(imageResult.data) ? (
-          <img
-            src={imageResult.data.imageUrl}
-            alt="Generated content"
-            className={styles.generatedImage}
-          />
+        {hasImageUrl(image) ? (
+          <img src={image.imageUrl} alt="Generated content" className={styles.generatedImage} />
         ) : (
-          <p className={styles.imagePlaceholder}>Image data: {JSON.stringify(imageResult.data)}</p>
+          <p className={styles.imagePlaceholder}>Image data: {JSON.stringify(image)}</p>
         )}
       </div>
-      <input type="hidden" name="summary" value={stringifyData(summaryResult?.data)} />
-      <input type="hidden" name="image" value={JSON.stringify(imageResult.data)} />
+      <p>
+        Nothing has been published yet. Next you choose which connected platforms get this post and
+        when. Publishing from there sends the summary text only; the image stays here.
+      </p>
       <div className={styles.buttonGroup}>
         <button type="button" onClick={onBack} className={styles.secondaryButton}>
           Back
         </button>
-        <SubmitButton className={styles.approveButton}>Approve & Publish</SubmitButton>
+        <button type="button" onClick={onContinue} className={styles.approveButton}>
+          Approve and choose platforms
+        </button>
       </div>
-    </form>
+    </div>
   );
+}
+
+function hasData(result: { success: boolean; data?: unknown }): boolean {
+  return result.success && result.data !== undefined && result.data !== null;
 }
 
 export function ReviewWorkflow() {
   const router = useRouter();
-  const [currentStep, setCurrentStep] = useState<ReviewStep>('input');
+  const { user } = useAuth();
+  const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const [rawInput, setRawInput] = useState('');
 
-  // Action states
-  const [parseResult, parseAction] = useActionState<ParseResult | null, FormData>(
-    parseContent,
-    null
-  );
-  const [summaryResult, summaryAction] = useActionState<SummarizeResult | null, FormData>(
-    summarizeContent,
-    null
-  );
-  const [imageResult, imageAction] = useActionState<ImageResult | null, FormData>(
-    generateImage,
-    null
-  );
-  const [approveResult, approveAction] = useActionState<ApproveResult | null, FormData>(
-    approveContent,
-    null
-  );
+  // Each action only moves the workflow forward when it succeeds for the attempt it started
+  // in, so a result that returns after Back or Start Over is dropped.
+  const parseAction = async (formData: FormData) => {
+    const attempt = state.attempt;
+    const result = await parseContent(null, formData);
+    dispatch(
+      hasData(result)
+        ? { type: 'parsed', attempt, data: result.data }
+        : { type: 'failed', attempt, step: 'input', error: result.error || 'Parse failed' }
+    );
+  };
 
-  // Error state - explicitly typed to avoid unknown inference issues
-  const error: string | undefined =
-    parseResult?.error ?? summaryResult?.error ?? imageResult?.error ?? approveResult?.error;
+  const summaryAction = async (formData: FormData) => {
+    const attempt = state.attempt;
+    const result = await summarizeContent(null, formData);
+    dispatch(
+      hasData(result)
+        ? { type: 'summarized', attempt, data: result.data }
+        : {
+            type: 'failed',
+            attempt,
+            step: 'summarizing',
+            error: result.error || 'Summarization failed',
+          }
+    );
+  };
 
-  // Update step based on results
-  useEffect(() => {
-    if (parseResult?.success && currentStep === 'input') {
-      setCurrentStep('summarizing');
-    }
-  }, [parseResult, currentStep]);
+  const imageAction = async (formData: FormData) => {
+    const attempt = state.attempt;
+    const result = await generateImage(null, formData);
+    dispatch(
+      hasData(result)
+        ? { type: 'imageGenerated', attempt, data: result.data }
+        : {
+            type: 'failed',
+            attempt,
+            step: 'generating',
+            error: result.error || 'Image generation failed',
+          }
+    );
+  };
 
-  useEffect(() => {
-    if (summaryResult?.success && currentStep === 'summarizing') {
-      setCurrentStep('generating');
-    }
-  }, [summaryResult, currentStep]);
-
-  useEffect(() => {
-    if (imageResult?.success && currentStep === 'generating') {
-      setCurrentStep('approving');
-    }
-  }, [imageResult, currentStep]);
-
-  useEffect(() => {
-    if (approveResult?.success && currentStep === 'approving') {
-      setCurrentStep('approved');
-      // Redirect after approval
-      const timer = setTimeout(() => {
-        router.push('/dashboard');
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [approveResult, currentStep, router]);
-
-  // Reset function
   const handleReset = () => {
-    setCurrentStep('input');
+    dispatch({ type: 'reset' });
     setRawInput('');
   };
 
-  // Go back function
-  const goBack = (step: ReviewStep) => {
-    setCurrentStep(step);
+  const handleContinue = () => {
+    const handoff = user?.id ? buildReviewHandoff(state.summary, state.image, user.id) : null;
+    if (!handoff || !saveReviewHandoff(handoff)) {
+      dispatch({
+        type: 'failed',
+        attempt: state.attempt,
+        step: 'approving',
+        error:
+          'The reviewed text could not be passed to the publish page. Copy the summary and paste it into Create Content.',
+      });
+      return;
+    }
+    router.push('/content/new?from=review');
   };
 
-  // Render step content based on current step
   const renderStepContent = () => {
-    switch (currentStep) {
+    switch (state.step) {
       case 'input':
         return (
           <InputStep rawInput={rawInput} setRawInput={setRawInput} parseAction={parseAction} />
         );
       case 'summarizing':
-        if (!parseResult?.data) return null;
         return (
           <SummarizingStep
-            parseResult={parseResult}
+            parsed={state.parsed}
             summaryAction={summaryAction}
             onReset={handleReset}
           />
         );
       case 'generating':
-        if (!summaryResult?.data) return null;
         return (
           <GeneratingStep
-            summaryResult={summaryResult}
+            summary={state.summary}
             imageAction={imageAction}
-            onBack={() => goBack('summarizing')}
+            onBack={() => dispatch({ type: 'back' })}
           />
         );
       case 'approving':
-        if (!imageResult?.data) return null;
         return (
           <ApprovingStep
-            imageResult={imageResult}
-            summaryResult={summaryResult}
-            approveAction={approveAction}
-            onBack={() => goBack('generating')}
+            image={state.image}
+            onContinue={handleContinue}
+            onBack={() => dispatch({ type: 'back' })}
           />
         );
       default:
@@ -333,22 +326,25 @@ export function ReviewWorkflow() {
 
   return (
     <div className={styles.workflowContainer}>
-      {error ? (
-        <div className={styles.errorMessage}>
-          <p>{error}</p>
-          <button onClick={handleReset} className={styles.resetButton}>
-            Start Over
-          </button>
+      {state.error ? (
+        <div className={styles.errorMessage} role="alert">
+          <p>{state.error}</p>
+          <div className={styles.buttonGroup}>
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'dismissError' })}
+              className={styles.secondaryButton}
+            >
+              Dismiss
+            </button>
+            <button type="button" onClick={handleReset} className={styles.resetButton}>
+              Start Over
+            </button>
+          </div>
         </div>
       ) : null}
 
-      {currentStep === 'approved' ? (
-        <div className={styles.successMessage}>
-          <p>Content successfully approved! Redirecting to dashboard...</p>
-        </div>
-      ) : null}
-
-      <ProgressBar steps={reviewConfig.steps as ReviewConfigStep[]} currentStep={currentStep} />
+      <ProgressBar steps={reviewConfig.steps as ReviewConfigStep[]} currentStep={state.step} />
 
       {renderStepContent()}
     </div>

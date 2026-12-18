@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useCampaign } from '@/hooks/useCampaign';
 import { aerospaceCampaignSeed } from '@/lib/seed/aerospace-campaign';
 import { omnipostXCampaignSeed } from '@/lib/seed/omnipost-x-campaign';
@@ -94,6 +94,181 @@ describe('useCampaign server persistence', () => {
       'Some browser campaigns could not be imported; local copies remain.'
     );
     expect(localStorage.getItem('content-campaigns')).not.toBeNull();
+
+    unmount();
+  });
+
+  test('reports a failed save instead of claiming success, and saves on retry', async () => {
+    const fetchMock = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(jsonResponse(envelope(omnipostXCampaignSeed), 201))
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [envelope(omnipostXCampaignSeed)] }))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Database unavailable' }, 503));
+    globalThis.fetch = fetchMock;
+
+    const { result, unmount } = renderHook(() => useCampaign());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.saveState).toBe('idle');
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'Renamed campaign' });
+    });
+
+    await waitFor(() => expect(result.current.saveState).toBe('failed'));
+    expect(result.current.saveError).toBe('Database unavailable');
+    expect(result.current.error).toBeNull();
+    expect(result.current.lastSavedAt).toBeNull();
+
+    const renamed = { ...omnipostXCampaignSeed, name: 'Renamed campaign' };
+    fetchMock.mockResolvedValueOnce(jsonResponse(envelope(renamed, 2)));
+    act(() => {
+      result.current.retrySave();
+    });
+
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
+    expect(result.current.saveError).toBeNull();
+    expect(result.current.lastSavedAt).toBeInstanceOf(Date);
+    const lastCall = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+    expect(lastCall[0]).toBe(`/api/campaigns/${encodeURIComponent(omnipostXCampaignSeed.id)}`);
+    expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'PUT' }));
+
+    unmount();
+  });
+
+  test('does not report saved while a newer edit is still being saved', async () => {
+    let finishFirstSave: (response: Response) => void = () => undefined;
+    const firstSave = new Promise<Response>(resolve => {
+      finishFirstSave = resolve;
+    });
+    const fetchMock = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(jsonResponse(envelope(omnipostXCampaignSeed), 201))
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [envelope(omnipostXCampaignSeed)] }))
+      .mockReturnValueOnce(firstSave);
+    globalThis.fetch = fetchMock;
+
+    const { result, unmount } = renderHook(() => useCampaign());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'First edit' });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'Second edit' });
+    });
+    await waitFor(() => expect(result.current.saveState).toBe('saving'));
+    // Let the newer save's debounce start it before the first request returns.
+    await act(async () => {
+      await new Promise(resolve => globalThis.setTimeout(resolve, 300));
+    });
+
+    let finishSecondSave: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>(resolve => {
+        finishSecondSave = resolve;
+      })
+    );
+    await act(async () => {
+      finishFirstSave(jsonResponse(envelope({ ...omnipostXCampaignSeed, name: 'First edit' }, 2)));
+      await firstSave;
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(result.current.saveState).toBe('saving');
+    expect(result.current.lastSavedAt).toBeNull();
+
+    await act(async () => {
+      finishSecondSave(
+        jsonResponse(envelope({ ...omnipostXCampaignSeed, name: 'Second edit' }, 3))
+      );
+    });
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
+
+    unmount();
+  });
+
+  test('a save that finishes before a newer edit is sent does not report saved', async () => {
+    let finishFirstSave: (response: Response) => void = () => undefined;
+    const firstSave = new Promise<Response>(resolve => {
+      finishFirstSave = resolve;
+    });
+    const fetchMock = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(jsonResponse(envelope(omnipostXCampaignSeed), 201))
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [envelope(omnipostXCampaignSeed)] }))
+      .mockReturnValueOnce(firstSave);
+    globalThis.fetch = fetchMock;
+
+    const { result, unmount } = renderHook(() => useCampaign());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'First edit' });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    // The second edit is still waiting for its debounce when the first save finishes.
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'Second edit' });
+    });
+    await act(async () => {
+      finishFirstSave(jsonResponse(envelope({ ...omnipostXCampaignSeed, name: 'First edit' }, 2)));
+      await firstSave;
+    });
+    expect(result.current.saveState).toBe('saving');
+    expect(result.current.lastSavedAt).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(envelope({ ...omnipostXCampaignSeed, name: 'Second edit' }, 3))
+    );
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    unmount();
+  });
+
+  test('deletes a campaign on the server when it is removed while its first save is running', async () => {
+    let finishCreate: (response: Response) => void = () => undefined;
+    const createRequest = new Promise<Response>(resolve => {
+      finishCreate = resolve;
+    });
+    const fetchMock = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(jsonResponse(envelope(omnipostXCampaignSeed), 201))
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [envelope(omnipostXCampaignSeed)] }))
+      .mockReturnValueOnce(createRequest);
+    globalThis.fetch = fetchMock;
+
+    const { result, unmount } = renderHook(() => useCampaign());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let created: Campaign | undefined;
+    act(() => {
+      created = result.current.createCampaign({ name: 'Short-lived campaign' });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[2][1]).toEqual(expect.objectContaining({ method: 'POST' }));
+
+    act(() => {
+      result.current.deleteCampaign(created!.id);
+    });
+    // Let the delete's debounce queue its save behind the running create.
+    await act(async () => {
+      await new Promise(resolve => globalThis.setTimeout(resolve, 300));
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(null, 204));
+    await act(async () => {
+      finishCreate(jsonResponse(envelope(created!), 201));
+      await createRequest;
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(fetchMock.mock.calls[3][0]).toBe(`/api/campaigns/${encodeURIComponent(created!.id)}`);
+    expect(fetchMock.mock.calls[3][1]).toEqual(expect.objectContaining({ method: 'DELETE' }));
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
 
     unmount();
   });
