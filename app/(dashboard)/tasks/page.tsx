@@ -5,7 +5,7 @@
  * Kanban-style task management board powered by baton MCP.
  */
 
-import { useState, useEffect, useCallback, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
 import styles from '@/styles/Tasks.module.css';
 import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 
@@ -284,7 +284,13 @@ export default function TasksPage() {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterAssignee, setFilterAssignee] = useState<string>('');
 
+  // Counts loads; only the newest may change the board, so a slow older load (for example a
+  // retry under an earlier filter) can't replace newer results.
+  const loadGenerationRef = useRef(0);
+
   const fetchTasks = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    const isCurrent = () => generation === loadGenerationRef.current;
     try {
       const params = new URLSearchParams();
       if (filterProject) params.set('projectId', filterProject);
@@ -292,6 +298,7 @@ export default function TasksPage() {
 
       const res = await fetch(`/api/tasks?${params.toString()}`);
       const data = (await res.json().catch(() => ({}))) as Partial<TasksApiResponse>;
+      if (!isCurrent()) return;
 
       if (res.status === 503) {
         setError(data.error ?? 'Task management service is unavailable');
@@ -309,6 +316,7 @@ export default function TasksPage() {
       setLastLoadedAt(new Date());
       setError(null);
     } catch {
+      if (!isCurrent()) return;
       setError('Failed to connect to task management service');
     }
   }, [filterProject, filterStatus]);

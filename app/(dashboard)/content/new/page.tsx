@@ -385,13 +385,14 @@ export function ContentCreatePage() {
         updatedAt: now,
         schedulerJobIds,
       };
-      setSavedSnapshot(workSnapshot);
       if (!upsertStoredContent(record, ownerId)) {
+        // Keep the unsaved-work guard on: this record exists nowhere else in the browser.
         setSaveError(
           'Every platform is queued, but this browser would not save the record, so it will not show in your Content list.'
         );
         return;
       }
+      setSavedSnapshot(workSnapshot);
 
       trackPostPublished(
         enabledPlatforms.map(p => p.name),
@@ -745,12 +746,19 @@ export function ContentCreatePage() {
             <button
               type="button"
               className={styles.btnSecondary}
+              disabled={publishing}
               onClick={() => setCurrentStep(currentStep - 1)}
             >
               Back
             </button>
           )}
-          <button type="button" className={styles.btnSecondary} onClick={saveDraft}>
+          {/* Off while publishing, so a finishing publish can't replace a newer saved draft. */}
+          <button
+            type="button"
+            className={styles.btnSecondary}
+            disabled={publishing}
+            onClick={saveDraft}
+          >
             Save Draft
           </button>
         </div>

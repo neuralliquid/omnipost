@@ -15,9 +15,11 @@ import {
   formatContentDate,
   fetchAllSchedulerJobs,
   getContentStatusLabel,
+  findUnconfirmedContent,
   loadStoredContent,
   synchronizeContentStatuses,
   type ContentStatus,
+  type SchedulerJobSnapshot,
   type StoredContent,
 } from '@/lib/content/local-content';
 import styles from '@/styles/ContentList.module.css';
@@ -43,7 +45,7 @@ function getBadgeClass(status: ContentStatus): string {
 
 type StatusSync =
   | { state: 'checking' }
-  | { state: 'checked'; checkedAt: Date }
+  | { state: 'checked'; checkedAt: Date; jobs: SchedulerJobSnapshot[] }
   | { state: 'failed'; message: string };
 
 function formatCheckedTime(date: Date): string {
@@ -81,7 +83,7 @@ export function ContentListPage() {
       .then(jobs => {
         if (controller.signal.aborted) return;
         setItems(previous => synchronizeContentStatuses(previous, jobs));
-        setStatusSync({ state: 'checked', checkedAt: new Date() });
+        setStatusSync({ state: 'checked', checkedAt: new Date(), jobs });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -127,6 +129,26 @@ export function ContentListPage() {
       return (
         <div className={styles.syncBanner} role="status">
           <span>Checking publishing status...</span>
+        </div>
+      );
+    }
+    const unconfirmed = findUnconfirmedContent(items, statusSync.jobs).length;
+    if (unconfirmed > 0) {
+      return (
+        <div className={styles.syncBannerFailed} role="status">
+          <span>
+            Publishing status checked at {formatCheckedTime(statusSync.checkedAt)}, but the
+            scheduler has no record of {unconfirmed === 1 ? 'one item' : `${unconfirmed} items`}{' '}
+            below, so {unconfirmed === 1 ? 'its status is' : 'their statuses are'} only what this
+            browser last saw.
+          </span>
+          <button
+            type="button"
+            className={styles.syncButton}
+            onClick={() => setSyncAttempt(attempt => attempt + 1)}
+          >
+            Check again
+          </button>
         </div>
       );
     }

@@ -225,31 +225,45 @@ export function ReviewWorkflow() {
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const [rawInput, setRawInput] = useState('');
 
-  // Each action only moves the workflow forward when it succeeds for the step it started on.
+  // Each action only moves the workflow forward when it succeeds for the attempt it started
+  // in, so a result that returns after Back or Start Over is dropped.
   const parseAction = async (formData: FormData) => {
+    const attempt = state.attempt;
     const result = await parseContent(null, formData);
     dispatch(
       hasData(result)
-        ? { type: 'parsed', data: result.data }
-        : { type: 'failed', step: 'input', error: result.error || 'Parse failed' }
+        ? { type: 'parsed', attempt, data: result.data }
+        : { type: 'failed', attempt, step: 'input', error: result.error || 'Parse failed' }
     );
   };
 
   const summaryAction = async (formData: FormData) => {
+    const attempt = state.attempt;
     const result = await summarizeContent(null, formData);
     dispatch(
       hasData(result)
-        ? { type: 'summarized', data: result.data }
-        : { type: 'failed', step: 'summarizing', error: result.error || 'Summarization failed' }
+        ? { type: 'summarized', attempt, data: result.data }
+        : {
+            type: 'failed',
+            attempt,
+            step: 'summarizing',
+            error: result.error || 'Summarization failed',
+          }
     );
   };
 
   const imageAction = async (formData: FormData) => {
+    const attempt = state.attempt;
     const result = await generateImage(null, formData);
     dispatch(
       hasData(result)
-        ? { type: 'imageGenerated', data: result.data }
-        : { type: 'failed', step: 'generating', error: result.error || 'Image generation failed' }
+        ? { type: 'imageGenerated', attempt, data: result.data }
+        : {
+            type: 'failed',
+            attempt,
+            step: 'generating',
+            error: result.error || 'Image generation failed',
+          }
     );
   };
 
@@ -263,6 +277,7 @@ export function ReviewWorkflow() {
     if (!saveReviewHandoff(handoff)) {
       dispatch({
         type: 'failed',
+        attempt: state.attempt,
         step: 'approving',
         error:
           'The reviewed text could not be passed to the publish page. Copy the summary and paste it into Create Content.',

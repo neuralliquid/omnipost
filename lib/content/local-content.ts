@@ -204,6 +204,22 @@ export function synchronizeContentStatuses(
   });
 }
 
+/**
+ * Content whose scheduler jobs were not all found in a successful check, so its status is
+ * still this browser's last record and not one the scheduler confirmed.
+ */
+export function findUnconfirmedContent(
+  items: StoredContent[],
+  schedulerJobs: SchedulerJobSnapshot[]
+): StoredContent[] {
+  const jobsById = new Map(schedulerJobs.map(job => [job.id, job]));
+  return items.filter(
+    item =>
+      (item.schedulerJobIds?.length ?? 0) > 0 &&
+      item.schedulerJobIds!.some(jobId => jobsById.get(jobId)?.contentId !== item.id)
+  );
+}
+
 export async function fetchAllSchedulerJobs(signal?: AbortSignal): Promise<SchedulerJobSnapshot[]> {
   const jobs: SchedulerJobSnapshot[] = [];
   const limit = 500;

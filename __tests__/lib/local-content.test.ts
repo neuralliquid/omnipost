@@ -2,6 +2,7 @@ import {
   CONTENT_STORAGE_KEY,
   contentStorageKey,
   fetchAllSchedulerJobs,
+  findUnconfirmedContent,
   getContentStatusLabel,
   loadStoredContent,
   synchronizeContentStatuses,
@@ -106,6 +107,36 @@ describe('fetchAllSchedulerJobs', () => {
     expect(global.fetch).toHaveBeenNthCalledWith(2, '/api/scheduler?limit=500&offset=1', {
       signal: undefined,
     });
+  });
+});
+
+describe('findUnconfirmedContent', () => {
+  it('lists content whose scheduler jobs were not all found, so its status is unconfirmed', () => {
+    const untracked = { ...baseContent, id: 'content-3', schedulerJobIds: undefined };
+    const confirmed = { ...baseContent, id: 'content-2', schedulerJobIds: ['job-3'] };
+    const missingOne = baseContent;
+
+    expect(
+      findUnconfirmedContent(
+        [missingOne, confirmed, untracked],
+        [
+          { id: 'job-1', contentId: 'content-1', status: 'scheduled' },
+          { id: 'job-3', contentId: 'content-2', status: 'published' },
+        ]
+      ).map(item => item.id)
+    ).toEqual(['content-1']);
+  });
+
+  it('treats a job linked to other content as missing', () => {
+    expect(
+      findUnconfirmedContent(
+        [baseContent],
+        [
+          { id: 'job-1', contentId: 'content-1', status: 'scheduled' },
+          { id: 'job-2', contentId: 'other', status: 'scheduled' },
+        ]
+      )
+    ).toHaveLength(1);
   });
 });
 

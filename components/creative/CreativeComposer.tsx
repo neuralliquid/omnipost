@@ -644,8 +644,8 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                   margin: '0.25rem 0 0',
                 }}
               >
-                Downloads aren&apos;t available yet: rendered files are stored on the server and
-                this page can&apos;t fetch them.
+                Downloads aren&apos;t available yet: rendering here records the asset&apos;s details
+                but doesn&apos;t produce a file this page can download.
               </p>
             </div>
             <button
@@ -1060,8 +1060,8 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                   margin: '0.25rem 0 0',
                 }}
               >
-                Downloads aren&apos;t available yet: rendered files are stored on the server and
-                this page can&apos;t fetch them.
+                Downloads aren&apos;t available yet: rendering here records the asset&apos;s details
+                but doesn&apos;t produce a file this page can download.
               </p>
               <div className={styles.exportHub}>
                 <button

@@ -363,8 +363,8 @@ export function useCampaign(): UseCampaignReturn {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [saveAttempt, setSaveAttempt] = useState(0);
-  // Counts saves started; only the latest one may report saved or failed.
-  const saveGenerationRef = useRef(0);
+  // Counts changes to save; only the save for the latest one may report saved or failed.
+  const saveRevisionRef = useRef(0);
   const [hasMounted, setHasMounted] = useState(false);
   const persistedRef = useRef(new Map<string, PersistedCampaignEnvelope>());
   const syncedSnapshotsRef = useRef(new Map<string, string>());
@@ -454,20 +454,30 @@ export function useCampaign(): UseCampaignReturn {
   useEffect(() => {
     if (!hasMounted || isLoading || !persistenceReadyRef.current) return;
 
+    // Every change is a new revision. Only the save for the latest revision may report saved
+    // or failed, so an earlier save finishing never covers edits that are still unsaved.
+    const revision = ++saveRevisionRef.current;
+    const isLatest = () => revision === saveRevisionRef.current;
+    setSaveState(previous => (previous === 'saved' ? 'saving' : previous));
+
     const timeout = globalThis.setTimeout(() => {
       const snapshot = campaigns;
-      const snapshotIds = new Set(snapshot.map(campaign => campaign.id));
-      const needsSave =
-        [...persistedRef.current.keys()].some(id => !snapshotIds.has(id)) ||
-        snapshot.some(
-          campaign => syncedSnapshotsRef.current.get(campaign.id) !== JSON.stringify(campaign)
-        );
-      if (!needsSave) return;
-      const generation = ++saveGenerationRef.current;
-      setSaveState('saving');
       persistenceQueueRef.current = persistenceQueueRef.current
         .then(async () => {
+          // Compare only once earlier saves have finished, so a campaign deleted while its
+          // first save was still running is deleted on the server too.
           const currentIds = new Set(snapshot.map(campaign => campaign.id));
+          const needsSave =
+            [...persistedRef.current.keys()].some(id => !currentIds.has(id)) ||
+            snapshot.some(
+              campaign => syncedSnapshotsRef.current.get(campaign.id) !== JSON.stringify(campaign)
+            );
+          if (!needsSave) {
+            if (isLatest()) setSaveState(previous => (previous === 'saving' ? 'saved' : previous));
+            return;
+          }
+          if (isLatest()) setSaveState('saving');
+
           for (const [id] of persistedRef.current) {
             if (!currentIds.has(id)) {
               await campaignRequest<void>(`/api/campaigns/${encodeURIComponent(id)}`, {
@@ -497,8 +507,7 @@ export function useCampaign(): UseCampaignReturn {
             persistedRef.current.set(campaign.id, persisted);
             syncedSnapshotsRef.current.set(campaign.id, serialized);
           }
-          // A newer save is queued behind this one, so these changes are not the latest yet.
-          if (generation !== saveGenerationRef.current) return;
+          if (!isLatest()) return;
           setSaveError(null);
           setSaveState('saved');
           setLastSavedAt(new Date());
@@ -506,7 +515,7 @@ export function useCampaign(): UseCampaignReturn {
         .catch(persistenceError => {
           console.error('Error persisting campaigns:', persistenceError);
           // A newer save is queued and retries everything that is still unsaved.
-          if (generation !== saveGenerationRef.current) return;
+          if (!isLatest()) return;
           const message =
             persistenceError instanceof Error
               ? persistenceError.message
