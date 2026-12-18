@@ -18,23 +18,18 @@
     },
     {
       "id": "approving",
-      "label": "Approve Content"
-    },
-    {
-      "id": "approved",
-      "label": "Published"
+      "label": "Final Review"
     }
   ],
   "apiEndpoints": {
     "parse": "/api/parse",
     "summarize": "/api/summarize",
-    "generateImage": "/api/generate-image",
-    "approveContent": "/api/approve-content"
+    "generateImage": "/api/generate-image"
   },
   "defaultMessages": {
     "loadingText": "Processing your request...",
     "errorText": "An error occurred. Please try again.",
-    "successText": "Content successfully approved!",
+    "successText": "Review finished. Nothing is published until you publish it on the Create Content page.",
     "emptyInputText": "Please enter content to process"
   }
 }

@@ -35,7 +35,8 @@ function getStatusClass(status: StoredContent['status']): string {
 }
 
 export default function ContentDetail({ contentId }: ContentDetailProps) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const ownerId = user?.id ?? null;
   const router = useRouter();
   const [content, setContent] = useState<StoredContent | null | undefined>(undefined);
 
@@ -44,7 +45,8 @@ export default function ContentDetail({ contentId }: ContentDetailProps) {
   }, [isAuthenticated, isLoading, router]);
 
   useEffect(() => {
-    const stored = loadStoredContent().find(item => item.id === contentId) ?? null;
+    if (isLoading) return;
+    const stored = loadStoredContent(ownerId).find(item => item.id === contentId) ?? null;
     setContent(stored);
 
     if (!stored || !isAuthenticated) return;
@@ -60,7 +62,7 @@ export default function ContentDetail({ contentId }: ContentDetailProps) {
     return () => {
       controller.abort();
     };
-  }, [contentId, isAuthenticated]);
+  }, [contentId, isAuthenticated, isLoading, ownerId]);
 
   if (isLoading || content === undefined)
     return <LoadingSpinner size="lg" label="Loading content..." />;
