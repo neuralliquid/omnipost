@@ -13,7 +13,7 @@ interface ToolCardProps {
  */
 const ToolCard: React.FC<ToolCardProps> = ({ tool, onSelect }) => {
   return (
-    <div className={styles.toolCard} onClick={() => onSelect(tool.id)}>
+    <div className={styles.toolCard}>
       <div className={styles.toolImage}>
         <Image
           src={tool.imageUrl}
@@ -27,7 +27,13 @@ const ToolCard: React.FC<ToolCardProps> = ({ tool, onSelect }) => {
           }}
         />
       </div>
-      <h4>{tool.name}</h4>
+      <h4>
+        {/* A real button, stretched over the card by CSS, so the whole card works for keyboard,
+            screen reader and pointer alike. */}
+        <button type="button" className={styles.toolCardButton} onClick={() => onSelect(tool.id)}>
+          {tool.name}
+        </button>
+      </h4>
       <p>{tool.description}</p>
       <ul>
         <li>

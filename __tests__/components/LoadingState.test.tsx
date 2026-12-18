@@ -23,9 +23,10 @@ describe('LoadingState', () => {
     expect(screen.getByText('Please wait...')).toBeInTheDocument();
   });
 
-  it('renders loading spinner image', () => {
+  it('announces loading as a status and keeps the spinner image decorative', () => {
     render(<LoadingState />);
-    expect(screen.getByAltText('Loading')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.getByRole('presentation').getAttribute('alt')).toBe('');
   });
 
   it('applies custom className when provided', () => {

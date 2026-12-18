@@ -79,7 +79,7 @@
 }
 
 .warning .icon {
-  color: var(--color-warning);
+  color: var(--color-warning-strong);
 }
 
 .info {
@@ -132,8 +132,8 @@
 }
 
 .actionButton:hover {
-  background-color: var(--color-primary);
-  color: #ffffff;
+  background-color: var(--color-primary-strong);
+  color: var(--color-text-inverse);
 }
 
 .closeButton {

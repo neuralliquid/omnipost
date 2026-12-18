@@ -9,6 +9,7 @@ import { SeedDataProvider } from '@/components/providers/SeedDataProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { ToastProvider } from '@/components/ui';
 import { StructuredData } from '@/components/StructuredData';
+import { SITE_URL } from '@/lib/config/site-url';
 
 // Font configuration using CSS custom properties
 // Note: Google Fonts (Inter) can be enabled when network access is available
@@ -21,8 +22,6 @@ const fontConfig = {
 // The deployed host differs per environment (omnipost.dev, omnipost.celladoresystems.com), so the
 // base URL comes from config. Canonical URLs are deliberately not set here: a root-level canonical
 // would make every page claim the home page as its canonical.
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://omnipost.dev';
-
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {

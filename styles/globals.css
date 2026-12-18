@@ -305,7 +305,7 @@ body {
 }
 
 .stage-header {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: var(--color-text-inverse);
   padding: var(--spacing-md);
   border-radius: var(--radius-md);
@@ -790,4 +790,29 @@ textarea:focus-visible {
 
 .skip-link:focus-visible {
   transform: translateY(0);
+}
+
+/*
+ * "Strong" variants for filled surfaces that carry inverse (white) text. The base success, warning
+ * and primary colours are too light for 4.5:1 against white in the light theme, so fills and
+ * warning text use these; in dark themes the base colours already work with dark inverse text.
+ */
+:root {
+  --color-primary-strong: #4f46e5;
+  --color-success-strong: #047857;
+  --color-warning-strong: #b45309;
+}
+
+:root[data-theme='dark'] {
+  --color-primary-strong: var(--color-primary);
+  --color-success-strong: var(--color-success);
+  --color-warning-strong: var(--color-warning);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-primary-strong: var(--color-primary);
+    --color-success-strong: var(--color-success);
+    --color-warning-strong: var(--color-warning);
+  }
 }

@@ -14,6 +14,10 @@ type ThemeMode = 'light' | 'dark';
 const THEME_STORAGE_KEY = 'omnipost.theme';
 const Header: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  // Which dropdown the toggle button opened, and which one Escape dismissed while still hovered
+  // or focused (WCAG 1.4.13: hover/focus content must be dismissible without moving the pointer).
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [dismissedDropdown, setDismissedDropdown] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const pathname = usePathname();
   const router = useRouter();
@@ -118,7 +122,19 @@ const Header: React.FC = () => {
               {navigationItems.map(item => (
                 <li
                   key={`nav-${item.path}`}
-                  className={`${styles.navItem} ${item.children ? styles.hasDropdown : ''}`}
+                  className={`${styles.navItem} ${item.children ? styles.hasDropdown : ''} ${
+                    openDropdown === item.path ? styles.dropdownOpen : ''
+                  } ${dismissedDropdown === item.path ? styles.dropdownDismissed : ''}`}
+                  onMouseLeave={() => setDismissedDropdown(null)}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape' && item.children) {
+                      setOpenDropdown(null);
+                      setDismissedDropdown(item.path);
+                      event.currentTarget
+                        .querySelector<HTMLButtonElement>(`.${styles.dropdownToggle}`)
+                        ?.focus();
+                    }
+                  }}
                 >
                   {item.children ? (
                     <>
@@ -130,11 +146,36 @@ const Header: React.FC = () => {
                         onClick={() => setMenuOpen(false)}
                       >
                         {item.name}
-                        <span className={styles.dropdownChevron} aria-hidden="true">
-                          v
-                        </span>
                       </Link>
-                      <ul className={styles.dropdownMenu} aria-label={`${item.name} navigation`}>
+                      <button
+                        type="button"
+                        className={styles.dropdownToggle}
+                        aria-expanded={openDropdown === item.path}
+                        aria-controls={`dropdown-${item.name}`}
+                        aria-label={`${item.name} menu`}
+                        onClick={() => {
+                          setDismissedDropdown(null);
+                          setOpenDropdown(prev => (prev === item.path ? null : item.path));
+                        }}
+                      >
+                        <svg
+                          className={styles.dropdownChevron}
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="3"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </button>
+                      <ul
+                        id={`dropdown-${item.name}`}
+                        className={styles.dropdownMenu}
+                        aria-label={`${item.name} navigation`}
+                      >
                         {item.children.map(child => (
                           <li key={`nav-${item.path}-${child.path}`}>
                             <Link

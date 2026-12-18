@@ -69,8 +69,8 @@
 }
 
 .progressStep.completed .stepNumber {
-  border-color: var(--color-success);
-  background-color: var(--color-success);
+  border-color: var(--color-success-strong);
+  background-color: var(--color-success-strong);
   color: var(--color-text-inverse);
 }
 
