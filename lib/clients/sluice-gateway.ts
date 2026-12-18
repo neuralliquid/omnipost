@@ -22,11 +22,31 @@ export interface SluiceRequestOptions {
   operation?: string;
 }
 
+/** Why a gateway call failed, for the failures a member can do something about. */
+export type SluiceFailureReason = 'budget_exceeded' | 'rate_limited';
+
+/** The `metadata.app` value Sluice attributes spend to (ADR 17). */
+export const SLUICE_APP = 'omnipost';
+
+/**
+ * Tells a spent budget or a throttle apart from other failures. LiteLLM reports a spent budget in
+ * the error text, so this matches on wording as well as on the 429 status.
+ */
+export function classifyGatewayFailure(
+  statusCode: number,
+  errorText: string
+): SluiceFailureReason | undefined {
+  if (/budget/i.test(errorText) && /exceed/i.test(errorText)) return 'budget_exceeded';
+  if (statusCode === 429) return 'rate_limited';
+  return undefined;
+}
+
 export interface SluiceResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
   statusCode?: number;
+  reason?: SluiceFailureReason;
   /** Cost attribution metadata from gateway */
   costMetadata?: {
     model: string;
@@ -111,10 +131,17 @@ export async function gatewayPost<T = unknown>(
       headers['Authorization'] = `Bearer ${config.apiKey}`;
     }
 
+    // ADR 17: every request names its app and agent. Callers may override but never omit them.
+    const metadata = {
+      app: SLUICE_APP,
+      agent: operation,
+      ...(typeof body.metadata === 'object' && body.metadata !== null ? body.metadata : {}),
+    };
+
     const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, metadata }),
       signal: controller.signal,
     });
 
@@ -124,6 +151,7 @@ export async function gatewayPost<T = unknown>(
         success: false,
         error: `Gateway request failed: ${response.statusText}${errorText ? ` — ${errorText.slice(0, 200)}` : ''}`,
         statusCode: response.status,
+        reason: classifyGatewayFailure(response.status, errorText),
         costMetadata: tryParseCostHeader(response),
       };
     }
