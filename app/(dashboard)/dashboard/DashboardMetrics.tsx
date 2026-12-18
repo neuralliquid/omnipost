@@ -1,10 +1,11 @@
 import dashboardStyles from '@/styles/dashboard.module.css';
+import { ComingSoonBadge } from '@/components/ui/ComingSoonBadge';
 
 export function DashboardMetrics() {
   return (
     <div className={dashboardStyles.metricsCard}>
       <div className={dashboardStyles.cardHeader}>
-        <span className={dashboardStyles.cardKicker}>Analytics</span>
+        <span className={dashboardStyles.cardKicker}>Analytics</span> <ComingSoonBadge />
         <h2>Engagement Metrics</h2>
         <p>Verified provider engagement will appear here when ingestion is available.</p>
       </div>

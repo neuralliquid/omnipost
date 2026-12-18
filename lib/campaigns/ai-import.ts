@@ -9,7 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { gatewayPost, isGatewayEnabled } from '@/lib/clients/sluice-gateway';
+import { extractResponsesText, gatewayPost, isGatewayEnabled } from '@/lib/clients/sluice-gateway';
 import { platforms as availablePlatforms } from '@/lib/config/platforms';
 import { generateCampaignId, generateContentId } from '@/lib/utils/id';
 import { TRACKED_LINK_PLACEHOLDER } from '@/lib/campaigns/tracked-links';
@@ -190,32 +190,8 @@ export function isCampaignAiImportAvailable(): boolean {
   return isGatewayEnabled() && Boolean((process.env.SLUICE_API_KEY ?? '').trim());
 }
 
-interface ResponsesOutputContent {
-  type?: string;
-  text?: string;
-}
-
-interface ResponsesPayload {
-  output_text?: string;
-  output?: Array<{ type?: string; content?: ResponsesOutputContent[] }>;
-  status?: string;
-}
-
-/** Pulls the model's text out of an OpenAI Responses API payload. */
-export function extractResponsesText(payload: unknown): string {
-  if (!payload || typeof payload !== 'object') return '';
-  const data = payload as ResponsesPayload;
-  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text;
-  const parts: string[] = [];
-  for (const item of data.output ?? []) {
-    for (const content of item.content ?? []) {
-      if ((content.type === 'output_text' || content.type === 'text') && content.text) {
-        parts.push(content.text);
-      }
-    }
-  }
-  return parts.join('');
-}
+/** Re-exported so existing callers keep one import path. */
+export { extractResponsesText };
 
 /** Parses the model's JSON, tolerating a fenced code block around it. */
 export function parseCampaignDraft(text: string): CampaignDraft {

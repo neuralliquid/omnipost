@@ -160,28 +160,28 @@
 }
 
 .statusDraft {
-  background-color: #f3f4f6;
-  color: #374151;
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-body);
 }
 
 .statusScheduled {
-  background-color: #dbeafe;
-  color: #1e40af;
+  background-color: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 .statusActive {
-  background-color: #d1fae5;
-  color: #047857 /* Darker green for better contrast (WCAG AAA) */;
+  background-color: var(--color-success-bg);
+  color: var(--color-text-body) /* Darker green for better contrast (WCAG AAA) */;
 }
 
 .statusPaused {
-  background-color: #fef3c7;
-  color: #b45309;
+  background-color: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 .statusCompleted {
-  background-color: #e0e7ff;
-  color: #4338ca;
+  background-color: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 /* Campaign Meta */
@@ -348,12 +348,12 @@
 }
 
 .dangerButton {
-  color: #dc2626;
-  border-color: #dc2626;
+  color: var(--color-error-text);
+  border-color: var(--color-error);
 }
 
 .dangerButton:hover {
-  background: #fef2f2;
+  background: var(--color-error-bg);
 }
 
 /* Filter Buttons */
@@ -414,10 +414,19 @@
 .formTextarea,
 .formSelect {
   padding: 0.75rem;
+  /* Without these the browser's default field colours show, which is dark grey on the dark theme. */
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: inherit;
   border: 1px solid var(--color-border, #e2e8f0);
   border-radius: 8px;
   font-size: 0.875rem;
   transition: border-color 0.2s ease;
+}
+
+.formInput::placeholder,
+.formTextarea::placeholder {
+  color: var(--color-text-placeholder);
 }
 
 .formInput:focus,
@@ -465,7 +474,7 @@
 
 .platformOption.selected {
   border-color: var(--color-primary, #4f46e5);
-  background: #f5f3ff;
+  background: var(--color-bg-secondary);
 }
 
 /* A11Y-01 Fix: Use visually-hidden approach instead of display:none
@@ -484,7 +493,7 @@
 
 /* Design-04 Fix: Show focus indicator when checkbox is focused */
 .platformOption:has(input:focus-visible) {
-  outline: 2px solid #2c3e50;
+  outline: 2px solid var(--color-text-heading);
   outline-offset: 2px;
 }
 
@@ -519,7 +528,7 @@
 
 /* Design-04 Fix: Show focus indicator when series checkbox is focused */
 .seriesOption:has(input:focus-visible) {
-  outline: 2px solid #2c3e50;
+  outline: 2px solid var(--color-text-heading);
   outline-offset: 2px;
 }
 
@@ -529,7 +538,7 @@
 
 .seriesOption.selected {
   border-color: var(--color-primary, #4f46e5);
-  background: #f5f3ff;
+  background: var(--color-bg-secondary);
 }
 
 .seriesTitle {
@@ -617,10 +626,10 @@
 /* Error State */
 .errorMessage {
   padding: 1rem;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
   border-radius: 8px;
-  color: #b91c1c;
+  color: var(--color-error-text);
   margin-bottom: 1.5rem;
 }
 

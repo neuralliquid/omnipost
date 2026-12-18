@@ -10,6 +10,7 @@ import { CreateCampaignInput, Campaign } from '@/types/campaign';
 import { platforms as availablePlatforms } from '@/lib/config/platforms';
 import { useSeries } from '@/hooks/useSeries';
 import { Button, FormField } from '@/components/ui';
+import { AiAssist } from '@/components/ai/AiAssist';
 import styles from '@/styles/Campaign.module.css';
 
 // Platform brand colors
@@ -206,6 +207,18 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
             onChange={handleInputChange}
             placeholder="Describe your campaign goals and strategy..."
             rows={4}
+          />
+          <AiAssist
+            operation="campaign-ideas"
+            text={[formData.name, formData.description].filter(Boolean).join('\n')}
+            label="Suggest post ideas"
+            emptyHint="Add a name or description first"
+            onAccept={ideas =>
+              setFormData(prev => ({
+                ...prev,
+                description: prev.description ? `${prev.description}\n\n${ideas}` : ideas,
+              }))
+            }
           />
         </div>
 
