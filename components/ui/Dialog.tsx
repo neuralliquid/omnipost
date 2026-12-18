@@ -11,6 +11,11 @@ export interface DialogProps {
   readonly children: React.ReactNode;
   /** Block dismissal (Escape / backdrop) while an action is in flight. */
   readonly dismissible?: boolean;
+  /**
+   * Render only the children, with `title` as the accessible name instead of a visible heading.
+   * For self-styled surfaces such as the command palette.
+   */
+  readonly bare?: boolean;
 }
 
 /**
@@ -18,7 +23,14 @@ export interface DialogProps {
  * Tab, handles Escape and returns focus to whatever opened it, which hand-rolled overlay divs did
  * not. The first focusable control (put the safe choice first) receives focus on open.
  */
-export function Dialog({ open, title, onClose, children, dismissible = true }: DialogProps) {
+export function Dialog({
+  open,
+  title,
+  onClose,
+  children,
+  dismissible = true,
+  bare = false,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -46,8 +58,9 @@ export function Dialog({ open, title, onClose, children, dismissible = true }: D
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
-      aria-labelledby={titleId}
+      className={bare ? styles.bare : styles.dialog}
+      aria-labelledby={bare ? undefined : titleId}
+      aria-label={bare ? title : undefined}
       onCancel={event => {
         // Escape. Always take over so React state stays the single source of truth for `open`.
         event.preventDefault();
@@ -57,12 +70,16 @@ export function Dialog({ open, title, onClose, children, dismissible = true }: D
         if (dismissible && event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={styles.panel}>
-        <h2 id={titleId} className={styles.title}>
-          {title}
-        </h2>
-        {children}
-      </div>
+      {bare ? (
+        children
+      ) : (
+        <div className={styles.panel}>
+          <h2 id={titleId} className={styles.title}>
+            {title}
+          </h2>
+          {children}
+        </div>
+      )}
     </dialog>
   );
 }

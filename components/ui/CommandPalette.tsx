@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import styles from '@/styles/CommandPalette.module.css';
+import { Dialog } from './Dialog';
 
 interface CommandItem {
   id: string;
@@ -142,21 +143,16 @@ export const CommandPalette: React.FC = () => {
         e.preventDefault();
         setIsOpen(prev => !prev);
       }
-
-      if (e.key === 'Escape' && isOpen) {
-        e.preventDefault();
-        setIsOpen(false);
-      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  // Focus input when opened
+  // The dialog focuses the input on open (it is the first focusable control) and restores focus to
+  // the opener on close, so only the list state needs resetting here.
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
       setSelectedIndex(0);
     } else {
       setQuery('');
@@ -185,85 +181,99 @@ export const CommandPalette: React.FC = () => {
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className={styles.backdrop} onClick={() => setIsOpen(false)}>
-      <div
-        className={styles.modal}
-        onClick={e => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Command Palette"
-      >
-        <div className={styles.inputWrapper}>
-          <svg
-            className={styles.searchIcon}
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+    <Dialog open={isOpen} title="Command palette" onClose={() => setIsOpen(false)} bare>
+      {isOpen && (
+        <div className={styles.modal}>
+          <div className={styles.inputWrapper}>
+            <svg
+              className={styles.searchIcon}
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
+            </svg>
+            <input
+              ref={inputRef}
+              className={styles.input}
+              role="combobox"
+              aria-label="Search commands"
+              aria-expanded="true"
+              aria-controls="command-palette-results"
+              aria-autocomplete="list"
+              aria-activedescendant={
+                filteredCommands[selectedIndex]
+                  ? `command-option-${filteredCommands[selectedIndex].id}`
+                  : undefined
+              }
+              placeholder="Type a command or search..."
+              value={query}
+              onChange={e => {
+                setQuery(e.target.value);
+                setSelectedIndex(0);
+              }}
+              onKeyDown={handleInputKeyDown}
             />
-          </svg>
-          <input
-            ref={inputRef}
-            className={styles.input}
-            placeholder="Type a command or search..."
-            value={query}
-            onChange={e => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            onKeyDown={handleInputKeyDown}
-          />
-          <span className={styles.shortcutHint}>ESC</span>
-        </div>
+            <span className={styles.shortcutHint}>ESC</span>
+          </div>
 
-        <ul className={styles.resultsList} role="listbox">
-          {filteredCommands.length === 0 ? (
-            <li style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>
-              No commands matching &quot;{query}&quot;
-            </li>
-          ) : (
-            filteredCommands.map((cmd, idx) => (
+          <ul
+            id="command-palette-results"
+            className={styles.resultsList}
+            role="listbox"
+            aria-label="Commands"
+          >
+            {filteredCommands.length === 0 ? (
               <li
-                key={cmd.id}
-                role="option"
-                aria-selected={idx === selectedIndex}
-                className={`${styles.resultItem} ${idx === selectedIndex ? styles.activeItem : ''}`}
-                onClick={() => handleSelect(cmd)}
-                onMouseEnter={() => setSelectedIndex(idx)}
+                style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}
               >
-                <div className={styles.resultLeft}>
-                  <span className={styles.itemIcon}>{cmd.icon}</span>
-                  <div>
-                    <span>{cmd.title}</span>
-                    {cmd.subtext && <span className={styles.itemSubtext}>— {cmd.subtext}</span>}
-                  </div>
-                </div>
-                {cmd.shortcut && <span className={styles.shortcutHint}>{cmd.shortcut}</span>}
+                No commands matching &quot;{query}&quot;
               </li>
-            ))
-          )}
-        </ul>
+            ) : (
+              filteredCommands.map((cmd, idx) => (
+                <li
+                  key={cmd.id}
+                  id={`command-option-${cmd.id}`}
+                  role="option"
+                  aria-selected={idx === selectedIndex}
+                  className={`${styles.resultItem} ${idx === selectedIndex ? styles.activeItem : ''}`}
+                  onClick={() => handleSelect(cmd)}
+                  onMouseEnter={() => setSelectedIndex(idx)}
+                >
+                  <div className={styles.resultLeft}>
+                    <span className={styles.itemIcon} aria-hidden="true">
+                      {cmd.icon}
+                    </span>
+                    <div>
+                      <span>{cmd.title}</span>
+                      {cmd.subtext && <span className={styles.itemSubtext}>— {cmd.subtext}</span>}
+                    </div>
+                  </div>
+                </li>
+              ))
+            )}
+          </ul>
 
-        <div className={styles.footer}>
-          <span>OmniPost Studio Command Hub</span>
-          <div className={styles.footerShortcuts}>
-            <span>↑↓ to navigate</span>
-            <span>↵ to select</span>
-            <span>esc to dismiss</span>
+          <div className={styles.footer}>
+            <span>OmniPost Studio Command Hub</span>
+            <div className={styles.footerShortcuts}>
+              <span>↑↓ to navigate</span>
+              <span>↵ to select</span>
+              <span>esc to dismiss</span>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 };
 export default CommandPalette;

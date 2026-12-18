@@ -12,6 +12,7 @@ import SeriesCard from '@/components/series/SeriesCard';
 import EmptyState from '@/components/series/EmptyState';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { Series } from '@/types/series';
 import styles from '@/styles/Series.module.css';
 
@@ -24,17 +25,20 @@ export default function SeriesContent() {
     setShowForm(!showForm);
   };
 
+  const { confirm, dialog: confirmDialog } = useConfirm();
+
   const handleAddSeries = (newSeries: { title: string; description: string }) => {
     addSeries(newSeries as Series);
     setShowForm(false);
   };
 
-  const handleDeleteSeries = (index: number) => {
-    if (
-      globalThis.confirm(
-        'Are you sure you want to delete this series? This action cannot be undone.'
-      )
-    ) {
+  const handleDeleteSeries = async (index: number) => {
+    const confirmed = await confirm({
+      title: `Delete "${series[index]?.title ?? 'this series'}"?`,
+      description: 'The series will be removed. This cannot be undone.',
+      confirmLabel: 'Delete series',
+    });
+    if (confirmed) {
       deleteSeries(index);
     }
   };
@@ -158,6 +162,7 @@ export default function SeriesContent() {
           </Link>
         </nav>
       </div>
+      {confirmDialog}
     </>
   );
 }

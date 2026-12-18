@@ -277,6 +277,7 @@
   box-shadow: var(--shadow-xl);
   width: 100%;
   max-width: 520px;
+  margin: 0 auto;
   max-height: 90vh;
   overflow-y: auto;
 }

@@ -9,7 +9,15 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CampaignForm } from '@/components/campaigns';
-import { Button, LoadingSpinner, EmptyState, StatusBadge, FormField } from '@/components/ui';
+import {
+  Button,
+  LoadingSpinner,
+  EmptyState,
+  StatusBadge,
+  FormField,
+  useToast,
+} from '@/components/ui';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -39,6 +47,8 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
   const { series } = useSeries();
   const { isAuthenticated } = useAuth();
   const [campaign, setCampaign] = useState<Campaign | undefined>(undefined);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const toast = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [showAddContent, setShowAddContent] = useState(false);
   const [newContent, setNewContent] = useState({
@@ -100,14 +110,17 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     setIsEditing(false);
   };
 
-  const handleDelete = () => {
-    if (globalThis.confirm('Are you sure you want to delete this campaign?')) {
-      const success = deleteCampaign(campaignId);
-      if (success) {
-        router.push('/campaigns');
-      } else {
-        globalThis.alert('Failed to delete campaign. Please try again.');
-      }
+  const handleDelete = async () => {
+    const confirmed = await confirm({
+      title: `Delete "${campaign?.name ?? 'this campaign'}"?`,
+      description: 'The campaign and the content inside it will be removed. This cannot be undone.',
+      confirmLabel: 'Delete campaign',
+    });
+    if (!confirmed) return;
+    if (deleteCampaign(campaignId)) {
+      router.push('/campaigns');
+    } else {
+      toast.error('The campaign could not be deleted. Please try again.');
     }
   };
 
@@ -130,12 +143,18 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     }
   };
 
-  const handleRemoveContent = (contentId: string) => {
-    if (globalThis.confirm('Remove this content from the campaign?')) {
-      const updated = removeContent(campaignId, contentId);
-      if (updated) {
-        setCampaign(updated);
-      }
+  const handleRemoveContent = async (contentId: string) => {
+    const confirmed = await confirm({
+      title: 'Remove this content?',
+      description: 'It will be taken out of this campaign.',
+      confirmLabel: 'Remove',
+    });
+    if (!confirmed) return;
+    const updated = removeContent(campaignId, contentId);
+    if (updated) {
+      setCampaign(updated);
+    } else {
+      toast.error('The content could not be removed. Please try again.');
     }
   };
 
@@ -681,6 +700,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
           </Link>
         </div>
       </div>
+      {confirmDialog}
     </>
   );
 }

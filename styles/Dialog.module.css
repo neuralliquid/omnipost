@@ -76,3 +76,22 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* Self-styled surfaces (command palette): the dialog is a transparent full-width frame, so a click
+   beside the surface lands on the dialog itself and dismisses it. */
+.bare {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 15vh auto 0;
+  padding: 0 1rem;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  color: inherit;
+}
+
+.bare::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+}

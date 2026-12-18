@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback, type FormEvent } from 'react';
 import styles from '@/styles/Tasks.module.css';
 import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
+import { Dialog } from '@/components/ui/Dialog';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -165,15 +166,7 @@ function CreateTaskModal({
   };
 
   return (
-    <div
-      className={styles.modalOverlay}
-      onClick={e => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Create Task"
-    >
+    <Dialog open title="Create Task" onClose={onClose} dismissible={!submitting} bare>
       <div className={styles.modal}>
         <div className={styles.modalHeader}>
           <h2>Create Task</h2>
@@ -183,7 +176,11 @@ function CreateTaskModal({
         </div>
         <form onSubmit={handleSubmit}>
           <div className={styles.modalBody}>
-            {error && <div className={styles.errorBanner}>{error}</div>}
+            {error && (
+              <div className={styles.errorBanner} role="alert">
+                {error}
+              </div>
+            )}
 
             <div className={styles.formGroup}>
               <label htmlFor="task-title">Title *</label>
@@ -261,7 +258,7 @@ function CreateTaskModal({
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
