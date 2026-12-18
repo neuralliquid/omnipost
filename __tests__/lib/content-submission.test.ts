@@ -3,6 +3,7 @@ import {
   describeSubmissionFailure,
   queueRemainingPlatforms,
   resolveSubmissionTime,
+  SchedulerRejectedError,
   submissionIdempotencyKey,
   type ContentSubmission,
   type SubmissionPlatform,
@@ -53,7 +54,7 @@ describe('queueRemainingPlatforms', () => {
   test('reports each platform outcome in order, with the reason for each failure', async () => {
     const submission: ContentSubmission = { contentId: 'content-3', jobIds: {} };
     const result = await queueRemainingPlatforms(submission, platforms, async platform => {
-      if (platform.slug === 'twitter') throw new Error('X rejected the post');
+      if (platform.slug === 'twitter') throw new SchedulerRejectedError('X rejected the post');
       return `job-${platform.slug}`;
     });
 
@@ -61,6 +62,26 @@ describe('queueRemainingPlatforms', () => {
       { slug: 'twitter', name: 'X', status: 'failed', error: 'X rejected the post' },
       { slug: 'linkedin', name: 'LinkedIn', status: 'queued', jobId: 'job-linkedin' },
     ]);
+    expect(result.unconfirmed).toEqual([]);
+  });
+
+  test('says a platform may be queued when no clear answer came back, not that it failed', async () => {
+    const submission: ContentSubmission = { contentId: 'content-5', jobIds: {} };
+    const result = await queueRemainingPlatforms(submission, platforms, async platform => {
+      if (platform.slug === 'linkedin') throw new TypeError('Failed to fetch');
+      return `job-${platform.slug}`;
+    });
+
+    expect(result.platformResults[1]).toEqual({
+      slug: 'linkedin',
+      name: 'LinkedIn',
+      status: 'unconfirmed',
+      error: 'Failed to fetch',
+    });
+    expect(result.unconfirmed).toEqual(['LinkedIn']);
+    expect(describeSubmissionFailure(result)).toContain(
+      "No clear answer came back for LinkedIn, so it may already be queued. Trying again won't post it twice."
+    );
   });
 });
 

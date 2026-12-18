@@ -464,6 +464,11 @@
   font-weight: 600;
 }
 
+.resultUnconfirmed {
+  color: var(--color-warning, var(--color-text-secondary));
+  font-weight: 600;
+}
+
 .publishSummary strong {
   color: var(--color-text-heading);
 }

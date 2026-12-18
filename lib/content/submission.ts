@@ -12,10 +12,26 @@ export interface ContentSubmission {
   scheduledTime?: string;
 }
 
+/**
+ * Thrown by a platform's queue call when the scheduler answered and refused the request, so
+ * the post is known not to be queued. Any other error (a dropped connection, a server error,
+ * an unreadable reply) leaves the outcome unknown: the scheduler may have queued it.
+ */
+export class SchedulerRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SchedulerRejectedError';
+  }
+}
+
 export interface PlatformSubmissionResult {
   slug: string;
   name: string;
-  status: 'queued' | 'failed';
+  /**
+   * 'failed' means the scheduler refused it. 'unconfirmed' means no clear answer came back,
+   * so it may be queued; trying again with the same idempotency key never queues it twice.
+   */
+  status: 'queued' | 'failed' | 'unconfirmed';
   jobId?: string;
   error?: string;
 }
@@ -30,6 +46,8 @@ export interface SubmissionResult {
   jobIds: string[];
   /** One line per platform that failed this time. Empty when everything is queued. */
   failures: string[];
+  /** Names of the platforms whose outcome is unknown this time. */
+  unconfirmed: string[];
   /** Names of the platforms that are queued so far. */
   queued: string[];
   /** One entry per platform, in the order given, so the page can show each platform's outcome. */
@@ -80,12 +98,15 @@ export async function queueRemainingPlatforms<P extends SubmissionPlatform>(
   );
 
   const errorsBySlug = new Map<string, string>();
+  const unconfirmedSlugs = new Set<string>();
   results.forEach((result, index) => {
     if (result.status === 'rejected') {
+      const slug = pending[index].slug;
       errorsBySlug.set(
-        pending[index].slug,
+        slug,
         result.reason instanceof Error ? result.reason.message : 'Failed to queue the post'
       );
+      if (!(result.reason instanceof SchedulerRejectedError)) unconfirmedSlugs.add(slug);
     }
   });
 
@@ -97,17 +118,19 @@ export async function queueRemainingPlatforms<P extends SubmissionPlatform>(
   return {
     jobIds: failures.length > 0 ? [] : queued.map(platform => submission.jobIds[platform.slug]),
     failures,
+    unconfirmed: pending
+      .filter(platform => unconfirmedSlugs.has(platform.slug))
+      .map(platform => platform.name),
     queued: queued.map(platform => platform.name),
-    platformResults: platforms.map(platform => {
+    platformResults: platforms.map((platform): PlatformSubmissionResult => {
       const jobId = submission.jobIds[platform.slug];
-      return jobId
-        ? { slug: platform.slug, name: platform.name, status: 'queued' as const, jobId }
-        : {
-            slug: platform.slug,
-            name: platform.name,
-            status: 'failed' as const,
-            error: errorsBySlug.get(platform.slug) ?? 'Not queued',
-          };
+      if (jobId) return { slug: platform.slug, name: platform.name, status: 'queued', jobId };
+      return {
+        slug: platform.slug,
+        name: platform.name,
+        status: unconfirmedSlugs.has(platform.slug) ? 'unconfirmed' : 'failed',
+        error: errorsBySlug.get(platform.slug) ?? 'Not queued',
+      };
     }),
   };
 }
@@ -115,6 +138,11 @@ export async function queueRemainingPlatforms<P extends SubmissionPlatform>(
 /** The message shown when some platforms failed, naming what is already queued. */
 export function describeSubmissionFailure(result: SubmissionResult): string {
   const lines = [...result.failures];
+  if (result.unconfirmed.length > 0) {
+    lines.push(
+      `No clear answer came back for ${result.unconfirmed.join(', ')}, so it may already be queued. Trying again won't post it twice.`
+    );
+  }
   if (result.queued.length > 0) {
     lines.push(`Already queued: ${result.queued.join(', ')}. Trying again only queues the rest.`);
   }

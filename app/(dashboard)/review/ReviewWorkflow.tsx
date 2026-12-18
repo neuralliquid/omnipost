@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { parseContent, summarizeContent, generateImage } from './actions';
 import { initialReviewState, reviewReducer } from './reviewMachine';
 import { buildReviewHandoff, saveReviewHandoff } from '@/lib/content/review-handoff';
+import { useAuth } from '@/components/providers/AuthProvider';
 import styles from '@/styles/HumanReview.module.css';
 import reviewConfig from '@/data/reviewConfig.json';
 
@@ -222,6 +223,7 @@ function hasData(result: { success: boolean; data?: unknown }): boolean {
 
 export function ReviewWorkflow() {
   const router = useRouter();
+  const { user } = useAuth();
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const [rawInput, setRawInput] = useState('');
 
@@ -273,8 +275,8 @@ export function ReviewWorkflow() {
   };
 
   const handleContinue = () => {
-    const handoff = buildReviewHandoff(state.summary, state.image);
-    if (!saveReviewHandoff(handoff)) {
+    const handoff = user?.id ? buildReviewHandoff(state.summary, state.image, user.id) : null;
+    if (!handoff || !saveReviewHandoff(handoff)) {
       dispatch({
         type: 'failed',
         attempt: state.attempt,

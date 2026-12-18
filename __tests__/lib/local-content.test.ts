@@ -1,6 +1,6 @@
 import {
   CONTENT_STORAGE_KEY,
-  contentStorageKey,
+  contentItemKey,
   fetchAllSchedulerJobs,
   findUnconfirmedContent,
   getContentStatusLabel,
@@ -151,7 +151,9 @@ describe('durable content storage', () => {
 
   it("keeps an account's drafts in localStorage so they survive closing the tab", () => {
     expect(upsertStoredContent({ ...baseContent, status: 'pending' }, owner)).toBe(true);
-    expect(JSON.parse(localStorage.getItem(contentStorageKey(owner)) ?? '[]')).toHaveLength(1);
+    expect(
+      JSON.parse(localStorage.getItem(contentItemKey(owner, baseContent.id)) ?? 'null')
+    ).toEqual(expect.objectContaining({ id: baseContent.id, status: 'pending' }));
     expect(sessionStorage.getItem(CONTENT_STORAGE_KEY)).toBeNull();
   });
 
@@ -187,23 +189,52 @@ describe('durable content storage', () => {
     expect(stored[0].createdAt).toBe(baseContent.createdAt);
   });
 
-  it("moves this tab's drafts from older builds into the signed-in account, keeping the newer copy", () => {
-    localStorage.setItem(
-      contentStorageKey(owner),
-      JSON.stringify([{ ...baseContent, title: 'Older', updatedAt: '2026-07-27T09:00:00.000Z' }])
-    );
+  it("shows this tab's drafts from older builds without moving them into the account", () => {
+    upsertStoredContent({ ...baseContent, title: 'Saved by the account' }, owner);
     sessionStorage.setItem(
       CONTENT_STORAGE_KEY,
       JSON.stringify([
-        { ...baseContent, title: 'Newer', updatedAt: '2026-07-27T11:00:00.000Z' },
-        { ...baseContent, id: 'content-2', title: 'Only in session' },
+        { ...baseContent, title: 'Older tab copy' },
+        { ...baseContent, id: 'content-2', title: 'Only in this tab' },
       ])
     );
 
     const stored = loadStoredContent(owner);
-    expect(stored.map(item => item.title).sort()).toEqual(['Newer', 'Only in session']);
-    expect(sessionStorage.getItem(CONTENT_STORAGE_KEY)).toBeNull();
-    expect(JSON.parse(localStorage.getItem(contentStorageKey(owner)) ?? '[]')).toHaveLength(2);
+    expect(stored.map(item => item.title).sort()).toEqual([
+      'Only in this tab',
+      'Saved by the account',
+    ]);
+    // The older copy is neither deleted nor given to whoever happened to read it.
+    expect(JSON.parse(sessionStorage.getItem(CONTENT_STORAGE_KEY) ?? '[]')).toHaveLength(2);
+    expect(localStorage.getItem(contentItemKey(owner, 'content-2'))).toBeNull();
+    expect(
+      loadStoredContent('user-2')
+        .map(item => item.title)
+        .sort()
+    ).toEqual(['Older tab copy', 'Only in this tab']);
+  });
+
+  it('keeps both drafts when two tabs save different content', () => {
+    // Tab A and tab B each save their own draft; neither save rewrites the other's.
+    const setItem = jest.spyOn(Storage.prototype, 'setItem');
+    upsertStoredContent({ ...baseContent, id: 'tab-a', title: 'From tab A' }, owner);
+    upsertStoredContent({ ...baseContent, id: 'tab-b', title: 'From tab B' }, owner);
+
+    expect(setItem.mock.calls.map(call => call[0])).toEqual([
+      contentItemKey(owner, 'tab-a'),
+      contentItemKey(owner, 'tab-b'),
+    ]);
+    expect(
+      loadStoredContent(owner)
+        .map(item => item.title)
+        .sort()
+    ).toEqual(['From tab A', 'From tab B']);
+  });
+
+  it('skips one unreadable item instead of hiding the rest', () => {
+    upsertStoredContent(baseContent, owner);
+    localStorage.setItem(contentItemKey(owner, 'broken'), '{not json');
+    expect(loadStoredContent(owner).map(item => item.id)).toEqual([baseContent.id]);
   });
 
   it('reports a failed save instead of pretending it worked', () => {

@@ -7,7 +7,9 @@ export const UNSAVED_CHANGES_MESSAGE =
 
 /**
  * Warns before unsaved work is lost: on reload or closing the tab (the browser's own prompt),
- * and on clicks on links inside the app, which never fire beforeunload.
+ * and on clicks on links inside the app, which never fire beforeunload. Browser Back cannot be
+ * stopped in the App Router, so pages that use this also keep their work in the tab and
+ * restore it on return (see lib/content/work-in-progress.ts).
  */
 export function useUnsavedChangesGuard(active: boolean, message = UNSAVED_CHANGES_MESSAGE): void {
   useEffect(() => {

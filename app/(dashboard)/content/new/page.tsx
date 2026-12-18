@@ -24,11 +24,17 @@ import {
   describeSubmissionFailure,
   queueRemainingPlatforms,
   resolveSubmissionTime,
+  SchedulerRejectedError,
   submissionIdempotencyKey,
   type ContentSubmission,
   type PlatformSubmissionResult,
 } from '@/lib/content/submission';
 import { takeReviewHandoff } from '@/lib/content/review-handoff';
+import {
+  clearWorkInProgress,
+  loadWorkInProgress,
+  saveWorkInProgress,
+} from '@/lib/content/work-in-progress';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import styles from '@/styles/ContentCreate.module.css';
 
@@ -105,10 +111,12 @@ export function ContentCreatePage() {
 
   // One id for this piece of content: saving a draft twice updates it, and publishing turns
   // the same record into the published item instead of adding a copy.
-  const [contentId] = useState(generateId);
+  const [contentId, setContentId] = useState(generateId);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+  // Platform choices from restored work, applied once connections are known.
+  const restoredChoicesRef = useRef<Record<string, boolean> | null>(null);
 
   // Step 1: Write Content
   const [title, setTitle] = useState('');
@@ -117,19 +125,6 @@ export function ContentCreatePage() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [summarizeError, setSummarizeError] = useState<string | null>(null);
-
-  // Content approved on the review page arrives here to be published for real.
-  useEffect(() => {
-    const handoff = takeReviewHandoff();
-    if (!handoff) return;
-    setTitle(handoff.title);
-    setBody(handoff.body);
-    setHandoffNotice(
-      handoff.imageUrl
-        ? 'Loaded from review. Nothing is published yet. The generated image is not attached: this page publishes text only.'
-        : 'Loaded from review. Nothing is published yet: choose platforms and publish below.'
-    );
-  }, []);
 
   // Step 2: Platform Adaptation
   const [platformStates, setPlatformStates] = useState<PlatformState[]>(() =>
@@ -170,7 +165,9 @@ export function ContentCreatePage() {
           previous.map(platform => ({
             ...platform,
             connected: isReady(platform.slug),
-            enabled: isReady(platform.slug),
+            // Restored work keeps the platforms it had chosen, among those still connected.
+            enabled:
+              isReady(platform.slug) && (restoredChoicesRef.current?.[platform.slug] ?? true),
           }))
         );
       })
@@ -193,6 +190,58 @@ export function ContentCreatePage() {
   // One submission keeps its content id and the jobs already queued, so a retry after a
   // partial failure queues only the platforms that failed, never a second copy of the rest.
   const submissionRef = useRef<ContentSubmission | null>(null);
+
+  // ── Restoring work ──────────────────────────────────────────────────────
+  // Browser Back cannot be stopped in the App Router, so work in progress is kept in this
+  // tab and restored on return. Nothing is restored or saved until the account is known.
+  const [workReady, setWorkReady] = useState(false);
+  const [restoredNotice, setRestoredNotice] = useState<{ hasQueuedJobs: boolean } | null>(null);
+
+  useEffect(() => {
+    if (isLoading || workReady) return;
+    const fromReview = new URLSearchParams(window.location.search).get('from') === 'review';
+    // Content approved on the review page arrives here to be published for real, but only
+    // for the account that reviewed it.
+    const handoff = fromReview ? takeReviewHandoff(ownerId) : null;
+    const work = handoff ? null : loadWorkInProgress(ownerId);
+
+    if (handoff) {
+      setTitle(handoff.title);
+      setBody(handoff.body);
+      setHandoffNotice(
+        handoff.imageUrl
+          ? 'Loaded from review. Nothing is published yet. The generated image is not attached: this page publishes text only.'
+          : 'Loaded from review. Nothing is published yet: choose platforms and publish below.'
+      );
+    } else if (work) {
+      const choices = Object.fromEntries(work.platforms.map(p => [p.slug, p]));
+      restoredChoicesRef.current = Object.fromEntries(work.platforms.map(p => [p.slug, p.enabled]));
+      submissionRef.current = work.submission;
+      setContentId(work.contentId);
+      setTitle(work.title);
+      setBody(work.body);
+      setSummary(work.summary);
+      setScheduleMode(work.scheduleMode);
+      setScheduledTime(work.scheduledTime);
+      setCurrentStep(work.currentStep);
+      setPlatformStates(previous =>
+        previous.map(platform => {
+          const saved = choices[platform.slug];
+          return saved
+            ? {
+                ...platform,
+                hashtags: saved.hashtags,
+                enabled: platform.connected && saved.enabled,
+              }
+            : platform;
+        })
+      );
+      setRestoredNotice({
+        hasQueuedJobs: Object.keys(work.submission?.jobIds ?? {}).length > 0,
+      });
+    }
+    setWorkReady(true);
+  }, [isLoading, ownerId, workReady]);
 
   // ── Derived values ──────────────────────────────────────────────────────
 
@@ -218,6 +267,69 @@ export function ContentCreatePage() {
   const hasWork = title.trim().length > 0 || body.trim().length > 0;
   const isDirty = hasWork && workSnapshot !== savedSnapshot;
   useUnsavedChangesGuard(isDirty);
+
+  // Keep unsaved work in this tab so leaving by browser Back loses nothing. Once it is saved
+  // or published, the copy is removed.
+  useEffect(() => {
+    if (!workReady || !ownerId) return;
+    if (!isDirty) {
+      clearWorkInProgress();
+      return;
+    }
+    saveWorkInProgress({
+      ownerId,
+      contentId,
+      title,
+      body,
+      summary,
+      platforms: platformStates.map(p => ({
+        slug: p.slug,
+        enabled: p.enabled,
+        hashtags: p.hashtags,
+      })),
+      scheduleMode,
+      scheduledTime,
+      currentStep,
+      submission: submissionRef.current,
+      savedAt: new Date().toISOString(),
+    });
+  }, [
+    workReady,
+    ownerId,
+    isDirty,
+    contentId,
+    title,
+    body,
+    summary,
+    platformStates,
+    scheduleMode,
+    scheduledTime,
+    currentStep,
+    platformResults,
+  ]);
+
+  const discardRestoredWork = useCallback(() => {
+    clearWorkInProgress();
+    restoredChoicesRef.current = null;
+    submissionRef.current = null;
+    setContentId(generateId());
+    setTitle('');
+    setBody('');
+    setSummary('');
+    setScheduleMode('now');
+    setScheduledTime('');
+    setCurrentStep(0);
+    setPlatformResults([]);
+    setPublishError(null);
+    setRestoredNotice(null);
+    setPlatformStates(previous =>
+      previous.map(platform => ({
+        ...platform,
+        enabled: platform.connected,
+        hashtags: (DEFAULT_PLATFORM_CONFIGS[platform.slug]?.defaultHashtags ?? []).join(', '),
+      }))
+    );
+  }, []);
 
   // ── Handlers ────────────────────────────────────────────────────────────
 
@@ -353,14 +465,20 @@ export function ContentCreatePage() {
         });
 
         if (response.status === 409) {
-          throw new Error(
+          throw new SchedulerRejectedError(
             'a different version of this post is already queued for this platform. Check the Content list before trying again'
           );
         }
         if (!response.ok) {
-          throw new Error(
-            await readErrorMessage(response, `Scheduler rejected the request (${response.status})`)
+          const message = await readErrorMessage(
+            response,
+            `Scheduler rejected the request (${response.status})`
           );
+          // A 4xx answer is a refusal. A 5xx answer may come after the job was stored, so
+          // its outcome stays unknown and a retry (same key) is the safe way to find out.
+          throw response.status < 500
+            ? new SchedulerRejectedError(message)
+            : new Error(`the scheduler had a problem (${response.status}): ${message}`);
         }
 
         const payload = (await response.json()) as { job?: { id?: string } };
@@ -646,8 +764,8 @@ export function ContentCreatePage() {
 
         {publishError ? (
           <div className={styles.publishError} role="alert">
-            {publishError}. Nothing was retried automatically. Pressing publish again only queues
-            the platforms that failed.
+            {publishError.replace(/\.$/, '')}. Nothing was retried automatically. Pressing publish
+            again only queues the platforms that failed.
           </div>
         ) : null}
 
@@ -658,6 +776,11 @@ export function ContentCreatePage() {
                 <span>{result.name}:</span>
                 {result.status === 'queued' ? (
                   <span className={styles.resultQueued}>Queued</span>
+                ) : result.status === 'unconfirmed' ? (
+                  <span className={styles.resultUnconfirmed}>
+                    Not confirmed ({result.error}). It may already be queued; trying again
+                    won&apos;t post it twice.
+                  </span>
                 ) : (
                   <span className={styles.resultFailed}>Not queued ({result.error})</span>
                 )}
@@ -725,6 +848,21 @@ export function ContentCreatePage() {
       {handoffNotice ? (
         <div className={styles.notice} role="status">
           {handoffNotice}
+        </div>
+      ) : null}
+
+      {restoredNotice ? (
+        <div className={`${styles.notice} ${styles.inlineActions}`} role="status">
+          <span>
+            {restoredNotice.hasQueuedJobs
+              ? 'Restored the work you left on this page. Some platforms were already queued, so publishing again only queues the rest.'
+              : 'Restored the work you left on this page. Nothing new has been published.'}
+          </span>
+          {restoredNotice.hasQueuedJobs ? null : (
+            <button type="button" className={styles.btnSecondary} onClick={discardRestoredWork}>
+              Start fresh
+            </button>
+          )}
         </div>
       ) : null}
 
