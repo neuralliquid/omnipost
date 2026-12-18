@@ -11,6 +11,7 @@ jest.mock('../../../lib/clients/sluice-gateway', () => ({
 // Required after jest.mock so the mocked gateway is what assist sees.
 const { AiAssistError, aiAssistRequestSchema, isAiAssistAvailable, runAiAssist } =
   require('../../../lib/ai/assist') as typeof import('../../../lib/ai/assist');
+const { sha256 } = require('../../../lib/ai/usage') as typeof import('../../../lib/ai/usage');
 type AiAssistError = InstanceType<typeof AiAssistError>;
 
 async function failure(promise: Promise<unknown>): Promise<AiAssistError> {
@@ -162,6 +163,45 @@ describe('AI assist', () => {
       mockGatewayText.mockResolvedValueOnce({ success: true });
       const error = await failure(runAiAssist({ operation: 'improve-draft', text: 'x' }));
       expect(error.code).toBe('AI_FAILED');
+    });
+
+    test('evidence holds hashes of the wrapped input and the suggestion, not the text', async () => {
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: '  Better draft  ' });
+      const { evidence } = await runAiAssist({ operation: 'improve-draft', text: 'my secret' });
+      expect(evidence).toEqual({
+        operation: 'improve-draft',
+        model: 'premium',
+        inputHash: sha256('<text>\nmy secret\n</text>'),
+        outputHash: sha256('Better draft'),
+      });
+      expect(JSON.stringify(evidence)).not.toContain('my secret');
+    });
+
+    test('hashtag evidence hashes the cleaned suggestion', async () => {
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: '#a, #b' });
+      const { result, evidence } = await runAiAssist({ operation: 'suggest-hashtags', text: 'x' });
+      expect(evidence.outputHash).toBe(sha256(result.suggestion));
+    });
+
+    test('gateway budget_exceeded maps to AI_BUDGET_EXCEEDED', async () => {
+      mockGatewayText.mockResolvedValueOnce({
+        success: false,
+        statusCode: 400,
+        reason: 'budget_exceeded',
+      });
+      const error = await failure(runAiAssist({ operation: 'improve-draft', text: 'x' }));
+      expect(error.code).toBe('AI_BUDGET_EXCEEDED');
+      expect(error.message).toMatch(/budget/i);
+    });
+
+    test('gateway rate_limited maps to AI_BUSY', async () => {
+      mockGatewayText.mockResolvedValueOnce({
+        success: false,
+        statusCode: 429,
+        reason: 'rate_limited',
+      });
+      const error = await failure(runAiAssist({ operation: 'improve-draft', text: 'x' }));
+      expect(error.code).toBe('AI_BUSY');
     });
   });
 });

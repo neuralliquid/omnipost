@@ -1,11 +1,23 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockIsAuthenticated = jest.fn<() => Promise<boolean>>();
+const mockGetCurrentUserId = jest.fn<() => Promise<string | null>>();
 const mockGatewayText = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCount = jest.fn<(userId: string) => Promise<number | null>>();
+const mockRecord = jest.fn<(userId: string, evidence: unknown) => Promise<void>>();
+let mockLimit = 50;
 let mockEnabled = true;
 
 jest.mock('../../app/api/_utils/auth', () => ({
   isAuthenticated: () => mockIsAuthenticated(),
+  getCurrentUserId: () => mockGetCurrentUserId(),
+}));
+// No database: the cap and the audit write are collaborators the route tests drive directly.
+jest.mock('../../lib/ai/usage', () => ({
+  ...jest.requireActual<object>('../../lib/ai/usage'),
+  dailyAssistLimit: () => mockLimit,
+  countAssistsToday: (userId: string) => mockCount(userId),
+  recordAssist: (userId: string, evidence: unknown) => mockRecord(userId, evidence),
 }));
 jest.mock('../../app/api/_utils/rateLimit', () => ({
   withRateLimit: (handler: unknown) => handler,
@@ -36,6 +48,10 @@ describe('/api/ai/assist', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsAuthenticated.mockResolvedValue(true);
+    mockGetCurrentUserId.mockResolvedValue('user-1');
+    mockCount.mockResolvedValue(0);
+    mockRecord.mockResolvedValue(undefined);
+    mockLimit = 50;
     mockEnabled = true;
     process.env.SLUICE_API_KEY = 'key';
   });
@@ -65,6 +81,13 @@ describe('/api/ai/assist', () => {
       expect(mockGatewayText).not.toHaveBeenCalled();
     });
 
+    test('401 when authenticated but no user id, without calling the gateway', async () => {
+      mockGetCurrentUserId.mockResolvedValue(null);
+      const response = await (POST as Handler)(postRequest(valid));
+      expect(response.status).toBe(401);
+      expect(mockGatewayText).not.toHaveBeenCalled();
+    });
+
     test.each([
       ['empty text', { operation: 'improve-draft', text: '' }],
       ['unknown operation', { operation: 'nope', text: 'x' }],
@@ -89,7 +112,8 @@ describe('/api/ai/assist', () => {
       expect(await response.json()).toMatchObject({ code: 'AI_FAILED' });
     });
 
-    test('200 with a suggestion and persists nothing', async () => {
+    test('200 with a suggestion, remainingToday, and one audit row of hashes only', async () => {
+      mockCount.mockResolvedValue(3);
       mockGatewayText.mockResolvedValueOnce({ success: true, data: 'Better draft' });
       const response = await (POST as Handler)(postRequest(valid));
       expect(response.status).toBe(200);
@@ -97,9 +121,70 @@ describe('/api/ai/assist', () => {
         operation: 'improve-draft',
         suggestion: 'Better draft',
         model: 'premium',
+        remainingToday: 46,
       });
-      // The route's only collaborator is the gateway: one read-only call, no storage involved.
       expect(mockGatewayText).toHaveBeenCalledTimes(1);
+      expect(mockCount).toHaveBeenCalledWith('user-1');
+      expect(mockRecord).toHaveBeenCalledTimes(1);
+      const [userId, evidence] = mockRecord.mock.calls[0] as [string, Record<string, unknown>];
+      expect(userId).toBe('user-1');
+      expect(Object.keys(evidence).sort()).toEqual([
+        'inputHash',
+        'model',
+        'operation',
+        'outputHash',
+      ]);
+    });
+
+    test('429 AI_DAILY_LIMIT at the cap, without calling the gateway or recording', async () => {
+      mockLimit = 5;
+      mockCount.mockResolvedValue(5);
+      const response = await (POST as Handler)(postRequest(valid));
+      expect(response.status).toBe(429);
+      const body = (await response.json()) as { code: string; message: string; error: string };
+      expect(body.code).toBe('AI_DAILY_LIMIT');
+      expect(body.message).toContain('5');
+      expect(body.error).toBe(body.message);
+      expect(mockGatewayText).not.toHaveBeenCalled();
+      expect(mockRecord).not.toHaveBeenCalled();
+    });
+
+    test('one below the cap still runs and reports 0 remaining', async () => {
+      mockLimit = 5;
+      mockCount.mockResolvedValue(4);
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
+      const response = await (POST as Handler)(postRequest(valid));
+      expect(response.status).toBe(200);
+      expect(((await response.json()) as { remainingToday: number }).remainingToday).toBe(0);
+    });
+
+    test('proceeds when the count is unknown, with remainingToday null', async () => {
+      mockCount.mockResolvedValue(null);
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
+      const response = await (POST as Handler)(postRequest(valid));
+      expect(response.status).toBe(200);
+      expect(((await response.json()) as { remainingToday: unknown }).remainingToday).toBeNull();
+    });
+
+    test('a failing audit write does not fail the request', async () => {
+      mockRecord.mockRejectedValue(new Error('db down'));
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
+      const response = await (POST as Handler)(postRequest(valid));
+      expect(response.status).toBe(200);
+    });
+
+    test.each([
+      ['budget_exceeded', 'AI_BUDGET_EXCEEDED'],
+      ['rate_limited', 'AI_BUSY'],
+    ])('429 with code %s -> %s, nothing recorded', async (reason, code) => {
+      mockGatewayText.mockResolvedValueOnce({ success: false, statusCode: 400, reason });
+      const response = await (POST as Handler)(postRequest(valid));
+      expect(response.status).toBe(429);
+      const body = (await response.json()) as { code: string; message: string; error: string };
+      expect(body.code).toBe(code);
+      expect(body.message).toBeTruthy();
+      expect(body.error).toBe(body.message);
+      expect(mockRecord).not.toHaveBeenCalled();
     });
 
     test('sanitizes user text before it reaches the model', async () => {
