@@ -53,7 +53,8 @@ function formatCheckedTime(date: Date): string {
 // ── Component ───────────────────────────────────────────────────────────────
 
 export function ContentListPage() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const ownerId = user?.id ?? null;
   const router = useRouter();
   const [items, setItems] = useState<StoredContent[]>([]);
   const [statusSync, setStatusSync] = useState<StatusSync>({ state: 'checking' });
@@ -67,8 +68,9 @@ export function ContentListPage() {
   }, [isAuthenticated, isLoading, router]);
 
   useEffect(() => {
-    setItems(loadStoredContent());
-  }, []);
+    if (isLoading) return;
+    setItems(loadStoredContent(ownerId));
+  }, [isLoading, ownerId]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -92,7 +94,7 @@ export function ContentListPage() {
     return () => {
       controller.abort();
     };
-  }, [isAuthenticated, syncAttempt]);
+  }, [isAuthenticated, ownerId, syncAttempt]);
 
   const handleItemClick = useCallback(
     (item: StoredContent) => {

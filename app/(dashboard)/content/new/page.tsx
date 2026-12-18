@@ -89,7 +89,8 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
 // ── Component ───────────────────────────────────────────────────────────────
 
 export function ContentCreatePage() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  const ownerId = user?.id ?? null;
   const router = useRouter();
   const { track, trackPostPublished, events } = useAnalytics();
 
@@ -280,7 +281,7 @@ export function ContentCreatePage() {
       createdAt: now,
       updatedAt: now,
     };
-    if (!upsertStoredContent(draft)) {
+    if (!upsertStoredContent(draft, ownerId)) {
       setSaveError(
         'This browser would not save the draft (storage may be full or blocked). Copy your text somewhere safe before leaving.'
       );
@@ -296,6 +297,7 @@ export function ContentCreatePage() {
     router.push('/content');
   }, [
     hasWork,
+    ownerId,
     contentId,
     title,
     body,
@@ -384,7 +386,7 @@ export function ContentCreatePage() {
         schedulerJobIds,
       };
       setSavedSnapshot(workSnapshot);
-      if (!upsertStoredContent(record)) {
+      if (!upsertStoredContent(record, ownerId)) {
         setSaveError(
           'Every platform is queued, but this browser would not save the record, so it will not show in your Content list.'
         );
@@ -393,7 +395,7 @@ export function ContentCreatePage() {
 
       trackPostPublished(
         enabledPlatforms.map(p => p.name),
-        loadStoredContent().length <= 1
+        loadStoredContent(ownerId).length <= 1
       );
       track(events.POST_CREATED, {
         platformCount: enabledPlatforms.length,
@@ -409,6 +411,7 @@ export function ContentCreatePage() {
       setPublishing(false);
     }
   }, [
+    ownerId,
     contentId,
     scheduleMode,
     scheduledTime,

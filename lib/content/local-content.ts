@@ -47,13 +47,43 @@ export interface StoredContent {
 
 export const CONTENT_STORAGE_KEY = 'omnipost_content_drafts';
 
-function readList(storage: Storage): StoredContent[] {
+/**
+ * The localStorage key for one account's content. Drafts outlive the tab, so each account
+ * keeps its own list and a different account signed in on the same browser never sees them.
+ */
+export function contentStorageKey(ownerId: string): string {
+  return `${CONTENT_STORAGE_KEY}:${ownerId}`;
+}
+
+type StorageArea = 'local' | 'session';
+
+/** Reading a storage object can itself throw when the browser blocks storage. */
+function getStorage(area: StorageArea): Storage | null {
   try {
-    const raw = storage.getItem(CONTENT_STORAGE_KEY);
+    return area === 'local' ? globalThis.window.localStorage : globalThis.window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readList(area: StorageArea, key: string): StoredContent[] {
+  try {
+    const raw = getStorage(area)?.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as StoredContent[]) : [];
   } catch {
     return [];
+  }
+}
+
+function writeList(area: StorageArea, key: string, items: StoredContent[]): boolean {
+  try {
+    const storage = getStorage(area);
+    if (!storage) return false;
+    storage.setItem(key, JSON.stringify(items));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -62,14 +92,18 @@ function newerOf(a: StoredContent, b: StoredContent): StoredContent {
 }
 
 /**
- * Content and drafts are kept in localStorage so they survive closing the tab. Older builds
- * kept them in sessionStorage; those entries are moved over the first time they are read.
+ * Content and drafts for the signed-in account, kept in localStorage so they survive closing
+ * the tab. Older builds kept them in sessionStorage under one shared key; that copy belongs to
+ * whoever is using this tab, so it is moved into their list the first time it is read.
+ * Without an account, drafts stay in sessionStorage for this tab only.
  */
-export function loadStoredContent(): StoredContent[] {
-  if (typeof window === 'undefined') return [];
+export function loadStoredContent(ownerId?: string | null): StoredContent[] {
+  if (globalThis.window === undefined) return [];
+  if (!ownerId) return readList('session', CONTENT_STORAGE_KEY);
 
-  const durable = readList(localStorage);
-  const legacy = readList(sessionStorage);
+  const key = contentStorageKey(ownerId);
+  const durable = readList('local', key);
+  const legacy = readList('session', CONTENT_STORAGE_KEY);
   if (legacy.length === 0) return durable;
 
   const byId = new Map(durable.map(item => [item.id, item]));
@@ -80,9 +114,9 @@ export function loadStoredContent(): StoredContent[] {
   const merged = [...byId.values()].sort((a, b) =>
     (b.createdAt || '').localeCompare(a.createdAt || '')
   );
-  if (saveStoredContent(merged)) {
+  if (writeList('local', key, merged)) {
     try {
-      sessionStorage.removeItem(CONTENT_STORAGE_KEY);
+      getStorage('session')?.removeItem(CONTENT_STORAGE_KEY);
     } catch {
       // The legacy copy stays; it is merged again next time.
     }
@@ -90,27 +124,24 @@ export function loadStoredContent(): StoredContent[] {
   return merged;
 }
 
-/** Returns false when the browser refused to store the list (private mode, quota). */
-export function saveStoredContent(items: StoredContent[]): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(items));
-    return true;
-  } catch {
-    return false;
-  }
+/** Returns false when the browser refused to store the list (blocked storage, quota). */
+export function saveStoredContent(items: StoredContent[], ownerId?: string | null): boolean {
+  if (globalThis.window === undefined) return false;
+  return ownerId
+    ? writeList('local', contentStorageKey(ownerId), items)
+    : writeList('session', CONTENT_STORAGE_KEY, items);
 }
 
 /** Saves one item, replacing an earlier save of the same id instead of adding a copy. */
-export function upsertStoredContent(item: StoredContent): boolean {
-  const items = loadStoredContent();
+export function upsertStoredContent(item: StoredContent, ownerId?: string | null): boolean {
+  const items = loadStoredContent(ownerId);
   const index = items.findIndex(existing => existing.id === item.id);
   if (index === -1) {
-    return saveStoredContent([item, ...items]);
+    return saveStoredContent([item, ...items], ownerId);
   }
   const next = [...items];
   next[index] = { ...item, createdAt: items[index].createdAt || item.createdAt };
-  return saveStoredContent(next);
+  return saveStoredContent(next, ownerId);
 }
 
 export function getContentStatusLabel(status: ContentStatus, schedulerJobIds?: string[]): string {

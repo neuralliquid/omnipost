@@ -363,6 +363,8 @@ export function useCampaign(): UseCampaignReturn {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [saveAttempt, setSaveAttempt] = useState(0);
+  // Counts saves started; only the latest one may report saved or failed.
+  const saveGenerationRef = useRef(0);
   const [hasMounted, setHasMounted] = useState(false);
   const persistedRef = useRef(new Map<string, PersistedCampaignEnvelope>());
   const syncedSnapshotsRef = useRef(new Map<string, string>());
@@ -461,6 +463,7 @@ export function useCampaign(): UseCampaignReturn {
           campaign => syncedSnapshotsRef.current.get(campaign.id) !== JSON.stringify(campaign)
         );
       if (!needsSave) return;
+      const generation = ++saveGenerationRef.current;
       setSaveState('saving');
       persistenceQueueRef.current = persistenceQueueRef.current
         .then(async () => {
@@ -494,18 +497,22 @@ export function useCampaign(): UseCampaignReturn {
             persistedRef.current.set(campaign.id, persisted);
             syncedSnapshotsRef.current.set(campaign.id, serialized);
           }
+          // A newer save is queued behind this one, so these changes are not the latest yet.
+          if (generation !== saveGenerationRef.current) return;
           setSaveError(null);
           setSaveState('saved');
           setLastSavedAt(new Date());
         })
         .catch(persistenceError => {
+          console.error('Error persisting campaigns:', persistenceError);
+          // A newer save is queued and retries everything that is still unsaved.
+          if (generation !== saveGenerationRef.current) return;
           const message =
             persistenceError instanceof Error
               ? persistenceError.message
               : 'Failed to persist campaign changes';
           setSaveError(message);
           setSaveState('failed');
-          console.error('Error persisting campaigns:', persistenceError);
         });
     }, 250);
 

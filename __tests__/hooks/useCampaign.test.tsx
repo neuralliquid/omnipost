@@ -134,4 +134,58 @@ describe('useCampaign server persistence', () => {
 
     unmount();
   });
+
+  test('does not report saved while a newer edit is still being saved', async () => {
+    let finishFirstSave: (response: Response) => void = () => undefined;
+    const firstSave = new Promise<Response>(resolve => {
+      finishFirstSave = resolve;
+    });
+    const fetchMock = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(jsonResponse(envelope(omnipostXCampaignSeed), 201))
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [envelope(omnipostXCampaignSeed)] }))
+      .mockReturnValueOnce(firstSave);
+    globalThis.fetch = fetchMock;
+
+    const { result, unmount } = renderHook(() => useCampaign());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'First edit' });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    act(() => {
+      result.current.updateCampaign(omnipostXCampaignSeed.id, { name: 'Second edit' });
+    });
+    await waitFor(() => expect(result.current.saveState).toBe('saving'));
+    // Let the newer save's debounce start it before the first request returns.
+    await act(async () => {
+      await new Promise(resolve => globalThis.setTimeout(resolve, 300));
+    });
+
+    let finishSecondSave: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>(resolve => {
+        finishSecondSave = resolve;
+      })
+    );
+    await act(async () => {
+      finishFirstSave(jsonResponse(envelope({ ...omnipostXCampaignSeed, name: 'First edit' }, 2)));
+      await firstSave;
+    });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(result.current.saveState).toBe('saving');
+    expect(result.current.lastSavedAt).toBeNull();
+
+    await act(async () => {
+      finishSecondSave(
+        jsonResponse(envelope({ ...omnipostXCampaignSeed, name: 'Second edit' }, 3))
+      );
+    });
+    await waitFor(() => expect(result.current.saveState).toBe('saved'));
+
+    unmount();
+  });
 });

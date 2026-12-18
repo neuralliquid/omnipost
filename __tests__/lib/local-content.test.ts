@@ -1,5 +1,6 @@
 import {
   CONTENT_STORAGE_KEY,
+  contentStorageKey,
   fetchAllSchedulerJobs,
   getContentStatusLabel,
   loadStoredContent,
@@ -109,36 +110,55 @@ describe('fetchAllSchedulerJobs', () => {
 });
 
 describe('durable content storage', () => {
+  const owner = 'user-1';
+
   afterEach(() => {
     jest.restoreAllMocks();
     localStorage.clear();
     sessionStorage.clear();
   });
 
-  it('keeps drafts in localStorage so they survive closing the tab', () => {
-    expect(upsertStoredContent({ ...baseContent, status: 'pending' })).toBe(true);
-    expect(JSON.parse(localStorage.getItem(CONTENT_STORAGE_KEY) ?? '[]')).toHaveLength(1);
+  it("keeps an account's drafts in localStorage so they survive closing the tab", () => {
+    expect(upsertStoredContent({ ...baseContent, status: 'pending' }, owner)).toBe(true);
+    expect(JSON.parse(localStorage.getItem(contentStorageKey(owner)) ?? '[]')).toHaveLength(1);
     expect(sessionStorage.getItem(CONTENT_STORAGE_KEY)).toBeNull();
   });
 
-  it('updates an earlier save of the same content instead of adding a copy', () => {
-    upsertStoredContent({ ...baseContent, title: 'First' });
-    upsertStoredContent({
-      ...baseContent,
-      title: 'Second',
-      createdAt: '2026-07-28T09:00:00.000Z',
-      updatedAt: '2026-07-28T09:00:00.000Z',
-    });
+  it("never shows one account's drafts to another account on the same browser", () => {
+    upsertStoredContent({ ...baseContent, title: 'Private draft' }, owner);
 
-    const stored = loadStoredContent();
+    expect(loadStoredContent('user-2')).toEqual([]);
+    expect(loadStoredContent(null)).toEqual([]);
+    expect(loadStoredContent(owner).map(item => item.title)).toEqual(['Private draft']);
+  });
+
+  it('keeps drafts for this tab only when nobody is signed in', () => {
+    expect(upsertStoredContent(baseContent, null)).toBe(true);
+    expect(JSON.parse(sessionStorage.getItem(CONTENT_STORAGE_KEY) ?? '[]')).toHaveLength(1);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('updates an earlier save of the same content instead of adding a copy', () => {
+    upsertStoredContent({ ...baseContent, title: 'First' }, owner);
+    upsertStoredContent(
+      {
+        ...baseContent,
+        title: 'Second',
+        createdAt: '2026-07-28T09:00:00.000Z',
+        updatedAt: '2026-07-28T09:00:00.000Z',
+      },
+      owner
+    );
+
+    const stored = loadStoredContent(owner);
     expect(stored).toHaveLength(1);
     expect(stored[0].title).toBe('Second');
     expect(stored[0].createdAt).toBe(baseContent.createdAt);
   });
 
-  it('moves drafts saved by older builds out of sessionStorage, keeping the newer copy', () => {
+  it("moves this tab's drafts from older builds into the signed-in account, keeping the newer copy", () => {
     localStorage.setItem(
-      CONTENT_STORAGE_KEY,
+      contentStorageKey(owner),
       JSON.stringify([{ ...baseContent, title: 'Older', updatedAt: '2026-07-27T09:00:00.000Z' }])
     );
     sessionStorage.setItem(
@@ -149,16 +169,29 @@ describe('durable content storage', () => {
       ])
     );
 
-    const stored = loadStoredContent();
+    const stored = loadStoredContent(owner);
     expect(stored.map(item => item.title).sort()).toEqual(['Newer', 'Only in session']);
     expect(sessionStorage.getItem(CONTENT_STORAGE_KEY)).toBeNull();
-    expect(JSON.parse(localStorage.getItem(CONTENT_STORAGE_KEY) ?? '[]')).toHaveLength(2);
+    expect(JSON.parse(localStorage.getItem(contentStorageKey(owner)) ?? '[]')).toHaveLength(2);
   });
 
   it('reports a failed save instead of pretending it worked', () => {
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError');
     });
-    expect(upsertStoredContent(baseContent)).toBe(false);
+    expect(upsertStoredContent(baseContent, owner)).toBe(false);
+  });
+
+  it('stays usable when the browser blocks storage entirely', () => {
+    jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    jest.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+
+    expect(loadStoredContent(owner)).toEqual([]);
+    expect(upsertStoredContent(baseContent, owner)).toBe(false);
+    expect(upsertStoredContent(baseContent, null)).toBe(false);
   });
 });
