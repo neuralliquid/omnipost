@@ -198,3 +198,10 @@
     max-width: none;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .progressBar {
+    animation: none;
+  }
+}

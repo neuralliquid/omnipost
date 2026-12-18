@@ -7,6 +7,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { nextPathFromLocation } from '@/lib/auth/post-login-redirect';
 import { useAuth } from '@/components/providers/AuthProvider';
 import Header from '@/components/ui/Header';
 import ProductStatus from '@/components/ui/ProductStatus';
@@ -59,14 +60,15 @@ export default function LoginPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated && !isLoading) {
-      router.push('/dashboard');
+      router.push(nextPathFromLocation(globalThis.location.search));
     }
   }, [isAuthenticated, isLoading, router]);
 
   const handleProviderLogin = (providerId: string) => {
     const callbackUrl = `${window.location.origin}/api/auth/callback/${encodeURIComponent(providerId)}`;
     window.location.href =
-      callbackUrl + `?redirect=${encodeURIComponent(window.location.origin + '/dashboard')}`;
+      callbackUrl +
+      `?redirect=${encodeURIComponent(window.location.origin + nextPathFromLocation(window.location.search))}`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,7 +83,7 @@ export default function LoginPage() {
       setLoading(true);
       setError(null);
       await login(username, password);
-      router.push('/dashboard');
+      router.push(nextPathFromLocation(window.location.search));
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Sign-in failed';
       setError(errorMessage);
@@ -94,7 +96,7 @@ export default function LoginPage() {
     return (
       <>
         <Header />
-        <main className={pageStyles.main}>
+        <main id="main-content" tabIndex={-1} className={pageStyles.main}>
           <div className={pageStyles.loadingContainer}>Loading...</div>
         </main>
       </>
@@ -104,7 +106,7 @@ export default function LoginPage() {
   return (
     <>
       <Header />
-      <main className={pageStyles.main}>
+      <main id="main-content" tabIndex={-1} className={pageStyles.main}>
         <div className={styles.loginContainer}>
           <ProductStatus variant="signIn" showDescription />
           <h1 className={styles.title}>Sign in to OmniPost</h1>

@@ -533,3 +533,26 @@
     flex: 1;
   }
 }
+
+/* Inline validation and hints (previously `inlineError` was referenced but never defined). */
+.fieldError,
+.inlineError {
+  margin: 0.375rem 0 0;
+  color: #b91c1c;
+  font-size: 0.875rem;
+}
+
+.fieldHint {
+  margin: 0.375rem 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.truncationWarning {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid #b45309;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+}

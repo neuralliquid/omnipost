@@ -6,6 +6,7 @@
  */
 
 import { useEffect } from 'react';
+import { SUPPORT_EMAIL } from '@/lib/config/support';
 
 interface AppErrorProps {
   readonly error: Error & { digest?: string };
@@ -82,13 +83,15 @@ export default function AppError({ error, reset }: AppErrorProps) {
         </div>
 
         {/* Help text */}
-        <p className="text-xs text-muted-foreground">
-          If this problem persists, please{' '}
-          <a href="mailto:support@example.com" className="text-primary hover:underline">
-            contact support
-          </a>{' '}
-          .
-        </p>
+        {SUPPORT_EMAIL && (
+          <p className="text-xs text-muted-foreground">
+            If this problem persists, please{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary hover:underline">
+              contact support
+            </a>
+            .
+          </p>
+        )}
       </div>
     </div>
   );

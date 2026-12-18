@@ -6,7 +6,8 @@ jest.mock('@/components/providers/AuthProvider', () => ({
   useAuth: () => ({ isAuthenticated: true, isLoading: false }),
 }));
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  usePathname: () => '/content',
 }));
 jest.mock('@/components/ui/Header', () => ({
   __esModule: true,
@@ -31,10 +32,9 @@ describe('DashboardLayout', () => {
 
     expect(screen.getAllByTestId('dashboard-header')).toHaveLength(1);
     expect(screen.getAllByRole('main')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Skip to main content' }).getAttribute('href')).toBe(
-      '#dashboard-main-content'
-    );
-    expect(screen.getByRole('main').getAttribute('id')).toBe('dashboard-main-content');
+    // The root layout owns the one skip link; this layout only provides its target.
+    expect(screen.queryByRole('link', { name: 'Skip to main content' })).toBeNull();
+    expect(screen.getByRole('main').getAttribute('id')).toBe('main-content');
     expect(screen.queryByText('Dashboard content')).not.toBeNull();
   });
 });

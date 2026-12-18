@@ -1,6 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import styles from '@/styles/Toast.module.css';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -68,19 +76,43 @@ interface ToastItemProps {
   onRemove: (id: string) => void;
 }
 
+/** Errors stay until dismissed: they usually need a decision and must not vanish unread. */
+const STICKY = 0;
+const DEFAULT_DURATION = 5000;
+const ACTION_DURATION = 10000;
+
+const defaultDuration = (type: ToastType, hasAction: boolean): number => {
+  if (type === 'error') return STICKY;
+  return hasAction ? ACTION_DURATION : DEFAULT_DURATION;
+};
+
 const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
-  const duration = toast.duration ?? 5000;
+  const duration = toast.duration ?? defaultDuration(toast.type, Boolean(toast.action));
+  const [paused, setPaused] = useState(false);
+  const remaining = useRef(duration);
+  const startedAt = useRef(0);
 
+  // Hover or focus pauses the countdown (WCAG 2.2.1): a keyboard user tabbing to an action must
+  // not lose it mid-reach. The remaining time carries over rather than restarting.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      onRemove(toast.id);
-    }, duration);
-
-    return () => clearTimeout(timer);
-  }, [toast.id, duration, onRemove]);
+    if (duration === STICKY || paused) return;
+    startedAt.current = Date.now();
+    const timer = setTimeout(() => onRemove(toast.id), remaining.current);
+    return () => {
+      clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
+    };
+  }, [toast.id, duration, paused, onRemove]);
 
   return (
-    <div className={`${styles.toast} ${styles[toast.type]}`} role="alert" aria-live="polite">
+    <div
+      className={`${styles.toast} ${styles[toast.type]}`}
+      role={toast.type === 'error' ? 'alert' : 'status'}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
       <div className={styles.toastContent}>
         <span className={styles.icon}>{icons[toast.type]}</span>
         <p className={styles.message}>{toast.message}</p>
@@ -97,6 +129,7 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
           </button>
         )}
         <button
+          type="button"
           className={styles.closeButton}
           onClick={() => onRemove(toast.id)}
           aria-label="Dismiss notification"
@@ -107,7 +140,15 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
           </svg>
         </button>
       </div>
-      <div className={styles.progressBar} style={{ animationDuration: `${duration}ms` }} />
+      {duration !== STICKY && (
+        <div
+          className={styles.progressBar}
+          style={{
+            animationDuration: `${duration}ms`,
+            animationPlayState: paused ? 'paused' : 'running',
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -120,7 +161,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const addToast = useCallback(
-    (message: string, type: ToastType = 'info', duration = 5000, action?: ToastAction) => {
+    (message: string, type: ToastType = 'info', duration?: number, action?: ToastAction) => {
       const id = generateId();
       setToasts(prev => [...prev, { id, message, type, duration, action }]);
     },
@@ -171,11 +212,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className={styles.container} aria-label="Notifications" aria-live="polite">
+      <section className={styles.container} aria-label="Notifications">
         {toasts.map(toast => (
           <ToastItem key={toast.id} toast={toast} onRemove={removeToast} />
         ))}
-      </div>
+      </section>
     </ToastContext.Provider>
   );
 };

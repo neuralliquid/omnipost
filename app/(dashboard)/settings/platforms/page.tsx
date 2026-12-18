@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { ConfirmDialog } from '@/components/ui/Dialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { platforms, platformConfigurations } from '@/lib/config/platforms';
 import { apiClient } from '@/lib/api-client';
@@ -68,6 +69,8 @@ export function PlatformSettingsPage() {
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   const [operationError, setOperationError] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [notice, setNotice] = useState('');
   const { track } = useAnalytics();
 
   const loadConnections = useCallback(async () => {
@@ -126,6 +129,8 @@ export function PlatformSettingsPage() {
 
   const handleDisconnect = useCallback(async () => {
     setOperationError('');
+    setNotice('');
+    setDisconnecting(true);
     try {
       const response = await apiClient.delete<{ disconnected: boolean }>('/api/platforms/x');
       setModal(null);
@@ -137,8 +142,13 @@ export function PlatformSettingsPage() {
         return;
       }
       track('platform_disconnected', { platformName: 'X', totalPlatforms: 0 });
+      setNotice('X was disconnected.');
     } catch {
+      // Close the dialog so the error banner behind it is visible and not inert.
+      setModal(null);
       setOperationError('X could not be disconnected. Please try again.');
+    } finally {
+      setDisconnecting(false);
     }
   }, [loadConnections, track]);
 
@@ -154,7 +164,16 @@ export function PlatformSettingsPage() {
         <p>Connect your social media accounts to publish content across platforms.</p>
       </div>
 
-      {operationError && <div className={styles.mockNotice}>{operationError}</div>}
+      {operationError && (
+        <div className={styles.mockNotice} role="alert">
+          {operationError}
+        </div>
+      )}
+      {notice && (
+        <div className={styles.mockNotice} role="status">
+          {notice}
+        </div>
+      )}
 
       <div className={styles.platformGrid}>
         {settingsPlatforms.map(platform => {
@@ -319,24 +338,16 @@ export function PlatformSettingsPage() {
         })}
       </div>
 
-      {modal?.type === 'disconnect' && (
-        <div className={styles.modalOverlay} onClick={() => setModal(null)}>
-          <div className={styles.modal} onClick={event => event.stopPropagation()}>
-            <h2>Disconnect X?</h2>
-            <p className={styles.confirmText}>
-              OmniPost will revoke the authorization and remove its stored tokens.
-            </p>
-            <div className={styles.modalActions}>
-              <button className={styles.modalButtonCancel} onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button className={styles.modalButtonDanger} onClick={() => void handleDisconnect()}>
-                Disconnect
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={modal?.type === 'disconnect'}
+        title="Disconnect X?"
+        description="OmniPost will revoke the authorization and remove its stored tokens. Posts already scheduled to X will fail until you reconnect."
+        confirmLabel="Disconnect"
+        destructive
+        pending={disconnecting}
+        onCancel={() => setModal(null)}
+        onConfirm={() => void handleDisconnect()}
+      />
     </>
   );
 }

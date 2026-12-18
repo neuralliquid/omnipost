@@ -16,6 +16,7 @@ import { DEFAULT_PLATFORM_CONFIGS } from '@/types/campaign';
 import type { PostStatus } from '@/types/campaign';
 import type { JobType } from '@/lib/scheduler/types';
 import { CONTENT_STORAGE_KEY, type StoredContent } from '@/lib/content/local-content';
+import { formatHashtags, parseHashtags } from '@/lib/content/hashtags';
 import styles from '@/styles/ContentCreate.module.css';
 
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -151,8 +152,18 @@ export function ContentCreatePage() {
 
   const enabledPlatforms = useMemo(() => platformStates.filter(p => p.enabled), [platformStates]);
 
-  const canProceedStep1 = title.trim().length > 0 && body.trim().length > 0;
+  const [titleTouched, setTitleTouched] = useState(false);
+  const [bodyTouched, setBodyTouched] = useState(false);
+  const titleMissing = title.trim().length === 0;
+  const bodyMissing = body.trim().length === 0;
+  const canProceedStep1 = !titleMissing && !bodyMissing;
   const canProceedStep2 = enabledPlatforms.length > 0;
+  const nextBlockedReason =
+    currentStep === 0 && !canProceedStep1
+      ? 'Add a title and some content to continue.'
+      : currentStep === 1 && !canProceedStep2
+        ? 'Include at least one connected platform to continue.'
+        : null;
   const canPublish =
     enabledPlatforms.length > 0 &&
     (scheduleMode === 'now' || (scheduleMode === 'schedule' && scheduledTime.length > 0));
@@ -228,10 +239,7 @@ export function ContentCreatePage() {
       const jobPromises = enabledPlatforms.map(async platform => {
         const charLimit = PLATFORM_CHAR_LIMITS[platform.slug] ?? 5000;
         const adaptedText = truncateContent(body, charLimit);
-        const hashtags = platform.hashtags
-          .split(',')
-          .map(t => t.trim())
-          .filter(Boolean);
+        const hashtags = [...parseHashtags(platform.hashtags).tags];
 
         const jobPayload = {
           type: 'standalone' as JobType,
@@ -348,7 +356,7 @@ export function ContentCreatePage() {
 
         <div className={styles.fieldGroup}>
           <label htmlFor="content-title" className={styles.label}>
-            Title
+            Title <span aria-hidden="true">*</span>
           </label>
           <input
             id="content-title"
@@ -356,21 +364,41 @@ export function ContentCreatePage() {
             className={styles.input}
             placeholder="Enter a title for your content"
             value={title}
+            required
+            aria-required="true"
+            aria-invalid={titleTouched && titleMissing}
+            aria-describedby={titleTouched && titleMissing ? 'content-title-error' : undefined}
             onChange={e => setTitle(e.target.value)}
+            onBlur={() => setTitleTouched(true)}
           />
+          {titleTouched && titleMissing && (
+            <p id="content-title-error" className={styles.fieldError} role="alert">
+              Enter a title.
+            </p>
+          )}
         </div>
 
         <div className={styles.fieldGroup}>
           <label htmlFor="content-body" className={styles.label}>
-            Body (Markdown supported)
+            Body (Markdown supported) <span aria-hidden="true">*</span>
           </label>
           <textarea
             id="content-body"
             className={styles.textarea}
             placeholder="Write your content here... Markdown formatting is supported."
             value={body}
+            required
+            aria-required="true"
+            aria-invalid={bodyTouched && bodyMissing}
+            aria-describedby={bodyTouched && bodyMissing ? 'content-body-error' : undefined}
             onChange={e => setBody(e.target.value)}
+            onBlur={() => setBodyTouched(true)}
           />
+          {bodyTouched && bodyMissing && (
+            <p id="content-body-error" className={styles.fieldError} role="alert">
+              Write some content to publish.
+            </p>
+          )}
           <span className={styles.charCount}>{body.length} characters</span>
         </div>
 
@@ -462,6 +490,13 @@ export function ContentCreatePage() {
                 {platform.enabled && (
                   <div className={styles.platformCardBody}>
                     <div className={styles.adaptedPreview}>{adapted}</div>
+                    {body.length > charLimit && (
+                      <p className={styles.truncationWarning} role="status">
+                        Your text is {body.length - charLimit} characters over {platform.name}
+                        &apos;s {charLimit}-character limit, so it will be cut off and end with
+                        &quot;...&quot;. Shorten it in step 1 to choose what is kept.
+                      </p>
+                    )}
 
                     <div className={styles.fieldGroup} style={{ marginBottom: 0 }}>
                       <label htmlFor={`hashtags-${platform.slug}`} className={styles.label}>
@@ -473,8 +508,24 @@ export function ContentCreatePage() {
                         className={styles.hashtagInput}
                         placeholder="#hashtag1, #hashtag2"
                         value={platform.hashtags}
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        aria-describedby={
+                          parseHashtags(platform.hashtags).dropped.length > 0
+                            ? `hashtags-note-${platform.slug}`
+                            : undefined
+                        }
                         onChange={e => updateHashtags(platform.slug, e.target.value)}
+                        // Tidy on leaving the field so what is shown is what will be posted.
+                        onBlur={e => updateHashtags(platform.slug, formatHashtags(e.target.value))}
                       />
+                      {parseHashtags(platform.hashtags).dropped.length > 0 && (
+                        <p id={`hashtags-note-${platform.slug}`} className={styles.fieldHint}>
+                          Ignoring {parseHashtags(platform.hashtags).dropped.join(' ')}: hashtags
+                          can only contain letters, numbers and underscores.
+                        </p>
+                      )}
                     </div>
 
                     <div className={styles.charBar}>
@@ -599,10 +650,16 @@ export function ContentCreatePage() {
         </div>
 
         <div className={styles.navButtonsRight}>
+          {nextBlockedReason && (
+            <p id="next-blocked-reason" className={styles.fieldHint} role="status">
+              {nextBlockedReason}
+            </p>
+          )}
           {currentStep < STEPS.length - 1 && (
             <button
               type="button"
               className={styles.btnPrimary}
+              aria-describedby={nextBlockedReason ? 'next-blocked-reason' : undefined}
               disabled={
                 (currentStep === 0 && !canProceedStep1) || (currentStep === 1 && !canProceedStep2)
               }

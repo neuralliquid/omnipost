@@ -5,6 +5,7 @@ import Link from 'next/link';
 import styles from '@/styles/SharedFooter.module.css';
 import { siteConfig, NavigationItem } from '../../data/siteConfig';
 import ProductStatus from './ProductStatus';
+import { SUPPORT_EMAIL } from '@/lib/config/support';
 
 // Reusable arrow icon for footer links
 const ArrowIcon: React.FC = () => (
@@ -178,14 +179,16 @@ const SharedFooter: React.FC = () => {
             <Link href="/privacy" className={styles.metaLink}>
               Privacy Policy
             </Link>
-            <span className={styles.metaDivider} aria-hidden="true" />
-            <Link href="/terms" className={styles.metaLink}>
-              Terms of Service
-            </Link>
-            <span className={styles.metaDivider} aria-hidden="true" />
-            <Link href="/contact" className={styles.metaLink}>
-              Contact
-            </Link>
+            {/* No /terms or /contact route exists yet; linking to them 404s. Contact appears once a
+                support address is configured. Add a Terms link when the page is written. */}
+            {SUPPORT_EMAIL && (
+              <>
+                <span className={styles.metaDivider} aria-hidden="true" />
+                <a href={`mailto:${SUPPORT_EMAIL}`} className={styles.metaLink}>
+                  Contact
+                </a>
+              </>
+            )}
           </div>
         </div>
       </div>
