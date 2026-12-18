@@ -196,6 +196,9 @@ export function ContentCreatePage() {
   // tab and restored on return. Nothing is restored or saved until the account is known.
   const [workReady, setWorkReady] = useState(false);
   const [restoredNotice, setRestoredNotice] = useState<{ hasQueuedJobs: boolean } | null>(null);
+  // True when this tab could not keep the unsaved work, so leaving by browser Back would lose it.
+  const [autosaveFailed, setAutosaveFailed] = useState(false);
+  const [copyNote, setCopyNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (isLoading || workReady) return;
@@ -274,9 +277,10 @@ export function ContentCreatePage() {
     if (!workReady || !ownerId) return;
     if (!isDirty) {
       clearWorkInProgress();
+      setAutosaveFailed(false);
       return;
     }
-    saveWorkInProgress({
+    const kept = saveWorkInProgress({
       ownerId,
       contentId,
       title,
@@ -293,6 +297,7 @@ export function ContentCreatePage() {
       submission: submissionRef.current,
       savedAt: new Date().toISOString(),
     });
+    setAutosaveFailed(!kept);
   }, [
     workReady,
     ownerId,
@@ -307,6 +312,17 @@ export function ContentCreatePage() {
     currentStep,
     platformResults,
   ]);
+
+  // When the tab can't keep the work, offer a copy so it can be kept somewhere else.
+  const copyWork = useCallback(async () => {
+    const text = [title, summary, body].filter(part => part.trim().length > 0).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyNote('Copied. Paste it somewhere safe before leaving this page.');
+    } catch {
+      setCopyNote('This browser would not copy the text. Select it and copy it by hand.');
+    }
+  }, [title, summary, body]);
 
   const discardRestoredWork = useCallback(() => {
     clearWorkInProgress();
@@ -863,6 +879,19 @@ export function ContentCreatePage() {
               Start fresh
             </button>
           )}
+        </div>
+      ) : null}
+
+      {autosaveFailed && isDirty ? (
+        <div className={`${styles.publishError} ${styles.inlineActions}`} role="alert">
+          <span>
+            This browser won&apos;t keep your unsaved work, so leaving with Back would lose it. Save
+            a draft or copy your text before you leave.
+          </span>
+          <button type="button" className={styles.btnSecondary} onClick={copyWork}>
+            Copy my text
+          </button>
+          {copyNote ? <span role="status">{copyNote}</span> : null}
         </div>
       ) : null}
 
