@@ -278,7 +278,8 @@
   width: 100%;
   max-width: 520px;
   margin: 0 auto;
-  max-height: 90vh;
+  /* The bare dialog sits 15vh down, so 80vh keeps the footer buttons inside the viewport. */
+  max-height: 80vh;
   overflow-y: auto;
 }
 

@@ -162,6 +162,8 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
       <div className={styles.loadingState}>
         <div className={styles.loadingSpinner} />
         <p>Loading sequences...</p>
+        {/* A refresh can start while a confirmation is open; its prompt must stay answerable. */}
+        {confirmDialog}
       </div>
     );
   }
@@ -173,6 +175,7 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
         <button type="button" onClick={fetchSequences} className={styles.retryButton}>
           Retry
         </button>
+        {confirmDialog}
       </div>
     );
   }
