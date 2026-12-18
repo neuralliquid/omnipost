@@ -7,8 +7,19 @@
  */
 export const DEFAULT_POST_LOGIN_PATH = '/dashboard';
 
+// URL parsers strip tabs and newlines and read a backslash as a slash, so `/\t/evil.example` becomes
+// `//evil.example`. No legitimate in-app path contains any of these, so refuse them outright.
+const UNSAFE_CHARACTERS = /[\u0000-\u001f\u007f\\]/;
+const PARSE_BASE = 'http://omnipost.invalid';
+
 export function safeNextPath(raw: string | null | undefined): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || UNSAFE_CHARACTERS.test(raw)) {
+    return DEFAULT_POST_LOGIN_PATH;
+  }
+  // Belt and braces: whatever the string looks like, it must parse as a path on our own origin.
+  try {
+    if (new URL(raw, PARSE_BASE).origin !== PARSE_BASE) return DEFAULT_POST_LOGIN_PATH;
+  } catch {
     return DEFAULT_POST_LOGIN_PATH;
   }
   // The login and signup pages would bounce an authenticated user straight back to themselves.

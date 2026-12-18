@@ -88,7 +88,11 @@ const defaultDuration = (type: ToastType, hasAction: boolean): number => {
 
 const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
   const duration = toast.duration ?? defaultDuration(toast.type, Boolean(toast.action));
-  const [paused, setPaused] = useState(false);
+  // Hover and focus are tracked separately: leaving with the pointer must not resume a countdown
+  // while a button inside is still focused, and blurring must not resume while still hovered.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
   const remaining = useRef(duration);
   const startedAt = useRef(0);
 
@@ -108,10 +112,13 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
     <div
       className={`${styles.toast} ${styles[toast.type]}`}
       role={toast.type === 'error' ? 'alert' : 'status'}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={event => {
+        // Focus moving between buttons inside the toast is still focus within it.
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
     >
       <div className={styles.toastContent}>
         <span className={styles.icon}>{icons[toast.type]}</span>

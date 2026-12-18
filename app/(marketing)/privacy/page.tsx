@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import styles from '@/styles/Privacy.module.css';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy | OmniPost',
+  title: 'Privacy Policy',
   description: 'How OmniPost collects, uses, protects, and shares personal information.',
 };
 

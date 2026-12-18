@@ -4,7 +4,7 @@ import { SUPPORT_EMAIL } from '@/lib/config/support';
 import styles from '@/styles/Privacy.module.css';
 
 export const metadata: Metadata = {
-  title: 'Contact | OmniPost',
+  title: 'Contact',
   description: 'How to reach the OmniPost team for support, privacy requests and feedback.',
   alternates: { canonical: '/contact' },
 };

@@ -27,9 +27,10 @@ export default function AppError({ error, reset }: AppErrorProps) {
   }, [error]);
 
   return (
-    <main id="main-content" className={styles.page} tabIndex={-1} role="alert">
+    <main id="main-content" className={styles.page} tabIndex={-1}>
       <div className={styles.card}>
-        <div>
+        {/* role=alert on <main> would replace its landmark role, so the alert is the message. */}
+        <div role="alert">
           <h1 className={styles.title}>Something went wrong</h1>
           <p className={styles.text}>
             An unexpected error occurred. Please try again

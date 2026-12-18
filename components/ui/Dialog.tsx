@@ -32,6 +32,7 @@ export function Dialog({
   bare = false,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressStartedOnBackdrop = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -66,8 +67,16 @@ export function Dialog({
         event.preventDefault();
         if (dismissible) onClose();
       }}
+      onMouseDown={event => {
+        // Remember where the press began: dragging a text selection out of the panel and letting go
+        // on the backdrop is not a click on the backdrop.
+        pressStartedOnBackdrop.current = event.target === event.currentTarget;
+      }}
       onClick={event => {
-        if (dismissible && event.target === event.currentTarget) onClose();
+        if (dismissible && pressStartedOnBackdrop.current && event.target === event.currentTarget) {
+          onClose();
+        }
+        pressStartedOnBackdrop.current = false;
       }}
     >
       {bare ? (
