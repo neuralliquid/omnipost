@@ -75,8 +75,8 @@ const DEFINITIONS: readonly ItemDefinition[] = [
     id: 'publish',
     title: 'Review it and publish',
     guidance:
-      'Open your draft, check the text for each platform, then queue it. Nothing goes out until you approve it.',
-    cta: { label: 'Open your content', href: '/content' },
+      'On Create Content, check the text for each platform, then press Publish or Schedule. Nothing goes out until you approve it. A saved draft keeps only the text for now, so queue your post from the editor.',
+    cta: { label: 'Finish and publish', href: '/content/new' },
     optional: false,
   },
   {

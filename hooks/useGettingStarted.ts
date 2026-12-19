@@ -5,7 +5,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useAiAvailability } from '@/hooks/useAiAssist';
 import { useSetupSteps } from '@/hooks/useSetupSteps';
 import { apiClient } from '@/lib/api-client';
-import { loadStoredContent } from '@/lib/content/local-content';
+import { loadStoredContent, canReadStoredContent } from '@/lib/content/local-content';
 import {
   computeGettingStarted,
   type GettingStartedFacts,
@@ -44,6 +44,11 @@ export function useGettingStarted(): { progress: GettingStartedProgress | null }
 
   useEffect(() => {
     if (authLoading) return;
+    // Blocked storage reads as an empty list, which would tell the member to redo finished steps.
+    if (!canReadStoredContent()) {
+      setLocal({ contentCount: null, approvedContentCount: null, seriesCount: readSeriesCount() });
+      return;
+    }
     const items = loadStoredContent(user?.id ?? null);
     setLocal({
       contentCount: items.length,

@@ -1,4 +1,5 @@
 import {
+  canReadStoredContent,
   CONTENT_STORAGE_KEY,
   contentItemKey,
   fetchAllSchedulerJobs,
@@ -255,5 +256,20 @@ describe('durable content storage', () => {
     expect(loadStoredContent(owner)).toEqual([]);
     expect(upsertStoredContent(baseContent, owner)).toBe(false);
     expect(upsertStoredContent(baseContent, null)).toBe(false);
+  });
+});
+
+describe('canReadStoredContent', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('is true when both storage areas can be read', () => {
+    expect(canReadStoredContent()).toBe(true);
+  });
+
+  test('is false when the browser blocks storage, so an empty list is not trusted', () => {
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    expect(canReadStoredContent()).toBe(false);
   });
 });
