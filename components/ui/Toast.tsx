@@ -216,10 +216,19 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [toasts, addToast, removeToast, success, error, warning, info]
   );
 
+  // When sticky errors fill the scroll area a new toast lands below the fold, and its timer is
+  // already running. Keep the newest one in view.
+  const containerRef = useRef<HTMLElement>(null);
+  const toastCount = toasts.length;
+  useEffect(() => {
+    const el = containerRef.current;
+    if (el && toastCount > 0) el.scrollTop = el.scrollHeight;
+  }, [toastCount]);
+
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <section className={styles.container} aria-label="Notifications">
+      <section ref={containerRef} className={styles.container} aria-label="Notifications">
         {toasts.map(toast => (
           <ToastItem key={toast.id} toast={toast} onRemove={removeToast} />
         ))}
