@@ -9,6 +9,8 @@ import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react'
 import styles from '@/styles/Tasks.module.css';
 import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 import { Dialog } from '@/components/ui/Dialog';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { ComingSoonPanel } from '@/components/ui/ComingSoonBadge';
 import { comingSoonFor } from '@/lib/features/maturity';
 
@@ -126,14 +128,27 @@ function CreateTaskModal({
   onClose: () => void;
   onCreated: (task: Task) => void;
 }) {
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const createTask = useAsyncAction(async (input: CreateTaskInput) => {
+    let res: Response;
+    try {
+      res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+    } catch {
+      throw new Error('Network error. Please try again.');
+    }
+    const data = (await res.json().catch(() => ({}))) as Partial<CreateTaskResponse>;
+    if (!res.ok || !data.task) {
+      throw new Error(data.error ?? 'Failed to create task');
+    }
+    return data.task;
+  });
+  const submitting = createTask.isPending;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-
     const formData = new FormData(e.currentTarget);
     const input: CreateTaskInput = {
       title: formData.get('title') as string,
@@ -144,26 +159,10 @@ function CreateTaskModal({
       projectId: formData.get('projectId') as string,
     };
 
-    try {
-      const res = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-
-      if (!res.ok) {
-        const data: CreateTaskResponse = await res.json();
-        setError(data.error ?? 'Failed to create task');
-        return;
-      }
-
-      const data: CreateTaskResponse = await res.json();
-      onCreated(data.task);
+    const result = await createTask.run(input);
+    if (result.status === 'success') {
+      onCreated(result.data);
       onClose();
-    } catch {
-      setError('Network error. Please try again.');
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -178,10 +177,12 @@ function CreateTaskModal({
         </div>
         <form onSubmit={handleSubmit}>
           <div className={styles.modalBody}>
-            {error && (
-              <div className={styles.errorBanner} role="alert">
-                {error}
-              </div>
+            {createTask.error && (
+              <ErrorBanner
+                title="The task was not created"
+                message={createTask.error}
+                onDismiss={createTask.clearError}
+              />
             )}
 
             <div className={styles.formGroup}>
@@ -492,18 +493,21 @@ export default function TasksPage() {
       </div>
 
       {error && (
-        <div className={styles.errorBanner} role="alert">
-          Could not refresh tasks: {error}.{' '}
-          {lastLoadedAt
-            ? `Showing tasks from ${lastLoadedAt.toLocaleTimeString(undefined, {
-                hour: 'numeric',
-                minute: '2-digit',
-              })}, which may be out of date.`
-            : 'The tasks shown may be out of date.'}{' '}
-          <button type="button" onClick={() => void retry()} disabled={refreshing}>
-            {refreshing ? 'Trying again...' : 'Try again'}
-          </button>
-        </div>
+        <ErrorBanner
+          variant="warning"
+          className={styles.refreshBanner}
+          title="Could not refresh tasks"
+          message={`${error}. ${
+            lastLoadedAt
+              ? `Showing tasks from ${lastLoadedAt.toLocaleTimeString(undefined, {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}, which may be out of date.`
+              : 'The tasks shown may be out of date.'
+          }`}
+          onRetry={retry}
+          retrying={refreshing}
+        />
       )}
 
       <div className={styles.board}>

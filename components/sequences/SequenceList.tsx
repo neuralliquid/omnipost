@@ -5,10 +5,12 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Sequence } from '@/types/sequence';
 import { SequenceCard } from './SequenceCard';
 import { useConfirm } from '@/components/ui/useConfirm';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { getErrorMessage } from '@/hooks/useAsyncAction';
 import styles from '@/styles/Sequences.module.css';
 
 interface SequenceListProps {
@@ -57,29 +59,43 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
     fetchSequences();
   }, [fetchSequences]);
 
-  const handleToggleStatus = async (sequence: Sequence) => {
-    const newStatus = sequence.status === 'active' ? 'paused' : 'active';
+  const [actionError, setActionError] = useState<string | null>(null);
+  // Sequences with a pause, resume, duplicate or delete still running. Tracked per row, so a click
+  // on one row is never dropped because another row is busy.
+  const busySequenceIdsRef = useRef(new Set<string>());
 
+  const runRowAction = async (sequence: Sequence, request: () => Promise<void>) => {
+    const busy = busySequenceIdsRef.current;
+    if (busy.has(sequence.id)) return;
+    busy.add(sequence.id);
+    setActionError(null);
     try {
+      await request();
+      void fetchSequences();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+    } finally {
+      busy.delete(sequence.id);
+    }
+  };
+
+  const handleToggleStatus = (sequence: Sequence) => {
+    const newStatus = sequence.status === 'active' ? 'paused' : 'active';
+    void runRowAction(sequence, async () => {
       const response = await fetch(`/api/sequences/${sequence.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
       });
-
       if (!response.ok) {
-        throw new Error('Failed to update sequence status');
+        const verb = newStatus === 'active' ? 'resumed' : 'paused';
+        throw new Error(`"${sequence.name}" could not be ${verb}. Please try again.`);
       }
-
-      // Refresh the list
-      fetchSequences();
-    } catch (err) {
-      console.error('Error updating sequence:', err);
-    }
+    });
   };
 
-  const handleDuplicate = async (sequence: Sequence) => {
-    try {
+  const handleDuplicate = (sequence: Sequence) => {
+    void runRowAction(sequence, async () => {
       const duplicateData = {
         name: `${sequence.name} (Copy)`,
         description: sequence.description,
@@ -105,16 +121,10 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(duplicateData),
       });
-
       if (!response.ok) {
-        throw new Error('Failed to duplicate sequence');
+        throw new Error(`"${sequence.name}" could not be duplicated. Please try again.`);
       }
-
-      // Refresh the list
-      fetchSequences();
-    } catch (err) {
-      console.error('Error duplicating sequence:', err);
-    }
+    });
   };
 
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -129,20 +139,14 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
       return;
     }
 
-    try {
+    await runRowAction(sequence, async () => {
       const response = await fetch(`/api/sequences/${sequence.id}`, {
         method: 'DELETE',
       });
-
       if (!response.ok) {
-        throw new Error('Failed to delete sequence');
+        throw new Error(`"${sequence.name}" could not be deleted. Please try again.`);
       }
-
-      // Refresh the list
-      fetchSequences();
-    } catch (err) {
-      console.error('Error deleting sequence:', err);
-    }
+    });
   };
 
   const getStats = () => {
@@ -170,13 +174,14 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
 
   if (error) {
     return (
-      <div className={styles.errorState}>
-        <p>Error: {error}</p>
-        <button type="button" onClick={fetchSequences} className={styles.retryButton}>
-          Retry
-        </button>
+      <>
+        <ErrorBanner
+          title="Sequences could not be loaded"
+          message={error}
+          onRetry={fetchSequences}
+        />
         {confirmDialog}
-      </div>
+      </>
     );
   }
 
@@ -209,6 +214,14 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
           <span className={styles.statLabel}>Total Replies</span>
         </div>
       </div>
+
+      {actionError ? (
+        <ErrorBanner
+          className={styles.actionError}
+          message={actionError}
+          onDismiss={() => setActionError(null)}
+        />
+      ) : null}
 
       <div className={styles.filtersSection}>
         <input

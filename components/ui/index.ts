@@ -10,6 +10,8 @@ export { PageSkeleton } from './PageSkeleton';
 export { default as StatusBadge } from './StatusBadge';
 export { ToastProvider, useToast } from './Toast';
 export { default as CommandPalette } from './CommandPalette';
+export { ErrorBanner } from './ErrorBanner';
+export type { ErrorBannerProps, ErrorBannerVariant } from './ErrorBanner';
 export { ErrorBoundary, withErrorBoundary } from './ErrorBoundary';
 export { default as ScrollingHeader } from './ScrollingHeader';
 export { default as SharedFooter } from './SharedFooter';

@@ -1,0 +1,102 @@
+/* ==========================================================================
+   ErrorBanner: in-place notice for a failed load or action
+   ========================================================================== */
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid;
+  border-radius: var(--radius-md, 8px);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.error {
+  background-color: var(--color-error-bg, #fee2e2);
+  border-color: var(--color-error-border, #fecaca);
+  color: var(--color-error-text, #991b1b);
+}
+
+.warning {
+  background-color: var(--color-warning-light, #fef3c7);
+  border-color: var(--color-warning, #f59e0b);
+  color: #78350f;
+}
+
+.icon {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 0.125rem;
+  font-weight: 600;
+}
+
+.message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.message p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.retryButton {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retryButton:hover:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+.retryButton:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.dismissButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dismissButton:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+.retryButton:focus-visible,
+.dismissButton:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

@@ -427,13 +427,8 @@
    Error State
    --------------------------------------------------------------------------- */
 
-.errorBanner {
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-border);
-  color: var(--color-error-text);
-  padding: var(--spacing-sm) var(--spacing-md);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
+.refreshBanner {
+  margin-bottom: var(--spacing-md);
 }
 
 /* ---------------------------------------------------------------------------

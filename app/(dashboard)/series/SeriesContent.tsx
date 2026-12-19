@@ -10,6 +10,7 @@ import Link from 'next/link';
 import SeriesForm from '@/components/series/SeriesForm';
 import SeriesCard from '@/components/series/SeriesCard';
 import EmptyState from '@/components/series/EmptyState';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useConfirm } from '@/components/ui/useConfirm';
@@ -56,7 +57,13 @@ export default function SeriesContent() {
         </header>
 
         {/* Error Message */}
-        {error && <div className={styles.errorMessage}>{error}</div>}
+        {error && (
+          <ErrorBanner
+            className={styles.errorMessage}
+            title="Your series could not be loaded"
+            message={error}
+          />
+        )}
 
         {/* Header Actions */}
         {!showForm && series.length > 0 && isAuthenticated && (
