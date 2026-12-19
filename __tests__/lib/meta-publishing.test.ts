@@ -85,6 +85,7 @@ beforeEach(() => {
   process.env.META_APP_SECRET = 'meta-secret';
   process.env.META_OAUTH_REDIRECT_URI = 'https://omnipost.example/api/platforms/meta/callback';
   delete process.env.META_GRAPH_API_VERSION;
+  delete process.env.META_LOGIN_CONFIG_ID;
   delete process.env.NEXT_PUBLIC_SITE_URL;
   global.fetch = fetchMock;
   fetchMock.mockReset();
