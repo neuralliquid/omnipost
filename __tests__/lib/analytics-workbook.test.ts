@@ -216,6 +216,19 @@ describe('campaign evidence workbook', () => {
     ]);
     campaign.attributionLinks[0].utmContent = 'variant-x-1';
 
+    // A link recorded when a post is queued carries the post's own UTM content and a 16-character token.
+    const originalToken = campaign.attributionLinks[0].trackingToken;
+    campaign.attributionLinks[0].utmContent = `x_post_${campaign.attributionLinks[0].variantId}`;
+    campaign.attributionLinks[0].trackingToken = 'o1a2b3c4d5e6f7a8';
+    const workbookWithQueuedLink = await buildCampaignWorkbook(
+      'user-1',
+      'omnipost-x-live-001',
+      client
+    );
+    expect(workbookWithQueuedLink.views.dataQuality.malformedAttributionLinkIds).toEqual([]);
+    campaign.attributionLinks[0].utmContent = 'variant-x-1';
+    campaign.attributionLinks[0].trackingToken = originalToken;
+
     events[5].utmMedium = null;
     const workbookWithObservedUtmMismatch = await buildCampaignWorkbook(
       'user-1',

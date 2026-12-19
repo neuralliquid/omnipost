@@ -1,4 +1,6 @@
 import {
+  adaptationLinkContent,
+  adaptationLinkToken,
   adaptationTrackedLink,
   buildTrackedLink,
   campaignLinkToken,
@@ -21,6 +23,15 @@ describe('tracked links', () => {
     expect(campaignLinkToken('campaign-1', 'channel:facebook_ad')).toBe(token);
     expect(campaignLinkToken('campaign-1', 'channel:tiktok_ad')).not.toBe(token);
     expect(campaignLinkToken('campaign-2', 'channel:facebook_ad')).not.toBe(token);
+  });
+
+  it('gives each saved version of a post its own token in the shared format', () => {
+    const first = adaptationLinkToken('version-row-1', 'v1');
+    expect(first).toMatch(/^[a-z0-9]{16}$/);
+    expect(adaptationLinkToken('version-row-1', 'v1')).toBe(first);
+    expect(adaptationLinkToken('version-row-2', 'v1')).not.toBe(first);
+    expect(adaptationLinkToken('version-row-1', 'v2')).not.toBe(first);
+    expect(adaptationLinkContent('LinkedIn', 'Variant A')).toBe('linkedin_post_variant_a');
   });
 
   it('normalises values the same way as the landing site', () => {
@@ -78,15 +89,24 @@ describe('tracked links', () => {
 
   it('gives each published post its own link', () => {
     const campaign = { id: 'campaign-1', tracking };
-    const link = adaptationTrackedLink(campaign, { platformId: 'linkedin', variantId: 'v1' });
+    const link = adaptationTrackedLink(
+      campaign,
+      { platformId: 'linkedin', variantId: 'v1' },
+      'version-row-1'
+    );
     expect(link).not.toBeNull();
     const url = new URL(link!.url);
     expect(url.searchParams.get('utm_source')).toBe('linkedin');
     expect(url.searchParams.get('utm_medium')).toBe('social');
     expect(url.searchParams.get('utm_content')).toBe('linkedin_post_v1');
-    expect(adaptationTrackedLink({ id: 'campaign-1' }, { platformId: 'x', variantId: 'v1' })).toBe(
-      null
-    );
+    expect(url.searchParams.get('mtk')).toBe(adaptationLinkToken('version-row-1', 'v1'));
+    expect(
+      adaptationTrackedLink(
+        { id: 'campaign-1' },
+        { platformId: 'x', variantId: 'v1' },
+        'version-row-1'
+      )
+    ).toBe(null);
   });
 
   it('lists links for ads and outreach with distinct tokens', () => {
@@ -108,7 +128,8 @@ describe('tracked links', () => {
   it('replaces the placeholder only where the approved text has one', () => {
     const link = adaptationTrackedLink(
       { id: 'campaign-1', tracking },
-      { platformId: 'twitter', variantId: 'v2' }
+      { platformId: 'twitter', variantId: 'v2' },
+      'version-row-1'
     );
     expect(resolveTrackedLinkPlaceholder('No link here', link)).toBe('No link here');
     expect(resolveTrackedLinkPlaceholder(`Try it: ${TRACKED_LINK_PLACEHOLDER}`, link)).toBe(

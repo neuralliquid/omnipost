@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Campaign, CampaignTracking, PlatformAdaptation } from '@/types/campaign';
+import { isCampaignToken } from './token-format';
 
 /**
  * Tracked links that a landing site's own analytics can credit.
@@ -115,7 +116,7 @@ export function buildTrackedLink(input: {
   const campaign = sanitizeLinkToken(input.tracking.utmCampaign, 64);
   const content = sanitizeLinkToken(input.content, 64);
   const token = input.token.toLowerCase();
-  if (!/^[a-z0-9]{2,16}$/.test(token)) {
+  if (!isCampaignToken(token)) {
     throw new Error('Campaign token must be 2 to 16 lower-case letters or digits');
   }
 
@@ -132,19 +133,33 @@ export function sourceForPlatform(platformId: string): string {
   return PLATFORM_SOURCES[platformId.toLowerCase()] ?? sanitizeLinkToken(platformId, 40);
 }
 
-/** The tracked link an OmniPost-published adaptation carries. */
+/**
+ * Token for one post in one saved campaign version. Keyed by the version's own
+ * record id, which is unique across versions and across accounts, because each
+ * version gets its own attribution record and the token must be unique.
+ */
+export function adaptationLinkToken(campaignVersionId: string, variantId: string): string {
+  return campaignLinkToken(campaignVersionId, `variant:${variantId}`);
+}
+
+/** UTM content for one OmniPost post, as written into its link and attribution record. */
+export function adaptationLinkContent(platformId: string, variantId: string): string {
+  return sanitizeLinkToken(`${sourceForPlatform(platformId)}_post_${variantId}`, 64);
+}
+
+/** The tracked link an OmniPost-published adaptation carries in a campaign version. */
 export function adaptationTrackedLink(
   campaign: Pick<Campaign, 'id' | 'tracking'>,
-  adaptation: Pick<PlatformAdaptation, 'platformId' | 'variantId'>
+  adaptation: Pick<PlatformAdaptation, 'platformId' | 'variantId'>,
+  campaignVersionId: string
 ): TrackedLink | null {
   if (!campaign.tracking) return null;
-  const source = sourceForPlatform(adaptation.platformId);
   return buildTrackedLink({
     tracking: campaign.tracking,
-    source,
+    source: sourceForPlatform(adaptation.platformId),
     medium: 'social',
-    content: `${source}_post_${adaptation.variantId}`,
-    token: campaignLinkToken(campaign.id, `variant:${adaptation.variantId}`),
+    content: adaptationLinkContent(adaptation.platformId, adaptation.variantId),
+    token: adaptationLinkToken(campaignVersionId, adaptation.variantId),
   });
 }
 

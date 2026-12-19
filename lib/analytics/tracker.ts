@@ -10,6 +10,7 @@
  */
 
 import type { AnalyticsEventName, BaseEventProperties, UTMProperties } from './events';
+import { isAcceptedCampaignToken } from '@/lib/campaigns/token-format';
 import { tokenStorage } from '@/lib/storage/token-storage';
 
 const BATCH_SIZE = 10;
@@ -51,7 +52,7 @@ function normalizeAttribution(value: unknown): StoredAttribution {
   if (
     typeof campaignToken === 'string' &&
     campaignToken.length <= MAX_ATTRIBUTION_VALUE_LENGTH &&
-    /^mtk_[a-z0-9_]+$/.test(campaignToken)
+    isAcceptedCampaignToken(campaignToken)
   ) {
     normalized.campaignToken = campaignToken;
   }
@@ -91,7 +92,7 @@ function captureAttributionParams(): StoredAttribution {
   if (
     campaignToken &&
     campaignToken.length <= MAX_ATTRIBUTION_VALUE_LENGTH &&
-    /^mtk_[a-z0-9_]+$/.test(campaignToken)
+    isAcceptedCampaignToken(campaignToken)
   ) {
     attribution.campaignToken = campaignToken;
   }

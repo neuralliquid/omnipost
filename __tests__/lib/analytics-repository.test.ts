@@ -73,6 +73,30 @@ describe('analytics repository', () => {
     });
   });
 
+  test('keeps a visit with an unrecorded short token but credits no campaign', async () => {
+    const upsert = jest.fn(async ({ create }) => create);
+    const client = {
+      attributionLink: { findUnique: jest.fn().mockResolvedValue(null) },
+      analyticsEventRecord: { upsert },
+    } as unknown as PrismaClient;
+
+    await recordAnalyticsEvents(
+      [
+        {
+          eventId: 'event:landing:ad-link',
+          name: 'landing_view',
+          properties: { campaignToken: 'o1a2b3c4d5e6f7a8', utm_source: 'facebook' },
+        },
+      ],
+      null,
+      client
+    );
+
+    const { create } = upsert.mock.calls[0][0];
+    expect(create).toMatchObject({ campaignToken: null, campaignId: null, userId: null });
+    expect(JSON.parse(create.properties)).not.toHaveProperty('campaignToken');
+  });
+
   test('retains the verified converted user on an attributed signup', async () => {
     const upsert = jest.fn(async ({ create }) => create);
     const client = {

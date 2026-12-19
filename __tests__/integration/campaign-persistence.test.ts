@@ -106,8 +106,8 @@ describePostgres('campaign persistence restart behavior', () => {
       version: secondTenant.version,
       links: [attribution],
     });
-    expect(firstAttributionLinks[0].trackingToken).toMatch(/^mtk_[a-z0-9_]+$/);
-    expect(secondAttributionLinks[0].trackingToken).toMatch(/^mtk_[a-z0-9_]+$/);
+    expect(firstAttributionLinks[0].trackingToken).toMatch(/^[a-z0-9]{16}$/);
+    expect(secondAttributionLinks[0].trackingToken).toMatch(/^[a-z0-9]{16}$/);
     expect(secondAttributionLinks[0].trackingToken).not.toBe(
       firstAttributionLinks[0].trackingToken
     );

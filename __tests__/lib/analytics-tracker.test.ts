@@ -245,6 +245,33 @@ describe('Analytics Tracker', () => {
     signupLink.remove();
   });
 
+  test('captures a 16-character campaign token from a landing link', async () => {
+    tracker.destroy();
+    jest.clearAllMocks();
+    sessionStorage.clear();
+    Object.defineProperty(window, 'location', {
+      value: {
+        pathname: '/',
+        search: '?mtk=o1a2b3c4d5e6f7a8&utm_source=linkedin&utm_medium=social',
+        href: 'http://localhost:3000/?mtk=o1a2b3c4d5e6f7a8',
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    jest.resetModules();
+    const campaignTracker = require('../../lib/analytics/tracker').tracker as typeof tracker;
+    await campaignTracker.flush();
+
+    const landingCall = mockFetch.mock.calls[0] as unknown[];
+    const landingBatch = JSON.parse((landingCall[1] as RequestInit).body as string);
+    expect(landingBatch.events[0]).toMatchObject({
+      name: 'landing_view',
+      properties: { campaignToken: 'o1a2b3c4d5e6f7a8', utm_source: 'linkedin' },
+    });
+    campaignTracker.destroy();
+  });
+
   test('normalizes legacy persisted attribution before attaching it to events', async () => {
     tracker.destroy();
     jest.clearAllMocks();
