@@ -72,6 +72,15 @@ export const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
     'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
 };
 
+/**
+ * The message for a callback outcome, or null for success and unknown values.
+ * Only own keys count, so a query value such as `__proto__` can't reach Object's prototype.
+ */
+export function outcomeErrorMessage(outcome: string, label: string): string | null {
+  if (!Object.prototype.hasOwnProperty.call(OUTCOME_ERRORS, outcome)) return null;
+  return OUTCOME_ERRORS[outcome](label);
+}
+
 /** One entry per outcome parameter, since Facebook and Instagram share one. */
 export const OUTCOME_TARGETS: { label: string; outcomeParam: string }[] = [
   { label: 'X', outcomeParam: 'xConnection' },

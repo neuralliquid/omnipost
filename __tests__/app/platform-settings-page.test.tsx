@@ -72,6 +72,22 @@ describe('Platform Connections page', () => {
     expect(sessionStorage.getItem('omnipost-connect-return')).toBeNull();
   });
 
+  it('keeps the return to onboarding under Strict Mode', async () => {
+    sessionStorage.setItem('omnipost-connect-return', '/onboarding');
+    mockSearch = new URLSearchParams('linkedinConnection=success');
+
+    render(
+      <React.StrictMode>
+        <PlatformSettingsPage />
+      </React.StrictMode>
+    );
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith('/onboarding?linkedinConnection=success')
+    );
+    expect(mockReplace).not.toHaveBeenCalledWith('/settings/platforms');
+  });
+
   it('stays on Platform Connections for a login started there', async () => {
     mockSearch = new URLSearchParams('xConnection=success');
 

@@ -111,6 +111,19 @@ describe('Onboarding page', () => {
       expect(sessionStorage.getItem('omnipost-connect-return')).toBe('/onboarding');
     });
 
+    it("doesn't offer Connect for a platform OmniPost has no app keys for", async () => {
+      mockGet.mockResolvedValue({
+        connections: { linkedin: { connected: false, configured: false, status: 'revoked' } },
+      });
+
+      render(<OnboardingPage />);
+
+      const linkedIn = await screen.findByRole('button', { name: 'Connect LinkedIn' });
+      await waitFor(() => expect(linkedIn).toBeDisabled());
+      expect(linkedIn).toHaveTextContent('Not available yet');
+      expect(screen.getByRole('button', { name: 'Connect X' })).toBeEnabled();
+    });
+
     it('says so when the login could not be started', async () => {
       mockPost.mockRejectedValue(new Error('boom'));
 
@@ -121,6 +134,18 @@ describe('Onboarding page', () => {
         'X login could not be started. Please try again.'
       );
       expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('ignores an outcome value that is not a known one', async () => {
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { ...originalLocation, search: '?linkedinConnection=__proto__', assign },
+      });
+
+      render(<OnboardingPage />);
+
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/onboarding'));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('shows a cancelled login when the platform sends the user back', async () => {

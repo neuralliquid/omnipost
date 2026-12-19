@@ -7,7 +7,7 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { ConfirmDialog } from '@/components/ui/Dialog';
@@ -21,7 +21,7 @@ import { PendingNotice } from '@/components/setup/PendingNotice';
 import type { SetupFeature } from '@/lib/setup/steps';
 import {
   CONNECTABLE,
-  OUTCOME_ERRORS,
+  outcomeErrorMessage,
   OUTCOME_TARGETS,
   isConnectable,
   startPlatformConnect,
@@ -116,7 +116,12 @@ export function PlatformSettingsPage() {
     if (isAuthenticated) void loadConnections();
   }, [isAuthenticated, isLoading, loadConnections, router]);
 
+  // Strict Mode runs effects twice in development; the return path is read once, so the
+  // outcome must be handled once too or the second run would land on Platform Connections.
+  const outcomeHandled = useRef(false);
+
   useEffect(() => {
+    if (outcomeHandled.current) return;
     let handled = false;
     const outcomes = new URLSearchParams();
     for (const { label, outcomeParam } of OUTCOME_TARGETS) {
@@ -127,11 +132,12 @@ export function PlatformSettingsPage() {
       if (outcome === 'success' || outcome === 'connected') {
         track('platform_connected', { platformName: label });
       } else {
-        const message = OUTCOME_ERRORS[outcome];
-        if (message) setOperationError(message(label));
+        const message = outcomeErrorMessage(outcome, label);
+        if (message) setOperationError(message);
       }
     }
     if (!handled) return;
+    outcomeHandled.current = true;
     // A connect started from onboarding goes back there with its outcome.
     const returnTo = takeConnectReturnPath();
     router.replace(returnTo ? `${returnTo}?${outcomes.toString()}` : '/settings/platforms');
