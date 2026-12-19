@@ -362,9 +362,8 @@
   margin: 0 0 1rem 0;
 }
 
-/* Loading & Error States */
-.loadingState,
-.errorState {
+/* Loading State */
+.loadingState {
   text-align: center;
   padding: 3rem 1rem;
 }
@@ -385,18 +384,9 @@
   }
 }
 
-.errorState {
-  color: #dc2626;
-}
-
-.retryButton {
-  margin-top: 1rem;
-  padding: 0.5rem 1rem;
-  background: white;
-  border: 1px solid #fecaca;
-  border-radius: 6px;
-  color: #dc2626;
-  cursor: pointer;
+/* Spacing for the shared ErrorBanner when a row action fails */
+.actionError {
+  margin-bottom: 1rem;
 }
 
 /* Sequence Builder */
