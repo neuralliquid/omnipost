@@ -110,7 +110,11 @@ az webapp config appsettings set \
     TIKTOK_APP_AUDITED="false" \
     TIKTOK_MEDIA_DOMAIN_VERIFIED="false"
 
-# Media uploads for Instagram and TikTok (Create-only container SAS)
+# Media uploads for Instagram and TikTok. On the Celladore deploy, Terraform
+# creates a private container the web app's identity can write to, and the
+# deploy sets MEDIA_STORAGE_CONTAINER_URL, MEDIA_MANAGED_IDENTITY_CLIENT_ID and
+# MEDIA_PUBLIC_BASE_URL=https://<host>/media itself. Elsewhere, a Create-only
+# container SAS with a public container works too:
 az webapp config appsettings set \
   --name nl-dev-omnipost-web \
   --resource-group nl-dev-omnipost-rg \

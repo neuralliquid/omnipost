@@ -398,6 +398,22 @@ jobs:
             echo "::warning::MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault; Mystira Identity sign-in not wired."
           fi
 
+          # Media storage: Terraform tags the account component=media and grants
+          # the web app's user-assigned identity blob access. Files are served
+          # from the app's own address under /media.
+          media_blob_endpoint="$(az storage account list -g "$RESOURCE_GROUP" \
+            --query "[?tags.component=='media'].primaryEndpoints.blob | [0]" -o tsv)"
+          media_identity_client_id="$(az identity list -g "$RESOURCE_GROUP" \
+            --query "[?tags.component=='web-key-vault-identity'].clientId | [0]" -o tsv)"
+          if [ -n "$media_blob_endpoint" ] && [ "$media_blob_endpoint" != "None" ] \
+            && [ -n "$media_identity_client_id" ] && [ "$media_identity_client_id" != "None" ]; then
+            settings+=("MEDIA_STORAGE_CONTAINER_URL=${media_blob_endpoint%/}/media")
+            settings+=("MEDIA_MANAGED_IDENTITY_CLIENT_ID=${media_identity_client_id}")
+            settings+=("MEDIA_PUBLIC_BASE_URL=https://${public_host}/media")
+          else
+            echo "::warning::Media storage account not found; image and video uploads not wired. Run the Terraform apply first."
+          fi
+
           if [ ${#settings[@]} -gt 0 ]; then
             az webapp config appsettings set \
               --name "$APP_NAME" \
