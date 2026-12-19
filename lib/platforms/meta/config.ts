@@ -33,3 +33,13 @@ export function metaGraphVersion(): string {
   const configured = readEnv('META_GRAPH_API_VERSION');
   return /^v\d+\.\d+$/.test(configured) ? configured : 'v24.0';
 }
+
+/**
+ * Facebook Login for Business configuration ID. A Business app that uses Facebook
+ * Login for Business signs people in with a configuration (made under Facebook
+ * Login for Business > Configurations) instead of a list of scopes. Only digits.
+ */
+export function metaLoginConfigId(): string | null {
+  const configured = readEnv('META_LOGIN_CONFIG_ID');
+  return /^\d{5,30}$/.test(configured) ? configured : null;
+}
