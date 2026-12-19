@@ -37,6 +37,7 @@ import {
   saveWorkInProgress,
 } from '@/lib/content/work-in-progress';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { AiAssist } from '@/components/ai/AiAssist';
 import { formatHashtags, parseHashtags } from '@/lib/content/hashtags';
 import styles from '@/styles/ContentCreate.module.css';
 
@@ -625,6 +626,13 @@ export function ContentCreatePage() {
               Enter a title.
             </p>
           )}
+          <AiAssist
+            operation="suggest-title"
+            text={body}
+            label="Suggest a title"
+            emptyHint="Write the body first"
+            onAccept={setTitle}
+          />
         </div>
 
         <div className={styles.fieldGroup}>
@@ -666,6 +674,12 @@ export function ContentCreatePage() {
             {summarizeError}
           </p>
         ) : null}
+        <AiAssist
+          operation="improve-draft"
+          text={body}
+          label="Improve my draft"
+          onAccept={setBody}
+        />
 
         {summary && (
           <div className={styles.summarySection}>
@@ -765,6 +779,16 @@ export function ContentCreatePage() {
                         &quot;...&quot;. Shorten it in step 1 to choose what is kept.
                       </p>
                     )}
+                    {body.length > charLimit && (
+                      <AiAssist
+                        operation="adapt-for-platform"
+                        text={body}
+                        platform={platform.name}
+                        characterLimit={charLimit}
+                        label={`Shorten to fit ${platform.name}`}
+                        onAccept={setBody}
+                      />
+                    )}
 
                     <div className={styles.fieldGroup} style={{ marginBottom: 0 }}>
                       <label htmlFor={`hashtags-${platform.slug}`} className={styles.label}>
@@ -787,6 +811,13 @@ export function ContentCreatePage() {
                         onChange={e => updateHashtags(platform.slug, e.target.value)}
                         // Tidy on leaving the field so what is shown is what will be posted.
                         onBlur={e => updateHashtags(platform.slug, formatHashtags(e.target.value))}
+                      />
+                      <AiAssist
+                        operation="suggest-hashtags"
+                        text={body}
+                        platform={platform.name}
+                        label="Suggest hashtags"
+                        onAccept={suggestion => updateHashtags(platform.slug, suggestion)}
                       />
                       {parseHashtags(platform.hashtags).dropped.length > 0 && (
                         <p id={`hashtags-note-${platform.slug}`} className={styles.fieldHint}>

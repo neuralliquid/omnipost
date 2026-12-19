@@ -155,21 +155,82 @@ export async function gatewayPost<T = unknown>(
   }
 }
 
+interface ResponsesOutputContent {
+  type?: string;
+  text?: string;
+}
+
+interface ResponsesPayload {
+  output_text?: string;
+  output?: Array<{ type?: string; content?: ResponsesOutputContent[] }>;
+  status?: string;
+}
+
+/** Pulls the model's text out of an OpenAI Responses API payload. */
+export function extractResponsesText(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const data = payload as ResponsesPayload;
+  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text;
+  const parts: string[] = [];
+  for (const item of data.output ?? []) {
+    for (const content of item.content ?? []) {
+      if ((content.type === 'output_text' || content.type === 'text') && content.text) {
+        parts.push(content.text);
+      }
+    }
+  }
+  return parts.join('');
+}
+
+export interface GatewayTextRequest {
+  /** System-level guidance for the model. */
+  instructions: string;
+  /** The user-supplied text the model works on. */
+  input: string;
+}
+
 /**
- * Route a text completion/parsing request through the gateway
+ * Ask the gateway for plain text on the Responses API (`instructions` + `input`).
+ *
+ * Sluice's /v1/responses endpoint takes the Responses shape, not chat-completions `messages`.
+ * The reply is reduced to its text so callers never touch the raw payload.
+ */
+export async function gatewayText(
+  request: GatewayTextRequest,
+  options: SluiceRequestOptions = {}
+): Promise<SluiceResponse<string>> {
+  const model = options.model || 'premium';
+  const response = await gatewayPost<unknown>(
+    '/v1/responses',
+    { model, instructions: request.instructions, input: request.input },
+    { ...options, model }
+  );
+  if (!response.success) return { ...response, data: undefined };
+  const text = extractResponsesText(response.data).trim();
+  if (!text) {
+    return { success: false, error: 'The gateway returned an empty reply', statusCode: 502 };
+  }
+  return { ...response, data: text };
+}
+
+/**
+ * Route a chat-style text request through the gateway.
+ *
+ * The first system message becomes the Responses `instructions`; the rest are joined into `input`.
  */
 export async function gatewayCompletion(
   messages: Array<{ role: string; content: string }>,
   options: SluiceRequestOptions = {}
 ): Promise<SluiceResponse> {
-  return gatewayPost(
-    '/v1/responses',
-    {
-      model: options.model || 'gpt-4',
-      messages,
-    },
-    options
-  );
+  const instructions = messages
+    .filter(message => message.role === 'system')
+    .map(message => message.content)
+    .join('\n\n');
+  const input = messages
+    .filter(message => message.role !== 'system')
+    .map(message => message.content)
+    .join('\n\n');
+  return gatewayText({ instructions, input }, options);
 }
 
 /**

@@ -441,3 +441,8 @@
   background-color: var(--color-primary, #4a6491);
   color: white;
 }
+
+.comingSoon {
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}

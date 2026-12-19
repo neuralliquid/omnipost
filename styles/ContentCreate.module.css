@@ -600,7 +600,7 @@
 .truncationWarning {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
-  border-left: 3px solid #b45309;
+  border-left: 3px solid var(--color-warning);
   background: var(--color-bg-tertiary);
   color: var(--color-text-primary);
   font-size: 0.875rem;

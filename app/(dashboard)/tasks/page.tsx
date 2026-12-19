@@ -11,6 +11,8 @@ import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 import { Dialog } from '@/components/ui/Dialog';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
+import { ComingSoonPanel } from '@/components/ui/ComingSoonBadge';
+import { comingSoonFor } from '@/lib/features/maturity';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -272,6 +274,8 @@ export default function TasksPage() {
   const [projects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The service answered 503: it is not switched on, as opposed to a failed request.
+  const [notEnabled, setNotEnabled] = useState(false);
   // When the board was last loaded, so a failed refresh can say how old the shown tasks are.
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -299,6 +303,7 @@ export default function TasksPage() {
       if (!isCurrent()) return;
 
       if (res.status === 503) {
+        setNotEnabled(true);
         setError(data.error ?? 'Task management service is unavailable');
         setTasks([]);
         setLastLoadedAt(null);
@@ -312,6 +317,7 @@ export default function TasksPage() {
 
       setTasks(data.tasks);
       setLastLoadedAt(new Date());
+      setNotEnabled(false);
       setError(null);
     } catch {
       if (!isCurrent()) return;
@@ -371,6 +377,34 @@ export default function TasksPage() {
         <div className={styles.unavailable}>
           <p>Loading tasks...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (notEnabled && tasks.length === 0) {
+    const feature = comingSoonFor('/tasks');
+    return (
+      <div className={styles.container}>
+        <div className={styles.header}>
+          <h1>Task Board</h1>
+        </div>
+        <ComingSoonPanel title="Task board" reason={feature?.reason ?? 'Not available yet.'}>
+          <details>
+            <summary>For administrators</summary>
+            <p>
+              Switch on the <code>baton</code> feature flag and set <code>BATON_MCP_URL</code>, then
+              try again.
+            </p>
+          </details>
+          <button
+            type="button"
+            className={styles.createButton}
+            onClick={() => void retry()}
+            disabled={refreshing}
+          >
+            {refreshing ? 'Checking...' : 'Check again'}
+          </button>
+        </ComingSoonPanel>
       </div>
     );
   }

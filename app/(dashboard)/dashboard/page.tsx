@@ -7,6 +7,8 @@ import { Metadata } from 'next';
 import styles from '@/styles/shared.module.css';
 import dashboardStyles from '@/styles/dashboard.module.css';
 import { DashboardMetrics } from './DashboardMetrics';
+import { GettingStarted } from '@/components/onboarding/GettingStarted';
+import { ComingSoonBadge } from '@/components/ui/ComingSoonBadge';
 
 export const metadata: Metadata = {
   title: 'Performance Dashboard',
@@ -16,6 +18,8 @@ export const metadata: Metadata = {
 export default function PerformanceDashboardPage() {
   return (
     <>
+      <GettingStarted />
+
       <div className={dashboardStyles.dashboardHero}>
         <div>
           <p className={dashboardStyles.eyebrow}>Publishing intelligence</p>
@@ -23,8 +27,8 @@ export default function PerformanceDashboardPage() {
           <p>Monitor engagement, integrations, and platform momentum from one workspace.</p>
         </div>
         <div className={dashboardStyles.heroMeta}>
-          <span>0 platforms reporting</span>
-          <span>No verified activity yet</span>
+          <ComingSoonBadge />
+          <span>Engagement analytics are not available yet</span>
         </div>
       </div>
 
