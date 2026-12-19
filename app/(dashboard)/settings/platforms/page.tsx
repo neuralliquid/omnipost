@@ -19,9 +19,16 @@ import { platformOperationalProfiles } from '@/lib/platforms/operational-profile
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { PendingNotice } from '@/components/setup/PendingNotice';
 import type { SetupFeature } from '@/lib/setup/steps';
+import {
+  CONNECTABLE,
+  OUTCOME_ERRORS,
+  OUTCOME_TARGETS,
+  isConnectable,
+  startPlatformConnect,
+  takeConnectReturnPath,
+  type ConnectablePlatform,
+} from '@/lib/platforms/connect-targets';
 import styles from '@/styles/PlatformSettings.module.css';
-
-type ConnectablePlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
 
 interface PlatformConnection {
   platform: ConnectablePlatform;
@@ -64,79 +71,6 @@ function getIconColorClass(slug: string): string {
 
 const settingsPlatforms = platforms.filter(platform => platform.slug !== 'custom-channel');
 
-interface ConnectableTarget {
-  label: string;
-  connectPath: string;
-  disconnectPath: string;
-  outcomeParam: string;
-  /** What disconnecting does, as the confirmation states it. */
-  disconnectNote: string;
-  /** Other platforms that one authorization connects and disconnects together. */
-  sharedWith?: string;
-}
-
-const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
-  twitter: {
-    label: 'X',
-    connectPath: '/api/platforms/x/connect',
-    disconnectPath: '/api/platforms/x',
-    outcomeParam: 'xConnection',
-    disconnectNote: 'OmniPost will revoke its access at X and remove its stored connection.',
-  },
-  linkedin: {
-    label: 'LinkedIn',
-    connectPath: '/api/platforms/linkedin/connect',
-    disconnectPath: '/api/platforms/linkedin',
-    outcomeParam: 'linkedinConnection',
-    disconnectNote:
-      'OmniPost will remove its stored connection. LinkedIn may not let OmniPost revoke its access from here, so to remove that access fully, remove OmniPost in LinkedIn under Settings > Data privacy > Permitted services.',
-  },
-  facebook: {
-    label: 'Facebook',
-    connectPath: '/api/platforms/meta/connect',
-    disconnectPath: '/api/platforms/meta',
-    outcomeParam: 'metaConnection',
-    disconnectNote:
-      'OmniPost will remove its stored connection. To remove its access at Meta too, remove OmniPost in Facebook under Settings & privacy > Settings > Business integrations.',
-    sharedWith: 'Instagram',
-  },
-  instagram: {
-    label: 'Instagram',
-    connectPath: '/api/platforms/meta/connect',
-    disconnectPath: '/api/platforms/meta',
-    outcomeParam: 'metaConnection',
-    disconnectNote:
-      'OmniPost will remove its stored connection. To remove its access at Meta too, remove OmniPost in Facebook under Settings & privacy > Settings > Business integrations.',
-    sharedWith: 'Facebook',
-  },
-  tiktok: {
-    label: 'TikTok',
-    connectPath: '/api/platforms/tiktok/connect',
-    disconnectPath: '/api/platforms/tiktok',
-    outcomeParam: 'tiktokConnection',
-    disconnectNote: 'OmniPost will revoke its access at TikTok and remove its stored connection.',
-  },
-};
-
-/** Outcome messages, keyed by the value a callback puts in its outcome parameter. */
-const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
-  denied: label => `${label} authorization was cancelled.`,
-  invalid: label => `The ${label} authorization request expired or could not be verified.`,
-  failed: label => `${label} could not be connected. Please try again.`,
-  error: label => `${label} could not be connected. Please try again.`,
-  moved: label => `OmniPost has moved to this address. Choose Connect again to link ${label}.`,
-  no_page: () =>
-    'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
-};
-
-/** One entry per outcome parameter, since Facebook and Instagram share one. */
-const OUTCOME_TARGETS: { label: string; outcomeParam: string }[] = [
-  { label: 'X', outcomeParam: 'xConnection' },
-  { label: 'LinkedIn', outcomeParam: 'linkedinConnection' },
-  { label: 'Meta', outcomeParam: 'metaConnection' },
-  { label: 'TikTok', outcomeParam: 'tiktokConnection' },
-];
-
 const PLATFORM_SETUP_FEATURES: readonly SetupFeature[] = [
   'linkedin',
   'facebook',
@@ -145,12 +79,10 @@ const PLATFORM_SETUP_FEATURES: readonly SetupFeature[] = [
   'media',
 ];
 
-function isConnectable(slug: string): slug is ConnectablePlatform {
-  return Object.prototype.hasOwnProperty.call(CONNECTABLE, slug);
-}
-
 export function PlatformSettingsPage() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  // Setup notes, provider costs and test surfaces are for whoever runs OmniPost, not clients.
+  const isAdmin = user?.role === 'admin';
   const router = useRouter();
   const searchParams = useSearchParams();
   const [connections, setConnections] = useState<PlatformConnectionsResponse['connections']>();
@@ -186,10 +118,12 @@ export function PlatformSettingsPage() {
 
   useEffect(() => {
     let handled = false;
+    const outcomes = new URLSearchParams();
     for (const { label, outcomeParam } of OUTCOME_TARGETS) {
       const outcome = searchParams.get(outcomeParam);
       if (!outcome) continue;
       handled = true;
+      outcomes.set(outcomeParam, outcome);
       if (outcome === 'success' || outcome === 'connected') {
         track('platform_connected', { platformName: label });
       } else {
@@ -197,23 +131,19 @@ export function PlatformSettingsPage() {
         if (message) setOperationError(message(label));
       }
     }
-    if (handled) router.replace('/settings/platforms');
+    if (!handled) return;
+    // A connect started from onboarding goes back there with its outcome.
+    const returnTo = takeConnectReturnPath();
+    router.replace(returnTo ? `${returnTo}?${outcomes.toString()}` : '/settings/platforms');
   }, [router, searchParams, track]);
 
   const handleConnect = useCallback(async (platformSlug: string) => {
     if (!isConnectable(platformSlug)) return;
-    const target = CONNECTABLE[platformSlug];
     setOperationError('');
     try {
-      const response = await apiClient.post<{
-        authorizationUrl: string | null;
-        restartUrl?: string;
-      }>(target.connectPath);
-      const next = response.authorizationUrl ?? response.restartUrl;
-      if (!next) throw new Error(`No ${target.label} authorization URL`);
-      globalThis.location.assign(next);
+      await startPlatformConnect(platformSlug);
     } catch {
-      setOperationError(`${target.label} authorization could not be started.`);
+      setOperationError(`${CONNECTABLE[platformSlug].label} authorization could not be started.`);
     }
   }, []);
 
@@ -264,7 +194,7 @@ export function PlatformSettingsPage() {
         <p>Connect your social media accounts to publish content across platforms.</p>
       </div>
 
-      <PendingNotice features={PLATFORM_SETUP_FEATURES} label="platform setup" />
+      {isAdmin && <PendingNotice features={PLATFORM_SETUP_FEATURES} label="platform setup" />}
 
       {operationError && (
         <div className={styles.mockNotice} role="alert">
@@ -332,7 +262,9 @@ export function PlatformSettingsPage() {
                   {isComingSoon
                     ? 'Coming Soon'
                     : requiresConfiguration
-                      ? 'Configuration Required'
+                      ? isAdmin
+                        ? 'Configuration Required'
+                        : 'Not Available Yet'
                       : requiresReconnect
                         ? 'Reconnect Required'
                         : isConnected
@@ -370,8 +302,16 @@ export function PlatformSettingsPage() {
                 </div>
               )}
 
-              {operationalProfile && (
-                <div className={styles.operationalDetails}>
+              {capacitySignal?.billingState === 'blocked' && (
+                <div className={styles.capacityBlocked} role="status">
+                  <strong>Publishing blocked</strong>
+                  <span>{capacitySignal.message}</span>
+                </div>
+              )}
+
+              {isAdmin && operationalProfile && (
+                <details className={styles.operationalDetails}>
+                  <summary className={styles.detailLabel}>Setup details (admin)</summary>
                   <dl>
                     <div>
                       <dt>Content limit</dt>
@@ -398,19 +338,13 @@ export function PlatformSettingsPage() {
                       <dd>{operationalProfile.balanceSummary}</dd>
                     </div>
                   </dl>
-                  {capacitySignal?.billingState === 'blocked' && (
-                    <div className={styles.capacityBlocked} role="status">
-                      <strong>Publishing blocked</strong>
-                      <span>{capacitySignal.message}</span>
-                    </div>
-                  )}
                   <div className={styles.providerReference}>
                     <a href={operationalProfile.referenceUrl} target="_blank" rel="noreferrer">
                       {operationalProfile.referenceLabel}
                     </a>
                     <span>Verified {operationalProfile.verifiedAt}</span>
                   </div>
-                </div>
+                </details>
               )}
 
               <div className={styles.cardActions}>

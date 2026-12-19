@@ -178,6 +178,14 @@
   padding-top: 0.85rem;
 }
 
+.operationalDetails summary {
+  cursor: pointer;
+}
+
+.operationalDetails[open] summary {
+  margin-bottom: 0.6rem;
+}
+
 .operationalDetails dl {
   display: grid;
   gap: 0.6rem;
