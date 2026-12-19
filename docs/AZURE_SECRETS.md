@@ -118,10 +118,18 @@ az webapp config appsettings set \
     AZURE_MEDIA_CONTAINER_SAS_URL="https://account.blob.core.windows.net/media?sv=...&sig=..." \
     MEDIA_PUBLIC_BASE_URL="https://account.blob.core.windows.net/media"
 
-# LinkedIn connects through OAuth. Store LINKEDIN_CLIENT_ID and
-# LINKEDIN_CLIENT_SECRET through the approved Key Vault interface, and set
-# LINKEDIN_OAUTH_REDIRECT_URI to the deployed callback. LINKEDIN_API_KEY is no
-# longer read.
+# LinkedIn, Meta (Facebook + Instagram) and TikTok connect through OAuth.
+# Add each app's values through the approved Key Vault interface:
+#
+#   LINKEDIN-CLIENT-ID, LINKEDIN-CLIENT-SECRET
+#   META-APP-ID, META-APP-SECRET
+#   TIKTOK-CLIENT-KEY, TIKTOK-CLIENT-SECRET
+#
+# The Celladore deploy workflow wires each pair as Key Vault references
+# (LINKEDIN_CLIENT_ID/SECRET, META_APP_ID/SECRET, TIKTOK_CLIENT_KEY/SECRET)
+# only when both secrets of the pair exist, and sets the matching
+# *_OAUTH_REDIRECT_URI to https://<public host>/api/platforms/<platform>/callback.
+# LINKEDIN_API_KEY is no longer read.
 
 # Twitter/X OAuth application (Gate 3 C1)
 # Add both values through the approved Key Vault interface. Do not paste them

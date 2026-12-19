@@ -361,6 +361,27 @@ jobs:
           else
             echo "::warning::X OAuth secrets are not in Key Vault; X publishing not wired."
           fi
+          if has_secret LINKEDIN-CLIENT-ID && has_secret LINKEDIN-CLIENT-SECRET; then
+            settings+=("LINKEDIN_CLIENT_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/LINKEDIN-CLIENT-ID)")
+            settings+=("LINKEDIN_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/LINKEDIN-CLIENT-SECRET)")
+            settings+=("LINKEDIN_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/linkedin/callback")
+          else
+            echo "::warning::LinkedIn OAuth secrets are not in Key Vault; LinkedIn publishing not wired."
+          fi
+          if has_secret META-APP-ID && has_secret META-APP-SECRET; then
+            settings+=("META_APP_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-ID)")
+            settings+=("META_APP_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-SECRET)")
+            settings+=("META_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/meta/callback")
+          else
+            echo "::warning::Meta app secrets are not in Key Vault; Facebook and Instagram publishing not wired."
+          fi
+          if has_secret TIKTOK-CLIENT-KEY && has_secret TIKTOK-CLIENT-SECRET; then
+            settings+=("TIKTOK_CLIENT_KEY=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/TIKTOK-CLIENT-KEY)")
+            settings+=("TIKTOK_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/TIKTOK-CLIENT-SECRET)")
+            settings+=("TIKTOK_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/tiktok/callback")
+          else
+            echo "::warning::TikTok client secrets are not in Key Vault; TikTok publishing not wired."
+          fi
           if has_secret MYSTIRA-IDENTITY-CLIENT-SECRET; then
             settings+=("MYSTIRA_IDENTITY_ENABLED=true")
             settings+=("MYSTIRA_IDENTITY_ISSUER_URL=${MYSTIRA_IDENTITY_ISSUER_URL}")
