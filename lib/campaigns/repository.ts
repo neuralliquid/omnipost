@@ -1,13 +1,14 @@
-import { randomUUID } from 'node:crypto';
 import type { CampaignVersion, Prisma, PrismaClient } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { recordAnalyticsEvents } from '@/lib/analytics/repository';
 import type { ScheduledJob } from '@/lib/scheduler/types';
 import type { Campaign } from '@/types/campaign';
 import {
+  adaptationLinkToken,
   adaptationTrackedLink,
   resolveTrackedLinkPlaceholder,
   TRACKED_LINK_PLACEHOLDER,
+  type TrackedLink,
 } from './tracked-links';
 import {
   campaignContentHash,
@@ -353,13 +354,15 @@ export async function recordAttributionLinks(input: {
         continue;
       }
 
+      // The stored token is the one the post's link carries, in the shared
+      // 16-character format the landing site keeps, not the source file's label.
       const { trackingToken: _canonicalToken, ...attribution } = link;
       const created = await transaction.attributionLink.create({
         data: {
           campaignId: campaign.id,
           campaignVersionId: version.id,
           ...attribution,
-          trackingToken: `mtk_${randomUUID().replaceAll('-', '')}`,
+          trackingToken: adaptationLinkToken(version.id, link.variantId),
         },
       });
       recordedLinks.push(created);
@@ -412,8 +415,9 @@ export async function assertApprovedForQueue(input: {
     );
   }
 
-  const trackedLink = adaptationTrackedLink(snapshot, adaptation);
-  if (adaptation.content.includes(TRACKED_LINK_PLACEHOLDER) && !trackedLink) {
+  const trackedLink = adaptationTrackedLink(snapshot, adaptation, version.id);
+  const carriesLink = adaptation.content.includes(TRACKED_LINK_PLACEHOLDER);
+  if (carriesLink && !trackedLink) {
     throw new CampaignPersistenceError(
       'CAMPAIGN_TRACKING_REQUIRED',
       'Add a landing URL and UTM campaign to the campaign before queueing a post with a tracked link'
@@ -436,6 +440,17 @@ export async function assertApprovedForQueue(input: {
     );
   }
 
+  if (carriesLink && trackedLink) {
+    await ensurePostAttributionLink(client, {
+      campaignRowId: campaign.id,
+      versionId: version.id,
+      contentId: input.contentId,
+      variantId: adaptation.variantId,
+      platformId: adaptation.platformId,
+      link: trackedLink,
+    });
+  }
+
   return {
     campaignRowId: campaign.id,
     versionId: version.id,
@@ -447,6 +462,53 @@ export async function assertApprovedForQueue(input: {
       mentions: adaptation.mentions,
     },
   };
+}
+
+/**
+ * Records the attribution link for a post when it is queued, so the token in the
+ * post's link can be traced back to the post. Queueing the same post again reuses
+ * the record. A record already made for this version from a campaign file is kept.
+ */
+async function ensurePostAttributionLink(
+  client: PrismaClient,
+  input: {
+    campaignRowId: string;
+    versionId: string;
+    contentId: string;
+    variantId: string;
+    platformId: string;
+    link: TrackedLink;
+  }
+): Promise<void> {
+  const key = { campaignVersionId: input.versionId, variantId: input.variantId };
+  const existing = await client.attributionLink.findUnique({
+    where: { campaignVersionId_variantId: key },
+  });
+  if (existing) return;
+  try {
+    await client.attributionLink.create({
+      data: {
+        campaignId: input.campaignRowId,
+        campaignVersionId: input.versionId,
+        contentId: input.contentId,
+        variantId: input.variantId,
+        platformId: input.platformId,
+        trackingToken: input.link.token,
+        utmId: `utm_${input.link.campaign.replace(/[^a-z0-9_]+/g, '_')}`,
+        utmSource: input.link.source,
+        utmMedium: input.link.medium,
+        utmCampaign: input.link.campaign,
+        utmContent: input.link.content,
+      },
+    });
+  } catch (error) {
+    // Two queue requests for the same post can race; the other one recorded it.
+    if ((error as { code?: string } | null)?.code !== 'P2002') throw error;
+    const recorded = await client.attributionLink.findUnique({
+      where: { campaignVersionId_variantId: key },
+    });
+    if (!recorded) throw error;
+  }
 }
 
 export async function recordAiGeneration(input: {

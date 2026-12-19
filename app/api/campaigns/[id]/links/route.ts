@@ -22,7 +22,7 @@ export const GET = withRateLimit(
     const { id } = await (context as RouteParams).params;
 
     try {
-      const { campaign, version } = await getCampaign(userId, id);
+      const { campaign, version, versionId } = await getCampaign(userId, id);
       if (!campaign.tracking) {
         return NextResponse.json(
           {
@@ -39,7 +39,7 @@ export const GET = withRateLimit(
 
       const posts = campaign.contentItems.flatMap(content =>
         content.adaptations.map(adaptation => {
-          const link = adaptationTrackedLink(campaign, adaptation);
+          const link = adaptationTrackedLink(campaign, adaptation, versionId);
           return {
             contentId: content.id,
             title: content.title,

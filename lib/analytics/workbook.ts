@@ -1,5 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
+import { adaptationLinkContent } from '@/lib/campaigns/tracked-links';
+import { isAcceptedCampaignToken } from '@/lib/campaigns/token-format';
 
 export class AnalyticsWorkbookError extends Error {
   constructor(
@@ -170,13 +172,14 @@ export async function buildCampaignWorkbook(
   );
   const malformedLinks = currentAttributionLinks.filter(
     link =>
-      !/^mtk_[a-z0-9_]+$/.test(link.trackingToken) ||
+      !isAcceptedCampaignToken(link.trackingToken) ||
       !/^utm_[a-z0-9_]+$/.test(link.utmId) ||
       !link.utmSource ||
       !link.utmMedium ||
       !link.utmCampaign ||
       !link.utmContent ||
-      link.utmContent !== link.variantId
+      (link.utmContent !== link.variantId &&
+        link.utmContent !== adaptationLinkContent(link.platformId, link.variantId))
   );
   const currentLinksByToken = new Map(
     currentAttributionLinks.map(link => [link.trackingToken, link] as const)

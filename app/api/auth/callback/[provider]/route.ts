@@ -19,6 +19,7 @@ import {
   handleAuthCallback,
   initiateExternalAuth,
 } from '../../../../../lib/auth/identity-provider';
+import { isAcceptedCampaignToken } from '../../../../../lib/campaigns/token-format';
 import { prisma } from '../../../../../lib/db/prisma';
 import { recordAnalyticsEvents } from '../../../../../lib/analytics/repository';
 
@@ -29,7 +30,7 @@ function isValidCampaignToken(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.length <= MAX_CAMPAIGN_TOKEN_LENGTH &&
-    /^mtk_[a-z0-9_]+$/.test(value)
+    isAcceptedCampaignToken(value)
   );
 }
 

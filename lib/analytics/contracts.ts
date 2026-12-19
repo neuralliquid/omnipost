@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isAcceptedCampaignToken } from '@/lib/campaigns/token-format';
 import { AnalyticsEvents } from './events';
 import type { AnalyticsEventName } from './events';
 
@@ -26,7 +27,7 @@ export const analyticsPropertiesSchema = z
     campaignToken: z
       .string()
       .max(128)
-      .regex(/^mtk_[a-z0-9_]+$/)
+      .refine(isAcceptedCampaignToken, 'Invalid campaign token')
       .optional(),
     utmSource: optionalBoundedText(128),
     utmMedium: optionalBoundedText(128),
