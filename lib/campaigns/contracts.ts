@@ -136,7 +136,7 @@ export const campaignSnapshotSchema: z.ZodType<Campaign> = z
         scheduledPosts: z.number().int().nonnegative(),
         failedPosts: z.number().int().nonnegative(),
         totalEngagement: z.number().nonnegative(),
-        platformMetrics: z.record(platformEngagementSchema),
+        platformMetrics: z.record(z.string(), platformEngagementSchema),
       })
       .strict(),
     createdAt: z.string().datetime(),
@@ -170,7 +170,7 @@ export const approvalSchema = z
 
 const hashSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const evidenceSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine(value => JSON.stringify(value).length <= 50_000, 'Evidence is too large');
 
 export const campaignEventSchema = z.discriminatedUnion('type', [

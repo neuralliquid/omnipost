@@ -45,7 +45,7 @@ const createInteractionSchema = z.object({
     .min(1, 'Description is required')
     .max(5000, 'Description must be at most 5000 characters')
     .transform(sanitizeText),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 interface RouteParams {
@@ -112,7 +112,7 @@ export const POST = withErrorHandling(async (request: Request, { params }: Route
   // Validate with Zod
   const parseResult = createInteractionSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));

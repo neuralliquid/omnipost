@@ -51,13 +51,11 @@ const PlatformInputSchema = z.object({
     .min(1, 'Platform name is required')
     .transform(s => sanitizeText(s.trim())),
   type: z.enum(['social', 'blog', 'newsletter', 'video', 'podcast', 'custom'], {
-    errorMap: () => ({
-      message: 'Platform type must be one of: social, blog, newsletter, video, podcast, custom',
-    }),
+    error: 'Platform type must be one of: social, blog, newsletter, video, podcast, custom',
   }),
   enabled: z.boolean().optional().default(true),
   config: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .transform(c =>
       c ? Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v])) : undefined

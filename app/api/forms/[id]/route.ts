@@ -46,7 +46,7 @@ const updateFormSchema = z
       })
       .passthrough()
       .optional(),
-    integrations: z.record(z.unknown()).optional(),
+    integrations: z.record(z.string(), z.unknown()).optional(),
     tags: z.array(z.string()).optional(),
   })
   .strict();
@@ -128,7 +128,7 @@ export const PATCH = withErrorHandling(async (request: Request, { params }: Rout
     return NextResponse.json(
       {
         error: 'Validation failed',
-        details: parseResult.error.errors.map(e => ({
+        details: parseResult.error.issues.map(e => ({
           path: e.path.join('.'),
           message: e.message,
         })),

@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       return new Response(
         JSON.stringify({
           error: 'Invalid render request envelope',
-          details: parseResult.error.errors,
+          details: parseResult.error.issues,
         }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );

@@ -21,7 +21,7 @@ const bulkOperationSchema = z.object({
     .array(z.string().min(1))
     .min(1, 'leadIds must be a non-empty array')
     .max(100, 'Maximum 100 leads per bulk operation'),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
@@ -43,7 +43,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   // Validate with Zod
   const parseResult = bulkOperationSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));

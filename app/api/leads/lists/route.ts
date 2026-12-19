@@ -29,7 +29,7 @@ const createListSchema = z.object({
     .transform(sanitizeText)
     .optional(),
   type: z.enum(['static', 'dynamic']),
-  filter: z.record(z.unknown()).optional(),
+  filter: z.record(z.string(), z.unknown()).optional(),
   leadIds: z.array(z.string()).optional(),
 });
 
@@ -77,7 +77,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   // Validate with Zod
   const parseResult = createListSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));
