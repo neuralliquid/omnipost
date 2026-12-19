@@ -17,13 +17,17 @@ export function safeNextPath(raw: string | null | undefined): string {
     return DEFAULT_POST_LOGIN_PATH;
   }
   // Belt and braces: whatever the string looks like, it must parse as a path on our own origin.
+  let pathname: string;
   try {
-    if (new URL(raw, PARSE_BASE).origin !== PARSE_BASE) return DEFAULT_POST_LOGIN_PATH;
+    const parsed = new URL(raw, PARSE_BASE);
+    if (parsed.origin !== PARSE_BASE) return DEFAULT_POST_LOGIN_PATH;
+    pathname = parsed.pathname;
   } catch {
     return DEFAULT_POST_LOGIN_PATH;
   }
   // The login and signup pages would bounce an authenticated user straight back to themselves.
-  if (/^\/(login|signup)(\/|\?|$)/.test(raw)) {
+  // Judge the resolved path, not the raw string: `/login#x` and `/a/../login` both land on /login.
+  if (/^\/(login|signup)(\/|$)/.test(pathname)) {
     return DEFAULT_POST_LOGIN_PATH;
   }
   return raw;
