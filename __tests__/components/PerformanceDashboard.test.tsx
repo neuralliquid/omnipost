@@ -1,12 +1,17 @@
 import { render, screen } from '@testing-library/react';
 import PerformanceDashboardPage from '../../app/(dashboard)/dashboard/page';
 
+// The Getting started panel has its own tests and needs an auth provider and network.
+jest.mock('../../components/onboarding/GettingStarted', () => ({
+  GettingStarted: () => null,
+}));
+
 describe('PerformanceDashboardPage', () => {
   test('shows an honest empty state until verified provider telemetry exists', () => {
     render(<PerformanceDashboardPage />);
 
-    expect(screen.getByText('0 platforms reporting')).toBeInTheDocument();
-    expect(screen.getByText('No verified activity yet')).toBeInTheDocument();
+    expect(screen.getByText('Engagement analytics are not available yet')).toBeInTheDocument();
+    expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0);
     expect(screen.getByLabelText('No verified engagement data')).toHaveTextContent('—');
     expect(screen.getByText('No verified engagement data yet')).toBeInTheDocument();
     expect(screen.getByText('No provider telemetry is ingested')).toBeInTheDocument();

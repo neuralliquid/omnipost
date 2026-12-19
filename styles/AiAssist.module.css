@@ -1,0 +1,97 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin: var(--spacing-sm) 0;
+}
+
+.button,
+.accept,
+.dismiss {
+  min-height: 2.25rem;
+  padding: 0.35rem var(--spacing-md);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.button {
+  align-self: flex-start;
+  border: 1px solid var(--color-primary);
+  background-color: var(--color-primary-50);
+  color: var(--color-primary);
+}
+
+.button:disabled {
+  border-color: var(--color-border);
+  background-color: var(--color-bg-disabled);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+}
+
+.button:focus-visible,
+.accept:focus-visible,
+.dismiss:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.sparkle {
+  font-size: 0.9em;
+}
+
+.suggestion {
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-text-body);
+}
+
+.suggestionLabel {
+  margin: 0 0 var(--spacing-xs);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.suggestionText {
+  margin: 0 0 var(--spacing-sm);
+  white-space: pre-wrap;
+  line-height: var(--line-height-relaxed);
+}
+
+.actions {
+  display: flex;
+  gap: var(--spacing-sm);
+}
+
+.accept {
+  border: 1px solid var(--color-primary);
+  background-color: var(--color-primary-strong, var(--color-primary));
+  color: var(--color-text-inverse);
+}
+
+.dismiss {
+  border: 1px solid var(--color-border);
+  background-color: transparent;
+  color: var(--color-text-body);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-error-text, var(--color-error));
+  font-size: var(--font-size-sm);
+}
+
+.setup {
+  margin: var(--spacing-sm) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.setup a {
+  color: var(--color-primary);
+}

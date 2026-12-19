@@ -33,6 +33,7 @@ export type SetupFeature =
   | 'instagram'
   | 'tiktok'
   | 'ai-import'
+  | 'ai-assist'
   | 'media'
   | 'paid-ads'
   | 'outreach';
@@ -104,12 +105,12 @@ export const SETUP_STEPS: readonly SetupStepDefinition[] = [
     id: 'ai-import',
     title: 'Connect OmniPost to the Sluice AI gateway',
     owner: 'admin',
-    why: 'Import campaign with AI sends your plan through Sluice to turn it into a draft campaign.',
+    why: 'AI suggestions (improve a draft, adapt it for a platform, suggest hashtags and series outlines) and Import campaign with AI all go through Sluice. You always review a suggestion before it is used.',
     steps: [
-      'Set SLUICE_GATEWAY_URL to the Sluice address and SLUICE_API_KEY to a Sluice key, then redeploy.',
-      'Optionally set SLUICE_CAMPAIGN_IMPORT_MODEL to a Sluice model alias. The default is "premium".',
+      'Set SLUICE_GATEWAY_URL to the Sluice address and SLUICE_API_KEY to a Sluice key, then redeploy. On the Celladore deploy, add the key to Key Vault as the secret omnipost-sluice-api-key and the deploy sets both for you.',
+      'Optionally set SLUICE_CAMPAIGN_IMPORT_MODEL and SLUICE_ASSIST_MODEL to Sluice model aliases. The default is "premium".',
     ],
-    features: ['ai-import'],
+    features: ['ai-import', 'ai-assist'],
   },
   {
     id: 'media-storage',

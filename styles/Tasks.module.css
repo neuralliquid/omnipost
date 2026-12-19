@@ -213,12 +213,12 @@
 
 .priorityMedium {
   background: var(--color-warning-light);
-  color: #92400e;
+  color: var(--color-text-body);
 }
 
 .priorityHigh {
-  background: #fed7aa;
-  color: #c2410c;
+  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 .priorityCritical {

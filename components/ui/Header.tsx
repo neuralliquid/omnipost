@@ -8,6 +8,8 @@ import { NavigationItem, siteConfig } from '../../data/siteConfig';
 import { useAuth } from '../providers/AuthProvider';
 import ProductStatus from './ProductStatus';
 import CommandPalette from './CommandPalette';
+import { ComingSoonBadge } from './ComingSoonBadge';
+import { comingSoonFor } from '@/lib/features/maturity';
 
 type ThemeMode = 'light' | 'dark';
 
@@ -215,6 +217,9 @@ const Header: React.FC = () => {
                               onClick={() => setMenuOpen(false)}
                             >
                               {child.name}
+                              {comingSoonFor(child.path) && (
+                                <ComingSoonBadge className={styles.comingSoon} />
+                              )}
                             </Link>
                           </li>
                         ))}
@@ -227,6 +232,9 @@ const Header: React.FC = () => {
                       onClick={() => setMenuOpen(false)}
                     >
                       {item.name}
+                      {comingSoonFor(item.path) && (
+                        <ComingSoonBadge className={styles.comingSoon} />
+                      )}
                     </Link>
                   )}
                 </li>

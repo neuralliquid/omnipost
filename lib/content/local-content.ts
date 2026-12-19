@@ -166,6 +166,25 @@ export function loadStoredContent(ownerId?: string | null): StoredContent[] {
   return [...owned, ...tabOnly.filter(item => !ownedIds.has(item.id))].sort(byNewestFirst);
 }
 
+/**
+ * False when this browser blocks the storage the content list lives in. `loadStoredContent`
+ * returns [] in that case, which is indistinguishable from "nothing saved", so anything that
+ * counts content must ask this first rather than report zero.
+ */
+export function canReadStoredContent(): boolean {
+  if (globalThis.window === undefined) return false;
+  try {
+    const local = getStorage('local');
+    const session = getStorage('session');
+    if (!local || !session) return false;
+    local.getItem(CONTENT_STORAGE_KEY);
+    session.getItem(CONTENT_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Returns false when the browser refused to store an item (blocked storage, quota). */
 export function saveStoredContent(items: StoredContent[], ownerId?: string | null): boolean {
   if (globalThis.window === undefined) return false;

@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback } from 'react';
 import { Button, FormField } from '@/components/ui';
+import { AiAssist } from '@/components/ai/AiAssist';
 import { platforms } from '@/lib/config/platforms';
 import { PlatformAdaptation, defaultPlatformAdaptation } from '@/types/series';
 import styles from '@/styles/Series.module.css';
@@ -206,6 +207,18 @@ const SeriesForm: React.FC<SeriesFormProps> = ({ onAddSeries, initialData, isEdi
         hint="Help readers understand what they'll learn"
         rows={4}
         disabled={isSubmitting}
+      />
+      <AiAssist
+        operation="series-outline"
+        text={[formData.title, formData.description].filter(Boolean).join('\n')}
+        label="Outline the series"
+        emptyHint="Add a title or description first"
+        onAccept={outline =>
+          setFormData(prev => ({
+            ...prev,
+            description: prev.description ? `${prev.description}\n\n${outline}` : outline,
+          }))
+        }
       />
 
       <div className={styles.formRow}>

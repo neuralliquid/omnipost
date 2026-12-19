@@ -7,12 +7,12 @@
 .pageHeader h1 {
   margin: 0;
   font-size: 2rem;
-  color: #2c3e50;
+  color: var(--color-text-heading);
 }
 
 .pageHeader p {
   margin: 0.5rem 0 0;
-  color: #666;
+  color: var(--color-text-secondary);
   font-size: 1rem;
 }
 
@@ -24,8 +24,8 @@
 }
 
 .platformCard {
-  background-color: #fff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 1.5rem;
   display: flex;
@@ -39,11 +39,11 @@
 }
 
 .platformCardConnected {
-  border-color: #38a169;
+  border-color: var(--color-success);
 }
 
 .platformCardComingSoon {
-  background-color: #f7fafc;
+  background-color: var(--color-bg-secondary);
 }
 
 .cardTop {
@@ -61,7 +61,7 @@
   justify-content: center;
   font-size: 1.5rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--color-text-inverse);
   flex-shrink: 0;
 }
 
@@ -88,13 +88,13 @@
 .platformInfo h3 {
   margin: 0;
   font-size: 1.1rem;
-  color: #2c3e50;
+  color: var(--color-text-heading);
 }
 
 .platformDescription {
   margin: 0.25rem 0 0;
   font-size: 0.85rem;
-  color: #718096;
+  color: var(--color-text-secondary);
 }
 
 .statusBadge {
@@ -108,18 +108,18 @@
 }
 
 .statusConnected {
-  background-color: #c6f6d5;
-  color: #22543d;
+  background-color: var(--color-success-bg);
+  color: var(--color-success-dark);
 }
 
 .statusDisconnected {
-  background-color: #fed7d7;
-  color: #9b2c2c;
+  background-color: var(--color-error-bg);
+  color: var(--color-error-text);
 }
 
 .statusComingSoon {
-  background-color: #edf2f7;
-  color: #4a5568;
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
 }
 
 .statusDot {
@@ -129,27 +129,27 @@
 }
 
 .statusDotConnected {
-  background-color: #38a169;
+  background-color: var(--color-success);
 }
 
 .statusDotDisconnected {
-  background-color: #e53e3e;
+  background-color: var(--color-error);
 }
 
 .statusDotComingSoon {
-  background-color: #718096;
+  background-color: var(--color-text-secondary);
 }
 
 .connectedInfo {
-  background-color: #f7fafc;
+  background-color: var(--color-bg-secondary);
   border-radius: 8px;
   padding: 0.75rem;
   font-size: 0.85rem;
-  color: #4a5568;
+  color: var(--color-text-secondary);
 }
 
 .connectedInfo strong {
-  color: #2d3748;
+  color: var(--color-text-heading);
 }
 
 .capabilities {
@@ -160,21 +160,21 @@
 
 .detailLabel {
   margin-bottom: 0.4rem;
-  color: #4a5568;
+  color: var(--color-text-secondary);
   font-size: 0.75rem;
   font-weight: 600;
 }
 
 .capabilityTag {
-  background-color: #edf2f7;
-  color: #4a5568;
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
   font-size: 0.75rem;
 }
 
 .operationalDetails {
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--color-border);
   padding-top: 0.85rem;
 }
 
@@ -192,13 +192,13 @@
 }
 
 .operationalDetails dt {
-  color: #4a5568;
+  color: var(--color-text-secondary);
   font-weight: 600;
 }
 
 .operationalDetails dd {
   margin: 0;
-  color: #2d3748;
+  color: var(--color-text-heading);
   line-height: 1.4;
 }
 
@@ -206,11 +206,11 @@
   display: grid;
   gap: 0.2rem;
   margin-top: 0.85rem;
-  border: 1px solid #f6ad55;
+  border: 1px solid var(--color-warning);
   border-radius: 8px;
-  background: #fffaf0;
+  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
   padding: 0.75rem;
-  color: #9c4221;
+  color: var(--color-text-body);
   font-size: 0.78rem;
 }
 
@@ -224,11 +224,11 @@
 }
 
 .providerReference a {
-  color: #2b6cb0;
+  color: var(--color-primary);
 }
 
 .providerReference span {
-  color: #718096;
+  color: var(--color-text-secondary);
 }
 
 .cardActions {
@@ -247,12 +247,12 @@
 }
 
 .connectButtonPrimary {
-  background-color: #4a6491;
-  color: #fff;
+  background-color: var(--color-primary);
+  color: var(--color-text-inverse);
 }
 
 .connectButtonPrimary:hover {
-  background-color: #3a5280;
+  background-color: var(--color-primary-dark);
 }
 
 .connectButton:disabled {
@@ -262,17 +262,17 @@
 
 .connectButtonPrimary:disabled,
 .connectButtonPrimary:disabled:hover {
-  background-color: #a0aec0;
+  background-color: var(--color-bg-disabled);
 }
 
 .connectButtonDanger {
-  background-color: #fff;
-  color: #e53e3e;
-  border: 1px solid #e53e3e;
+  background-color: var(--color-bg-card);
+  color: var(--color-error-text);
+  border: 1px solid var(--color-error);
 }
 
 .connectButtonDanger:hover {
-  background-color: #fff5f5;
+  background-color: var(--color-error-bg);
 }
 
 /* Modal overlay */
@@ -288,7 +288,7 @@
 }
 
 .modal {
-  background-color: #fff;
+  background-color: var(--color-bg-card);
   border-radius: 12px;
   padding: 2rem;
   width: 100%;
@@ -299,12 +299,12 @@
 .modal h2 {
   margin: 0 0 0.5rem;
   font-size: 1.3rem;
-  color: #2c3e50;
+  color: var(--color-text-heading);
 }
 
 .modal p {
   margin: 0 0 1.5rem;
-  color: #718096;
+  color: var(--color-text-secondary);
   font-size: 0.9rem;
 }
 
@@ -317,32 +317,32 @@
   margin-bottom: 0.5rem;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #4a5568;
+  color: var(--color-text-secondary);
 }
 
 .inputGroup input {
   width: 100%;
   padding: 0.6rem 0.75rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   font-size: 0.9rem;
-  color: #2d3748;
+  color: var(--color-text-heading);
   box-sizing: border-box;
 }
 
 .inputGroup input:focus {
   outline: none;
-  border-color: #4a6491;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(74, 100, 145, 0.15);
 }
 
 .mockNotice {
-  background-color: #fffbeb;
-  border: 1px solid #fbbf24;
+  background-color: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
+  border: 1px solid var(--color-warning);
   border-radius: 8px;
   padding: 0.75rem;
   font-size: 0.8rem;
-  color: #92400e;
+  color: var(--color-text-body);
   margin-bottom: 1rem;
 }
 
@@ -354,31 +354,31 @@
 
 .modalButtonCancel {
   padding: 0.6rem 1.2rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background-color: #fff;
-  color: #4a5568;
+  background-color: var(--color-bg-card);
+  color: var(--color-text-secondary);
   font-size: 0.9rem;
   cursor: pointer;
 }
 
 .modalButtonCancel:hover {
-  background-color: #f7fafc;
+  background-color: var(--color-bg-secondary);
 }
 
 .modalButtonSubmit {
   padding: 0.6rem 1.2rem;
   border: none;
   border-radius: 8px;
-  background-color: #4a6491;
-  color: #fff;
+  background-color: var(--color-primary);
+  color: var(--color-text-inverse);
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .modalButtonSubmit:hover {
-  background-color: #3a5280;
+  background-color: var(--color-primary-dark);
 }
 
 .modalButtonSubmit:disabled {
@@ -389,7 +389,7 @@
 /* Confirm dialog */
 .confirmText {
   margin: 0 0 1.5rem;
-  color: #4a5568;
+  color: var(--color-text-secondary);
   font-size: 0.95rem;
 }
 
@@ -397,15 +397,15 @@
   padding: 0.6rem 1.2rem;
   border: none;
   border-radius: 8px;
-  background-color: #e53e3e;
-  color: #fff;
+  background-color: var(--color-error);
+  color: var(--color-text-inverse);
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .modalButtonDanger:hover {
-  background-color: #c53030;
+  background-color: var(--color-error);
 }
 
 /* Settings hub */
@@ -416,8 +416,8 @@
 }
 
 .settingsCard {
-  background-color: #fff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 1.5rem;
   text-decoration: none;
@@ -432,19 +432,19 @@
 
 .settingsCard:hover {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  border-color: #4a6491;
+  border-color: var(--color-primary);
 }
 
 .settingsCard h3 {
   margin: 0;
   font-size: 1.1rem;
-  color: #2c3e50;
+  color: var(--color-text-heading);
 }
 
 .settingsCard p {
   margin: 0;
   font-size: 0.9rem;
-  color: #718096;
+  color: var(--color-text-secondary);
 }
 
 .settingsCardDisabled {
@@ -454,13 +454,13 @@
 
 .settingsCardDisabled:hover {
   box-shadow: none;
-  border-color: #e2e8f0;
+  border-color: var(--color-border);
 }
 
 .comingSoon {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #a0aec0;
+  color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }

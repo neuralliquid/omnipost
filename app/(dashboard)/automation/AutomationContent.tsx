@@ -13,6 +13,8 @@ import ConclusionSection from '@/components/automation/ConclusionSection';
 import NavigationLinks from '@/components/ui/NavigationLinks';
 import { useAutomationTools } from '@/hooks/useAutomationTools';
 import { AutomationTool } from '@/types/automation';
+import { ComingSoonBadge } from '@/components/ui/ComingSoonBadge';
+import { comingSoonFor } from '@/lib/features/maturity';
 import styles from '@/styles/Automation.module.css';
 
 interface AutomationContentProps {
@@ -44,7 +46,10 @@ export default function AutomationContent({ initialTools, initialError }: Automa
       <div className={styles.container}>
         <div className={styles.section}>
           <div className={styles.automation}>
-            <h2>Workflow Automation Opportunities</h2>
+            <h2>
+              Workflow Automation Opportunities <ComingSoonBadge />
+            </h2>
+            <p role="note">{comingSoonFor('/automation')?.reason}</p>
             <p>
               Leverage your system architecture expertise to automate repetitive tasks in your
               content workflow, improving efficiency and consistency.
