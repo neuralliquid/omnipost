@@ -13,6 +13,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { apiClient } from '@/lib/api-client';
 import { platforms as platformCatalog } from '@/lib/config/platforms';
+import {
+  CONNECTABLE,
+  outcomeErrorMessage,
+  OUTCOME_TARGETS,
+  isConnectable,
+  startPlatformConnect,
+} from '@/lib/platforms/connect-targets';
 import styles from '@/styles/Onboarding.module.css';
 
 interface Platform {
@@ -21,6 +28,8 @@ interface Platform {
   icon: string;
   connected: boolean;
   comingSoon: boolean;
+  /** False when OmniPost has no app keys for the platform, so its login can't start. */
+  available: boolean;
 }
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -38,6 +47,7 @@ const INITIAL_PLATFORMS: Platform[] = platformCatalog
     icon: PLATFORM_ICONS[platform.slug] ?? platform.name.charAt(0),
     connected: false,
     comingSoon: Boolean(platform.comingSoon),
+    available: true,
   }));
 
 const TOTAL_STEPS = 3;
@@ -45,9 +55,11 @@ const TOTAL_STEPS = 3;
 function StepConnectPlatforms({
   platforms,
   onToggleConnect,
+  error,
 }: {
   readonly platforms: Platform[];
   readonly onToggleConnect: (id: string) => void;
+  readonly error?: string;
 }) {
   return (
     <>
@@ -55,6 +67,11 @@ function StepConnectPlatforms({
       <p className={styles.stepDescription}>
         Choose the platforms where you want to publish your content.
       </p>
+      {error && (
+        <p className={styles.connectError} role="alert">
+          {error}
+        </p>
+      )}
       <div className={styles.platformGrid}>
         {platforms.map(platform => (
           <button
@@ -64,12 +81,14 @@ function StepConnectPlatforms({
             onClick={() => onToggleConnect(platform.id)}
             aria-label={`Connect ${platform.name}`}
             aria-pressed={platform.connected}
-            disabled={platform.comingSoon}
+            disabled={platform.comingSoon || !platform.available}
           >
             <span className={styles.platformIcon}>{platform.icon}</span>
             <span className={styles.platformName}>{platform.name}</span>
             {platform.comingSoon ? (
               <span className={styles.platformStatus}>Coming Soon</span>
+            ) : !platform.available ? (
+              <span className={styles.platformStatus}>Not available yet</span>
             ) : platform.connected ? (
               <span className={styles.platformStatus}>Connected</span>
             ) : (
@@ -184,6 +203,21 @@ export default function OnboardingPage() {
   const [platforms, setPlatforms] = useState<Platform[]>(INITIAL_PLATFORMS);
   const [postContent, setPostContent] = useState('');
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
+  const [connectError, setConnectError] = useState('');
+
+  // A platform login sends the browser back here with its outcome in the query string.
+  useEffect(() => {
+    const params = new URLSearchParams(globalThis.location?.search ?? '');
+    let handled = false;
+    for (const { label, outcomeParam } of OUTCOME_TARGETS) {
+      const outcome = params.get(outcomeParam);
+      if (!outcome) continue;
+      handled = true;
+      const message = outcomeErrorMessage(outcome, label);
+      if (message) setConnectError(message);
+    }
+    if (handled) router.replace('/onboarding');
+  }, [router]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -202,7 +236,11 @@ export default function OnboardingPage() {
           );
         };
         setPlatforms(current =>
-          current.map(platform => ({ ...platform, connected: isReady(platform.id) }))
+          current.map(platform => ({
+            ...platform,
+            connected: isReady(platform.id),
+            available: response.connections[platform.id]?.configured !== false,
+          }))
         );
         // Keep every restored choice whose platform is ready to publish.
         setSelectedPlatforms(current => new Set([...current].filter(isReady)));
@@ -241,8 +279,16 @@ export default function OnboardingPage() {
 
   const handleToggleConnect = (platformId: string) => {
     const platform = platforms.find(item => item.id === platformId);
-    if (!platform || platform.comingSoon || platform.connected) return;
-    router.push('/settings/platforms');
+    if (!platform || platform.comingSoon || platform.connected || !platform.available) return;
+    if (!isConnectable(platformId)) return;
+    setConnectError('');
+    // Keep the onboarding step so the user lands back on it after the platform's login.
+    saveProgress(step);
+    startPlatformConnect(platformId, { returnTo: '/onboarding' }).catch(() => {
+      setConnectError(
+        `${CONNECTABLE[platformId].label} login could not be started. Please try again.`
+      );
+    });
   };
 
   const handleTogglePlatform = (platformId: string) => {
@@ -325,7 +371,11 @@ export default function OnboardingPage() {
           <ProgressIndicator currentStep={step} />
 
           {step === 1 && (
-            <StepConnectPlatforms platforms={platforms} onToggleConnect={handleToggleConnect} />
+            <StepConnectPlatforms
+              platforms={platforms}
+              onToggleConnect={handleToggleConnect}
+              error={connectError}
+            />
           )}
 
           {step === 2 && (
