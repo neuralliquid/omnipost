@@ -91,6 +91,7 @@ jest.mock('next/server', () => {
   } as unknown as {
     new (body?: string, init?: { status?: number; headers?: Record<string, string> }): unknown;
     next: jest.Mock;
+    redirect: jest.Mock;
   };
 
   NextResponse.next = jest.fn((opts?: { request?: { headers?: unknown } }) => {
@@ -105,6 +106,13 @@ jest.mock('next/server', () => {
     return result;
   }) as jest.Mock;
 
+  // Records the target and status; the page guard redirects signed-out visitors with a 307.
+  NextResponse.redirect = jest.fn((url: URL | string, status = 307) => ({
+    status,
+    headers: new MockHeaders(),
+    _redirect: String(url),
+  })) as jest.Mock;
+
   return {
     NextResponse,
     NextRequest: jest.fn(),
@@ -118,6 +126,8 @@ interface MockRequestOptions {
   cookieToken?: string;
   authHeader?: string;
   forgedUserId?: string;
+  search?: string;
+  secFetchSite?: string;
 }
 
 /**
@@ -130,6 +140,9 @@ function createMockNextRequest(options: MockRequestOptions = {}) {
   const headerStore: Record<string, string> = {};
   if (options.authHeader) {
     headerStore['authorization'] = options.authHeader;
+  }
+  if (options.secFetchSite) {
+    headerStore['sec-fetch-site'] = options.secFetchSite;
   }
   if (options.forgedUserId) {
     headerStore['x-user-id'] = options.forgedUserId;
@@ -160,8 +173,8 @@ function createMockNextRequest(options: MockRequestOptions = {}) {
       },
     },
     headers,
-    nextUrl: { pathname: options.pathname ?? '/api/test' },
-    url: `http://localhost:3000${options.pathname ?? '/api/test'}`,
+    nextUrl: { pathname: options.pathname ?? '/api/test', search: options.search ?? '' },
+    url: `http://localhost:3000${options.pathname ?? '/api/test'}${options.search ?? ''}`,
   };
 }
 
@@ -203,7 +216,7 @@ describe('proxy (root middleware on /api/:path*)', () => {
     test('passes through with NextResponse.next() and no headers injected', () => {
       const proxy = loadProxy();
 
-      const request = createMockNextRequest({ pathname: '/dashboard' });
+      const request = createMockNextRequest({ pathname: '/pricing' });
       const response = proxy(request) as Record<string, unknown>;
 
       // The non-API branch returns NextResponse.next() with no arguments
@@ -653,13 +666,113 @@ describe('proxy (root middleware on /api/:path*)', () => {
   // 6. config
   // ------------------------------------------------------------------
   describe('config', () => {
-    test('matcher is set to /api/:path*', () => {
-      let cfg: { matcher: string };
+    test('matcher covers /api and every dashboard page prefix', () => {
+      let cfg: { matcher: string[] };
       jest.isolateModules(() => {
         cfg = require('../proxy').config;
       });
       // @ts-expect-error -- assigned inside isolateModules
-      expect(cfg.matcher).toBe('/api/:path*');
+      expect(cfg.matcher).toContain('/api/:path*');
+      // @ts-expect-error -- assigned inside isolateModules
+      expect(cfg.matcher).toEqual(expect.arrayContaining(['/dashboard/:path*', '/content/:path*']));
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // 7. Dashboard page guard
+  // ------------------------------------------------------------------
+  describe('dashboard page guard', () => {
+    type Response = { status: number; _isNext?: boolean; _redirect?: string };
+    const dashboardPaths = [
+      '/dashboard',
+      '/content',
+      '/content/new',
+      '/content-adaptation',
+      '/campaigns/123',
+      '/settings/platforms',
+      '/setup',
+      '/tasks',
+      '/series',
+      '/review',
+      '/workflow',
+      '/automation',
+      '/platform-analysis',
+    ];
+    const validToken = () =>
+      jwt.sign({ id: 'u-1', username: 'user', role: 'editor' }, JWT_SECRET, { expiresIn: '1h' });
+    const go = (options: MockRequestOptions) =>
+      loadProxy()(createMockNextRequest(options)) as Response;
+    const target = (response: Response) => {
+      const url = new URL(response._redirect ?? '');
+      return `${url.pathname}${url.search}`;
+    };
+
+    test.each(dashboardPaths)('%s with no token redirects to /login with a next param', path => {
+      const response = go({ pathname: path });
+      expect(response.status).toBe(307);
+      expect(target(response)).toBe(`/login?next=${encodeURIComponent(path)}`);
+    });
+
+    test('keeps the query string in next', () => {
+      const response = go({ pathname: '/content/new', search: '?x=1' });
+      expect(target(response)).toBe('/login?next=%2Fcontent%2Fnew%3Fx%3D1');
+    });
+
+    test('/dashboard without a query is /login?next=%2Fdashboard', () => {
+      expect(target(go({ pathname: '/dashboard' }))).toBe('/login?next=%2Fdashboard');
+    });
+
+    test.each(['not-a-jwt', jwt.sign({ id: 'u' }, 'some-other-secret')])(
+      'an invalid token redirects',
+      token => {
+        expect(go({ pathname: '/dashboard', cookieToken: token }).status).toBe(307);
+      }
+    );
+
+    test('an expired token redirects', () => {
+      const expired = jwt.sign({ id: 'u', exp: Math.floor(Date.now() / 1000) - 60 }, JWT_SECRET);
+      expect(go({ pathname: '/dashboard', cookieToken: expired }).status).toBe(307);
+    });
+
+    test.each([
+      ['cookie', (t: string) => ({ cookieToken: t })],
+      ['bearer header', (t: string) => ({ authHeader: `Bearer ${t}` })],
+    ])('a valid token in the %s passes through', (_name, build) => {
+      const response = go({ pathname: '/content/new', ...build(validToken()) });
+      expect(response._isNext).toBe(true);
+      expect(response._redirect).toBeUndefined();
+    });
+
+    test('never redirects when JWT_SECRET is unset', () => {
+      delete process.env.JWT_SECRET;
+      const response = go({ pathname: '/dashboard' });
+      expect(response._isNext).toBe(true);
+      expect(response._redirect).toBeUndefined();
+    });
+
+    test('a cross-site navigation is never redirected, even with no token', () => {
+      const response = go({ pathname: '/dashboard', secFetchSite: 'cross-site' });
+      expect(response._isNext).toBe(true);
+      expect(response._redirect).toBeUndefined();
+    });
+
+    test.each(['same-origin', 'same-site', 'none'])('sec-fetch-site %s still redirects', site => {
+      expect(go({ pathname: '/dashboard', secFetchSite: site }).status).toBe(307);
+    });
+
+    test.each(['/', '/pricing', '/login', '/terms', '/contact', '/onboarding/step-1', '/contentx'])(
+      '%s is not a dashboard page: no redirect, no identity headers',
+      path => {
+        const response = go({ pathname: path }) as Response & { _requestHeaders?: unknown };
+        expect(response._isNext).toBe(true);
+        expect(response._redirect).toBeUndefined();
+        expect(response._requestHeaders).toBeUndefined();
+      }
+    );
+
+    test('prefix matching is on a segment boundary', () => {
+      expect(go({ pathname: '/content-adaptation' }).status).toBe(307);
+      expect(go({ pathname: '/contentx' })._isNext).toBe(true);
     });
   });
 });
