@@ -55,7 +55,7 @@
   height: 32px;
   border-radius: var(--radius-md, 8px);
   background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-  color: #ffffff;
+  color: var(--color-text-inverse);
   font-weight: var(--font-weight-bold, 700);
   font-size: 1.1rem;
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);

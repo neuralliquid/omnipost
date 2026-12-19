@@ -37,7 +37,9 @@
 }
 
 .gradText {
-  background: linear-gradient(90deg, var(--color-accent-light, #85c1e9), #ffffff);
+  /* Fixed white end, not a theme token: the hero stays mid-blue in both themes, and --color-bg-card
+     turns dark in dark mode, which would fade the headline into the hero. */
+  background: linear-gradient(90deg, var(--color-accent-light, #85c1e9), rgb(255, 255, 255));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

@@ -114,8 +114,8 @@
   color: var(--color-success);
 }
 .statusFailed {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
 }
 
 .statusPanel,

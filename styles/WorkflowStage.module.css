@@ -43,7 +43,7 @@
   background-color: #f8f9fa;
   border-radius: 8px;
   padding: 1rem;
-  border-left: 4px solid #4a6491;
+  border-left: 4px solid var(--color-primary);
 }
 
 .stepCard h4 {

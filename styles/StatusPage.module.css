@@ -83,8 +83,9 @@
 
 .primary {
   border: 1px solid transparent;
-  background: var(--color-primary-dark);
-  color: #fff;
+  /* Strong fill pairs with inverse text at 4.5:1 or better in light and dark themes. */
+  background: var(--color-primary-strong);
+  color: var(--color-text-inverse);
 }
 
 .secondary {

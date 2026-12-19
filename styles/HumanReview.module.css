@@ -99,7 +99,7 @@
   height: 36px;
   border-radius: 50%;
   background-color: #f8f9fa;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--color-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -116,7 +116,7 @@
 
 .activeStep .stepNumber {
   background-color: #4a6491;
-  border-color: #4a6491;
+  border-color: var(--color-primary);
   color: white;
 }
 
@@ -142,7 +142,7 @@
   width: 100%;
   min-height: 200px;
   padding: 1rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border);
   border-radius: 4px;
   font-family: inherit;
   font-size: 1rem;
@@ -180,7 +180,7 @@
 .secondaryButton {
   background-color: #f8f9fa;
   color: #4a6491;
-  border: 1px solid #4a6491;
+  border: 1px solid var(--color-primary);
   border-radius: 4px;
   padding: 0.75rem 1.5rem;
   font-weight: 600;
@@ -203,7 +203,7 @@
   justify-content: space-between;
   margin-top: 2rem;
   padding-top: 1rem;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--color-border);
 }
 
 .navLink {
@@ -212,7 +212,7 @@
   padding: 0.5rem 1rem;
   background-color: #f8f9fa;
   color: #4a6491;
-  border: 1px solid #4a6491;
+  border: 1px solid var(--color-primary);
   border-radius: 4px;
   text-decoration: none;
   font-size: 0.9rem;

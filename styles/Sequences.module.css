@@ -494,7 +494,7 @@
 }
 
 .inputError {
-  border-color: #dc2626;
+  border-color: var(--color-error);
 }
 
 .textarea {
@@ -699,7 +699,7 @@
 
 .deleteStepButton:hover {
   background: #fef2f2;
-  border-color: #fecaca;
+  border-color: var(--color-error-border);
   color: #dc2626;
 }
 
