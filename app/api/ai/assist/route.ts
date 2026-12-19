@@ -50,22 +50,27 @@ export const POST = withRateLimit(
 
     // The Sluice key has one shared budget; this keeps a single member from spending all of it.
     // If the count cannot be read the request goes ahead: the gateway budget is the hard stop.
-    // The audit row is written after the call, so overlapping requests would all read the same
-    // count. Requests still in flight on this instance are counted too, which closes that gap for
-    // one instance; across instances the overshoot is bounded by the per-minute IP rate limit.
+    //
+    // The audit row is written after the call, so the database count lags behind running
+    // requests. Requests still in flight on this instance are counted as well. The slot is taken
+    // and the others snapshotted in one synchronous step, BEFORE the first await: nothing can
+    // interleave there, so a request that finishes while this one reads the count is either in
+    // the count or in `othersPending`. It can be in both, which errs toward refusing the last slot
+    // rather than allowing one too many. Across instances the overshoot is bounded by the
+    // per-minute IP rate limit.
     const limit = dailyAssistLimit();
-    const used = await countAssistsToday(userId);
-    const pending = inFlight.get(userId) ?? 0;
-    if (used !== null && used + pending >= limit) {
-      return failure(
-        `You have used today’s ${limit} AI suggestions. The count starts over at midnight UTC.`,
-        'AI_DAILY_LIMIT',
-        429
-      );
-    }
-
-    inFlight.set(userId, pending + 1);
+    const othersPending = inFlight.get(userId) ?? 0;
+    inFlight.set(userId, othersPending + 1);
     try {
+      const used = await countAssistsToday(userId);
+      if (used !== null && used + othersPending >= limit) {
+        return failure(
+          `You have used today’s ${limit} AI suggestions. The count starts over at midnight UTC.`,
+          'AI_DAILY_LIMIT',
+          429
+        );
+      }
+
       const { result, evidence } = await runAiAssist({
         ...parsed.data,
         text: sanitizeText(parsed.data.text),

@@ -11,15 +11,47 @@
  * hex colour, fails with a pointer to scripts/tokenize-colors.mjs, which does the replacement.
  * Brand colours that must stay raw are counted in the baseline like any other.
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const STYLES_DIR = 'styles';
+// CSS modules live beside their components as well as in styles/, so scan every source root.
+const SOURCE_ROOTS = ['styles', 'app', 'components'];
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  '.next',
+  '.git',
+  '.claude',
+  'coverage',
+  'dist',
+  'out',
+]);
 const BASELINE_PATH = 'scripts/hex-colors.baseline.json';
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 
+/** Removes every complete `var(...)` call, nested parentheses and line breaks included. */
+function stripVarCalls(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith('var(', i) && !/[\w-]/.test(text[i - 1] ?? ' ')) {
+      let depth = 0;
+      let j = i + 3;
+      for (; j < text.length; j += 1) {
+        if (text[j] === '(') depth += 1;
+        else if (text[j] === ')' && --depth === 0) break;
+      }
+      i = j + 1;
+      continue;
+    }
+    out += text[i];
+    i += 1;
+  }
+  return out;
+}
+
 function countHex(css) {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  // The fallback in `var(--token, #hex)` is allowed, including when it wraps onto the next line.
+  const withoutComments = stripVarCalls(css.replace(/\/\*[\s\S]*?\*\//g, ''));
   let total = 0;
   // A declaration can span lines (`background: linear-gradient(\n #a,\n #b\n);`), and the colour
   // stops are on lines that do not start with a property. Stay "inside" from the property line
@@ -27,19 +59,31 @@ function countHex(css) {
   let inDeclaration = false;
   for (const line of withoutComments.split(/\r?\n/)) {
     if (!inDeclaration && !/^\s*[a-z-]+\s*:/.test(line)) continue;
-    const visible = line.replace(/var\([^)]*\)/g, '');
-    total += (visible.match(HEX) ?? []).length;
+    total += (line.match(HEX) ?? []).length;
     inDeclaration = !/[;}]\s*$/.test(line);
   }
   return total;
 }
 
+function* cssFiles(dir) {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((x, y) =>
+    x.name.localeCompare(y.name)
+  )) {
+    if (entry.isDirectory()) {
+      if (!SKIPPED_DIRS.has(entry.name)) yield* cssFiles(join(dir, entry.name));
+    } else if (entry.name.endsWith('.css')) {
+      yield join(dir, entry.name).replaceAll('\\', '/');
+    }
+  }
+}
+
 const current = {};
-for (const name of readdirSync(STYLES_DIR)
-  .filter(file => file.endsWith('.css'))
-  .sort()) {
-  const count = countHex(readFileSync(join(STYLES_DIR, name), 'utf8'));
-  if (count > 0) current[`${STYLES_DIR}/${name}`] = count;
+for (const root of SOURCE_ROOTS) {
+  for (const file of cssFiles(root)) {
+    const count = countHex(readFileSync(file, 'utf8'));
+    if (count > 0) current[file] = count;
+  }
 }
 
 if (process.argv.includes('--update')) {
