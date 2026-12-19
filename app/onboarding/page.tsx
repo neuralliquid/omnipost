@@ -300,6 +300,16 @@ export default function OnboardingPage() {
   const [connectError, setConnectError] = useState('');
   const [connectingId, setConnectingId] = useState<string | null>(null);
 
+  // Backing out of a platform login can restore this page from the back/forward cache with a
+  // login still marked as opening, which would leave every Connect button disabled.
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setConnectingId(null);
+    };
+    globalThis.addEventListener('pageshow', handlePageShow);
+    return () => globalThis.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   // A platform login sends the browser back here with its outcome in the query string.
   useEffect(() => {
     const params = new URLSearchParams(globalThis.location?.search ?? '');

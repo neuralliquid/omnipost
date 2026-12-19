@@ -834,4 +834,6 @@ textarea:focus-visible {
   --color-brand-x: #0f1419;
   --color-brand-tiktok: #010101;
   --color-brand-pinterest: #e60023;
+  /* Text on a brand background stays white in both themes. */
+  --color-on-brand: white;
 }

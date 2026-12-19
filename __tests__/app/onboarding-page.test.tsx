@@ -2,7 +2,7 @@
  * Onboarding page tests
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import OnboardingPage from '@/app/onboarding/page';
 
@@ -141,6 +141,25 @@ describe('Onboarding page', () => {
 
       expect(await screen.findByText('Opening X…')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Connect LinkedIn' })).toBeDisabled();
+    });
+
+    it('frees the buttons again when the browser restores the page after a login', async () => {
+      mockPost.mockReturnValue(new Promise(() => undefined));
+
+      render(<OnboardingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect X' }));
+      expect(await screen.findByText('Opening X…')).toBeInTheDocument();
+
+      const restored = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(restored, 'persisted', { value: true });
+      act(() => {
+        globalThis.dispatchEvent(restored);
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Connect LinkedIn' })).toBeEnabled()
+      );
+      expect(screen.queryByText('Opening X…')).not.toBeInTheDocument();
     });
 
     it("doesn't offer Connect for a platform OmniPost has no app keys for", async () => {

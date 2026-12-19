@@ -171,7 +171,7 @@
   border-radius: var(--radius-md);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
-  color: var(--color-text-inverse);
+  color: var(--color-on-brand);
   background-color: var(--color-bg-tertiary);
 }
 
@@ -206,6 +206,9 @@
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .platformDescription {
@@ -420,6 +423,35 @@
 }
 
 /* Accessibility */
+@media (max-width: 30rem) {
+  .main {
+    padding: var(--spacing-md);
+  }
+
+  .container {
+    padding: var(--spacing-lg) var(--spacing-md);
+  }
+
+  .platformRow {
+    gap: var(--spacing-sm);
+    padding: 0.625rem 0.75rem;
+  }
+
+  .platformIcon {
+    width: 2rem;
+    height: 2rem;
+    font-size: var(--font-size-base);
+  }
+
+  .platformDescription {
+    display: none;
+  }
+
+  .progressLine {
+    width: 2rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :global(*) {
     transition: none !important;
