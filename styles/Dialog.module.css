@@ -18,13 +18,21 @@
   background-color: rgba(15, 23, 42, 0.55);
 }
 
-/* When the browser can't open a real modal, place it like one. */
+/* When the browser can't open a real modal, place it like one, over its own backdrop. */
 .dialog[data-modal='fallback'] {
   position: fixed;
   inset: 0;
-  z-index: var(--z-modal, 1000);
+  z-index: var(--z-modal, 400);
   height: fit-content;
   margin: auto;
+}
+
+/* Covers the page in the fallback, so clicks outside close the dialog instead of reaching it. */
+.fallbackBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-backdrop, 300);
+  background-color: rgba(15, 23, 42, 0.55);
 }
 
 .dialog:focus-visible {

@@ -74,6 +74,29 @@ describe('Task board: Create Task dialog', () => {
     expect(screen.getByText('Write launch post')).toBeInTheDocument();
   });
 
+  test('the footer Create Task button submits the form in the dialog', async () => {
+    const { form } = await openDialog();
+    const createButton = screen.getByRole('button', { name: 'Create Task' });
+
+    expect(createButton).toHaveAttribute('type', 'submit');
+    expect((createButton as HTMLButtonElement).form).toBe(form);
+  });
+
+  test("doesn't send anything while required fields are empty", async () => {
+    createReply = () => jsonResponse(201, {});
+    await openDialog();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+    });
+
+    const posts = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as { method?: string } | undefined)?.method === 'POST'
+    );
+    expect(posts).toHaveLength(0);
+    expect(screen.getByRole('dialog', { name: 'Create Task' })).toBeInTheDocument();
+  });
+
   test('closes on Cancel', async () => {
     await openDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

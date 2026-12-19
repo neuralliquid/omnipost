@@ -15,7 +15,7 @@
  * dialog with its own Escape handling and focus trap.
  */
 
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import styles from '@/styles/Dialog.module.css';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
@@ -85,6 +85,8 @@ function DialogSurface({
   // True when the browser opened a real modal (showModal), false in the fallback.
   const nativeModalRef = useRef(false);
   const mouseDownOnBackdropRef = useRef(false);
+  // The fallback has no native ::backdrop, so it renders its own to catch outside clicks.
+  const [isFallback, setIsFallback] = useState(false);
 
   const onCloseRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
@@ -118,6 +120,7 @@ function DialogSurface({
       dialog.setAttribute('open', '');
     }
     dialog.dataset.modal = nativeModalRef.current ? 'native' : 'fallback';
+    setIsFallback(!nativeModalRef.current);
 
     const focusTarget =
       initialFocusRefRef.current?.current ??
@@ -138,6 +141,9 @@ function DialogSurface({
     };
     // Some browsers close on a repeated Escape without a cancel event.
     const handleNativeClose = () => {
+      // A close event queued by an earlier cleanup (React StrictMode runs this effect twice)
+      // can arrive after the dialog was opened again. It's stale, so ignore it.
+      if (dialog.open) return;
       if (dismissibleRef.current) {
         onCloseRef.current();
       } else if (nativeModalRef.current && !dialog.open) {
@@ -219,59 +225,81 @@ function DialogSurface({
     }
   };
 
+  const handleFallbackBackdropMouseDown = () => {
+    mouseDownOnBackdropRef.current = true;
+  };
+
+  const handleFallbackBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    const startedOnBackdrop = mouseDownOnBackdropRef.current;
+    mouseDownOnBackdropRef.current = false;
+    if (startedOnBackdrop) requestClose();
+  };
+
   const classes = [styles.dialog, styles[size], className].filter(Boolean).join(' ');
 
   // The dialog element itself is the backdrop hit area; keyboard users close with Escape.
   return (
-    <dialog
-      ref={dialogRef}
-      className={classes}
-      role={role === 'alertdialog' ? 'alertdialog' : undefined}
-      aria-modal="true"
-      aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
-      tabIndex={-1}
-      onKeyDown={handleKeyDown}
-      onMouseDown={handleMouseDown}
-      onClick={handleClick}
-    >
-      <div className={styles.panel}>
-        <div className={styles.header}>
-          <div className={styles.headings}>
-            <h2 id={titleId} className={styles.title}>
-              {title}
-            </h2>
-            {description ? (
-              <div id={descriptionId} className={styles.description}>
-                {description}
-              </div>
+    <>
+      {isFallback ? (
+        <div
+          className={styles.fallbackBackdrop}
+          data-dialog-backdrop=""
+          aria-hidden="true"
+          onMouseDown={handleFallbackBackdropMouseDown}
+          onClick={handleFallbackBackdropClick}
+        />
+      ) : null}
+      <dialog
+        ref={dialogRef}
+        className={classes}
+        role={role === 'alertdialog' ? 'alertdialog' : undefined}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
+        onKeyDown={handleKeyDown}
+        onMouseDown={handleMouseDown}
+        onClick={handleClick}
+      >
+        <div className={styles.panel}>
+          <div className={styles.header}>
+            <div className={styles.headings}>
+              <h2 id={titleId} className={styles.title}>
+                {title}
+              </h2>
+              {description ? (
+                <div id={descriptionId} className={styles.description}>
+                  {description}
+                </div>
+              ) : null}
+            </div>
+            {showCloseButton ? (
+              <button
+                type="button"
+                className={styles.closeButton}
+                onClick={requestClose}
+                aria-label={closeLabel}
+                title={closeLabel}
+                disabled={!dismissible}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
             ) : null}
           </div>
-          {showCloseButton ? (
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={requestClose}
-              aria-label={closeLabel}
-              title={closeLabel}
-              disabled={!dismissible}
-            >
-              <span aria-hidden="true">×</span>
-            </button>
+          {children ? (
+            <div className={styles.body} data-dialog-body="">
+              {children}
+            </div>
+          ) : null}
+          {footer ? (
+            <div className={styles.footer} data-dialog-footer="">
+              {footer}
+            </div>
           ) : null}
         </div>
-        {children ? (
-          <div className={styles.body} data-dialog-body="">
-            {children}
-          </div>
-        ) : null}
-        {footer ? (
-          <div className={styles.footer} data-dialog-footer="">
-            {footer}
-          </div>
-        ) : null}
-      </div>
-    </dialog>
+      </dialog>
+    </>
   );
 }
 

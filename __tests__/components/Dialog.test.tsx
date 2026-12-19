@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { StrictMode, useRef, useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Dialog } from '@/components/ui/Dialog';
@@ -166,6 +166,90 @@ describe('Dialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(document.body.style.overflow).toBe('');
+  });
+
+  test('without showModal, covers the page with a backdrop that closes on click', () => {
+    const onClose = jest.fn();
+    render(<DialogHarness onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+
+    const backdrop = document.querySelector('[data-dialog-backdrop]');
+    expect(backdrop).not.toBeNull();
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-modal', 'fallback');
+
+    fireEvent.mouseDown(backdrop as Element);
+    fireEvent.click(backdrop as Element);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-dialog-backdrop]')).toBeNull();
+  });
+
+  describe('with a native modal', () => {
+    const proto = Object.getPrototypeOf(document.createElement('dialog')) as Record<
+      string,
+      unknown
+    >;
+    const added: string[] = [];
+
+    beforeAll(() => {
+      const define = (name: string, descriptor: PropertyDescriptor) => {
+        if (Object.prototype.hasOwnProperty.call(proto, name)) return;
+        Object.defineProperty(proto, name, { configurable: true, ...descriptor });
+        added.push(name);
+      };
+      define('open', {
+        get(this: HTMLElement) {
+          return this.hasAttribute('open');
+        },
+      });
+      define('showModal', {
+        value(this: HTMLElement) {
+          this.setAttribute('open', '');
+        },
+      });
+      // Like browsers, the close event is queued, not fired straight away.
+      define('close', {
+        value(this: HTMLElement) {
+          this.removeAttribute('open');
+          setTimeout(() => this.dispatchEvent(new Event('close')), 0);
+        },
+      });
+    });
+
+    afterAll(() => {
+      added.forEach(name => delete proto[name]);
+    });
+
+    test('stays open under StrictMode, where the opening effect runs twice', async () => {
+      const onClose = jest.fn();
+      render(
+        <StrictMode>
+          <Dialog open onClose={onClose} title="Strict">
+            <input aria-label="Name" />
+          </Dialog>
+        </StrictMode>
+      );
+
+      // Let the close event queued by the first cleanup arrive.
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      });
+
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-modal', 'native');
+      expect(document.querySelector('[data-dialog-backdrop]')).toBeNull();
+    });
+
+    test('closes when the browser closes it without a cancel event', async () => {
+      const onClose = jest.fn();
+      render(<Dialog open onClose={onClose} title="Native" />);
+      const dialog = screen.getByRole('dialog');
+
+      await act(async () => {
+        dialog.removeAttribute('open');
+        dialog.dispatchEvent(new Event('close'));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   test("doesn't let clicks inside reach handlers behind it", () => {
