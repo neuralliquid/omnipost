@@ -57,7 +57,11 @@ function countHex(css) {
   // stops are on lines that do not start with a property. Stay "inside" from the property line
   // until its terminating `;` or the block's `}`, so those stops are counted too.
   let inDeclaration = false;
-  for (const line of withoutComments.split(/\r?\n/)) {
+  for (const rawLine of withoutComments.split(/\r?\n/)) {
+    // A one-line rule (`.a { color: #fff; }`) keeps its declarations after the brace. Judging only
+    // that part also stops a selector such as `a:not(#abc) {` from looking like a declaration.
+    const line =
+      inDeclaration || !rawLine.includes('{') ? rawLine : rawLine.slice(rawLine.indexOf('{') + 1);
     if (!inDeclaration && !/^\s*[a-z-]+\s*:/.test(line)) continue;
     total += (line.match(HEX) ?? []).length;
     inDeclaration = !/[;}]\s*$/.test(line);

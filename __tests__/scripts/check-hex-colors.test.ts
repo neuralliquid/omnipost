@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -112,6 +112,123 @@ describe('check-hex-colors ratchet', () => {
           ].join('\n')
         );
         write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir).code).toBe(0);
+      });
+    });
+
+    describe('var() fallbacks that wrap or nest', () => {
+      test('a fallback wrapped across lines is not counted', () => {
+        write('styles/a.module.css', '.a {\n  color: var(--fg,\n  #fff123\n);\n}\n');
+        write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a nested var() is stripped whole, leaving only the hex outside it', () => {
+        write(
+          'styles/a.module.css',
+          '.a {\n  box-shadow: 0 0 0 1px var(--ring, rgb(0 0 0 / 10%)), 0 1px #abcdef;\n}\n'
+        );
+        write('scripts/hex-colors.baseline.json', '{}');
+        const failing = run(dir);
+        expect(failing.code).toBe(1);
+        expect(failing.out).toContain('styles/a.module.css: 1 (baseline 0)');
+        write('scripts/hex-colors.baseline.json', JSON.stringify({ 'styles/a.module.css': 1 }));
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a raw hex on a declaration after a var() declaration still counts', () => {
+        write('styles/a.module.css', '.a {\n  border: 1px solid var(--b);\n  color: #aabbcc;\n}\n');
+        write('scripts/hex-colors.baseline.json', '{}');
+        const { code, out } = run(dir);
+        expect(code).toBe(1);
+        expect(out).toContain('styles/a.module.css: 1 (baseline 0)');
+      });
+    });
+
+    describe('scanning beyond styles/', () => {
+      const css = '.a {\n  color: #abcdef;\n}\n';
+      const login = 'app/login/page.module.css';
+      const ui = 'components/ui/button.module.css';
+
+      beforeEach(() => {
+        mkdirSync(path.join(dir, 'app/login'), { recursive: true });
+        mkdirSync(path.join(dir, 'components/ui'), { recursive: true });
+      });
+
+      test('co-located CSS modules under app/ and components/ fail without a baseline entry', () => {
+        write(login, css);
+        write(ui, css);
+        write('scripts/hex-colors.baseline.json', '{}');
+        const { code, out } = run(dir);
+        expect(code).toBe(1);
+        expect(out).toContain(`${login}: 1 (baseline 0)`);
+        expect(out).toContain(`${ui}: 1 (baseline 0)`);
+      });
+
+      test('they pass once the baseline lists them', () => {
+        write(login, css);
+        write(ui, css);
+        write('scripts/hex-colors.baseline.json', JSON.stringify({ [login]: 1, [ui]: 1 }));
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('node_modules and .next are ignored', () => {
+        for (const skipped of ['app/node_modules/pkg', 'components/.next/static']) {
+          mkdirSync(path.join(dir, skipped), { recursive: true });
+          write(`${skipped}/x.css`, css);
+        }
+        mkdirSync(path.join(dir, 'styles/node_modules'), { recursive: true });
+        write('styles/node_modules/y.css', css);
+        write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('--update records nested paths with forward slashes', () => {
+        write(login, css);
+        write(ui, css);
+        write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir, ['--update']).code).toBe(0);
+        const baseline = JSON.parse(
+          readFileSync(path.join(dir, 'scripts/hex-colors.baseline.json'), 'utf8')
+        );
+        expect(baseline).toEqual({ [login]: 1, [ui]: 1 });
+      });
+    });
+
+    describe('one-line rules', () => {
+      const baselineFor = (count: number) =>
+        write(
+          'scripts/hex-colors.baseline.json',
+          JSON.stringify(count ? { 'styles/a.module.css': count } : {})
+        );
+
+      test('counts a hex inside a one-line rule: fails at baseline 0, passes at 1', () => {
+        write('styles/a.module.css', '.a { color: #fff123; }\n');
+        baselineFor(0);
+        const failing = run(dir);
+        expect(failing.code).toBe(1);
+        expect(failing.out).toContain('styles/a.module.css: 1 (baseline 0)');
+        baselineFor(1);
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('counts every declaration in a one-line rule', () => {
+        write('styles/a.module.css', '.a { color: #fff123; background: #000000 }\n');
+        baselineFor(0);
+        expect(run(dir).out).toContain('styles/a.module.css: 2 (baseline 0)');
+        baselineFor(2);
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a hex in a selector line is not counted', () => {
+        write('styles/a.module.css', 'a:not(#abc123) {\n  color: var(--x);\n}\n');
+        baselineFor(0);
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a var() fallback in a one-line rule is not counted', () => {
+        write('styles/a.module.css', '.b { background: var(--y, #000); margin: 0 }\n');
+        baselineFor(0);
         expect(run(dir).code).toBe(0);
       });
     });
