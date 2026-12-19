@@ -1,7 +1,9 @@
 import { test, expect } from './fixtures/auth';
 
 test.describe('Content creation flow', () => {
-  test('create and publish content end-to-end', async ({ authenticatedPage: page }) => {
+  // Cannot run in CI yet: it needs a connected platform in the seeded database (Next is blocked
+  // without one) and a stubbed publisher so nothing is really posted. Tracked in Baton.
+  test.fixme('create and publish content end-to-end', async ({ authenticatedPage: page }) => {
     // ── 1. Navigate to the new-content page ──────────────────────────
     await page.goto('/content/new');
     await expect(page).toHaveURL(/\/content\/new/);
@@ -10,12 +12,10 @@ test.describe('Content creation flow', () => {
     // ── 2. Fill in title and body ────────────────────────────────────
     const title = `E2E Test Post ${Date.now()}`;
 
-    await page.getByLabel(/title/i).fill(title);
+    await page.locator('#content-title').fill(title);
 
     // The body editor could be a textarea or a contenteditable div
-    const bodyField = page
-      .getByLabel(/body|content|editor/i)
-      .or(page.locator('[data-testid="content-editor"]'));
+    const bodyField = page.locator('#content-body');
     await bodyField.fill(
       'This is an automated end-to-end test post created by Playwright. ' +
         'It verifies the full content creation pipeline works correctly.'
@@ -69,40 +69,36 @@ test.describe('Content creation flow', () => {
   test('content form validates required fields', async ({ authenticatedPage: page }) => {
     await page.goto('/content/new');
 
-    // Try to proceed without filling in anything
-    const nextButton = page.getByRole('button', { name: /next|continue|adapt/i });
-    await nextButton.click();
+    // Next is off, and says why, until there is something to adapt.
+    const nextButton = page.getByRole('button', { name: /^next/i });
+    await expect(nextButton).toBeDisabled();
+    await expect(page.getByText('Add a title and some content to continue.')).toBeVisible();
 
-    // Validation error should appear for the title
-    const titleError = page
-      .getByText(/title.*required|required.*title|please.*title/i)
-      .or(page.locator('[data-testid="title-error"]'));
-    await expect(titleError).toBeVisible({ timeout: 5_000 });
+    // The inline error appears once the field has been visited and left empty.
+    await page.locator('#content-title').focus();
+    await page.locator('#content-title').blur();
+    await expect(page.getByRole('alert').filter({ hasText: 'Enter a title.' })).toBeVisible();
+
+    await page.locator('#content-title').fill('A title');
+    await page.locator('#content-body').fill('Some body text.');
+    await expect(nextButton).toBeEnabled();
   });
 
-  test('draft auto-save persists content', async ({ authenticatedPage: page }) => {
+  test('unsaved work is restored when you come back', async ({ authenticatedPage: page }) => {
+    // The unsaved-changes guard may raise a leave-page prompt; accept it so navigation proceeds.
+    page.on('dialog', dialog => dialog.accept());
+
     await page.goto('/content/new');
 
     const draftTitle = `Draft ${Date.now()}`;
-    await page.getByLabel(/title/i).fill(draftTitle);
+    await page.locator('#content-title').fill(draftTitle);
+    await page.locator('#content-body').fill('Auto-save draft body text.');
 
-    const bodyField = page
-      .getByLabel(/body|content|editor/i)
-      .or(page.locator('[data-testid="content-editor"]'));
-    await bodyField.fill('Auto-save draft body text.');
-
-    // Wait for auto-save indicator
-    const savedIndicator = page
-      .getByText(/saved|draft.*saved/i)
-      .or(page.locator('[data-testid="save-indicator"]'));
-    await expect(savedIndicator).toBeVisible({ timeout: 10_000 });
-
-    // Navigate away and come back
+    // Leave and return: the editor should have kept what was typed.
     await page.goto('/dashboard');
     await page.goto('/content/new');
 
-    // Draft should be recoverable -- look for the title or a "resume draft" prompt
-    const resumePrompt = page.getByText(/resume|restore|draft/i).or(page.getByLabel(/title/i));
-    await expect(resumePrompt).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator('#content-title')).toHaveValue(draftTitle, { timeout: 10_000 });
+    await expect(page.locator('#content-body')).toHaveValue('Auto-save draft body text.');
   });
 });

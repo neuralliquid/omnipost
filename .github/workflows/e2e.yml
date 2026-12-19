@@ -1,0 +1,78 @@
+name: E2E (Playwright)
+
+# Browser tests are slow and cost Actions minutes, so they do not run on every push. They run on
+# demand, weekly, and on any PR that touches the e2e suite or this workflow.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/e2e.yml'
+      - 'e2e/**'
+      - 'playwright.config.ts'
+
+jobs:
+  e2e:
+    # Pinned: ubuntu-latest is now 26.04, which Playwright 1.59 cannot install browsers on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      DATABASE_URL: postgresql://omnipost:omnipost@localhost:5432/omnipost_ci?sslmode=disable
+      JWT_SECRET: playwright-e2e-secret
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: omnipost
+          POSTGRES_PASSWORD: omnipost
+          POSTGRES_DB: omnipost_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U omnipost -d omnipost_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm run db:generate
+
+      - name: Apply PostgreSQL migrations
+        run: pnpm run db:migrate:deploy
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      # playwright.config.ts starts `pnpm dev` itself. No Sluice stub is set, so the guided
+      # onboarding spec checks the honest "AI is not set up" state.
+      - name: Run Playwright tests
+        run: pnpm exec playwright test --project=chromium
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

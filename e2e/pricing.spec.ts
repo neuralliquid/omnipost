@@ -42,7 +42,7 @@ test.describe('Pricing page', () => {
     await expect(billingToggle).toBeVisible();
 
     // Capture initial prices
-    const priceElements = page.locator('[data-testid="price"], [class*="price"], [class*="Price"]');
+    const priceElements = page.locator('[data-testid="price"]');
     const initialPrices: string[] = [];
     const priceCount = await priceElements.count();
     for (let i = 0; i < priceCount; i++) {
@@ -97,23 +97,17 @@ test.describe('Pricing page', () => {
     await faqSection.scrollIntoViewIfNeeded();
 
     // Find accordion items
-    const accordionItems = page
-      .locator('[data-testid="faq-item"], [class*="accordion"], details')
-      .or(page.getByRole('button').filter({ hasText: /\?/ }));
+    const accordionItems = page.locator('[data-testid="faq-item"]');
     const itemCount = await accordionItems.count();
     expect(itemCount).toBeGreaterThanOrEqual(1);
 
     // Click the first question to open it
     const firstItem = accordionItems.first();
-    const trigger = firstItem.getByRole('button').or(firstItem.locator('summary')).or(firstItem);
+    const trigger = firstItem.getByRole('button');
     await trigger.click();
 
     // Answer text should be visible
-    const answerPanel = page
-      .locator(
-        '[data-testid="faq-answer"], [class*="accordionContent"], [class*="AccordionContent"], [role="region"]'
-      )
-      .or(firstItem.locator('p'));
+    const answerPanel = page.locator('[data-testid="faq-answer"]');
     await expect(answerPanel.first()).toBeVisible({ timeout: 3_000 });
 
     // Click again to close

@@ -16,7 +16,7 @@ async function loginViaUI(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('Username').fill(TEST_USER.username);
   await page.getByLabel('Password').fill(TEST_USER.password);
-  await page.getByRole('button', { name: /login/i }).click();
+  await page.getByRole('button', { name: /sign in/i }).click();
 
   // Wait until we land on the dashboard -- proves login succeeded
   await page.waitForURL('**/dashboard', { timeout: 15_000 });
