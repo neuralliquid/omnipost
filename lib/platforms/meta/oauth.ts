@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { randomOAuthState } from '@/lib/platforms/x/crypto';
-import { getMetaAppCredentials, metaGraphVersion } from './config';
+import { getMetaAppCredentials, metaGraphVersion, metaLoginConfigId } from './config';
 
 /**
  * Facebook Login for a Page and its linked Instagram professional account.
@@ -132,9 +132,17 @@ export function createMetaAuthorizationRequest(): { authorizationUrl: string; st
     response_type: 'code',
     client_id: config.appId,
     redirect_uri: config.redirectUri,
-    scope: META_OAUTH_SCOPES.join(','),
     state,
   });
+  // Facebook Login for Business asks for the permissions saved in a
+  // configuration; the classic dialog takes them as scopes.
+  const loginConfigId = metaLoginConfigId();
+  if (loginConfigId) {
+    params.set('config_id', loginConfigId);
+    params.set('override_default_response_type', 'true');
+  } else {
+    params.set('scope', META_OAUTH_SCOPES.join(','));
+  }
   return { authorizationUrl: `${config.authorizeUrl}?${params.toString()}`, state };
 }
 

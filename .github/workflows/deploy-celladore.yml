@@ -60,6 +60,9 @@ env:
   # Mystira Identity sign-in. Wired only when its client secret is in Key Vault.
   MYSTIRA_IDENTITY_ISSUER_URL: ${{ vars.CELLADORE_MYSTIRA_IDENTITY_ISSUER_URL || 'https://identity.mystira.app' }}
   MYSTIRA_IDENTITY_CLIENT_ID: neuralliquid-omnipost-web
+  # Facebook Login for Business configuration ID (not a secret). When set, Meta
+  # Connect signs in with that configuration instead of a scope list.
+  META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
 
 jobs:
   validate:
@@ -372,6 +375,9 @@ jobs:
             settings+=("META_APP_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-ID)")
             settings+=("META_APP_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-SECRET)")
             settings+=("META_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/meta/callback")
+            if [ -n "${META_LOGIN_CONFIG_ID:-}" ]; then
+              settings+=("META_LOGIN_CONFIG_ID=${META_LOGIN_CONFIG_ID}")
+            fi
           else
             echo "::warning::Meta app secrets are not in Key Vault; Facebook and Instagram publishing not wired."
           fi
