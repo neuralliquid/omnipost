@@ -23,7 +23,7 @@
 .progressBar {
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--spacing-sm);
   margin-bottom: var(--spacing-xl);
 }
@@ -55,7 +55,22 @@
   background-color: var(--color-success-strong);
 }
 
+.progressItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.progressLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
 .progressLine {
+  align-self: flex-start;
+  margin-top: calc(1rem - 1px);
   width: 3rem;
   height: 2px;
   background-color: var(--color-border);
@@ -93,84 +108,142 @@
   text-align: center;
 }
 
-/* Platform cards (Step 1) */
-.platformGrid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-lg);
-}
-
-.platformCard {
+/* Platform list (Step 1) */
+.platformList {
+  list-style: none;
+  margin: 0 0 var(--spacing-md);
+  padding: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: var(--spacing-sm);
-  padding: 1.25rem 1rem;
-  border: 2px solid var(--color-border);
+}
+
+.platformRow {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-primary);
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
 }
 
-.platformCard:hover {
+.platformRow:hover:not(:disabled) {
   border-color: var(--color-primary);
   box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
 }
 
-.platformCardConnected {
+.platformRow:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.platformRow:disabled {
+  cursor: default;
+}
+
+.platformRow:disabled:not(.platformRowConnected) .platformIcon {
+  opacity: 0.55;
+}
+
+.platformRowConnected {
   border-color: var(--color-success);
   background-color: var(--color-success-bg-subtle);
 }
 
 .platformIcon {
-  font-size: var(--font-size-2xl);
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 2.5rem;
   height: 2.5rem;
   border-radius: var(--radius-md);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-inverse);
   background-color: var(--color-bg-tertiary);
 }
 
-.platformCardConnected .platformIcon {
-  background-color: var(--color-success-bg);
+.iconFacebook {
+  background-color: var(--color-brand-facebook);
+}
+
+.iconInstagram {
+  background: var(--color-brand-instagram);
+}
+
+.iconLinkedin {
+  background-color: var(--color-brand-linkedin);
+}
+
+.iconX {
+  background-color: var(--color-brand-x);
+}
+
+.iconTiktok {
+  background-color: var(--color-brand-tiktok);
+}
+
+.platformText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
 }
 
 .platformName {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-label);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-heading);
 }
 
-.platformStatus {
-  font-size: var(--font-size-xs);
-  color: var(--color-success);
-  font-weight: var(--font-weight-medium);
+.platformDescription {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .connectButton {
-  padding: 0.25rem 0.75rem;
-  font-size: 0.8rem;
-  border: 1px solid var(--color-border);
+  flex-shrink: 0;
+  padding: 0.375rem 0.875rem;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg-primary);
-  color: var(--color-text-body);
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  background-color: var(--color-primary);
+  color: var(--color-text-inverse);
 }
 
-.connectButton:hover {
-  background-color: var(--color-bg-tertiary);
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+.statusConnected {
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-success-strong);
 }
 
-.connectButton:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+.statusMuted {
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.stepHint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-align: center;
+  margin-bottom: var(--spacing-lg);
 }
 
 /* Post creation (Step 2) */
@@ -221,6 +294,38 @@
 
 .checkboxLabel input[type='checkbox'] {
   accent-color: var(--color-primary);
+}
+
+.characterCount {
+  margin: 0.25rem 0 var(--spacing-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+.emptyConnections {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.linkButton {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 /* Success screen (Step 3) */

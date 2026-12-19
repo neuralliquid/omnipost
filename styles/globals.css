@@ -822,3 +822,16 @@ textarea:focus-visible {
     --color-warning-strong: var(--color-warning);
   }
 }
+
+/*
+ * Platform brand colours, the same in both themes. Icons on these backgrounds
+ * use white text.
+ */
+:root {
+  --color-brand-facebook: #1877f2;
+  --color-brand-instagram: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+  --color-brand-linkedin: #0a66c2;
+  --color-brand-x: #0f1419;
+  --color-brand-tiktok: #010101;
+  --color-brand-pinterest: #e60023;
+}

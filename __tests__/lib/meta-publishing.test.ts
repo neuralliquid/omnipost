@@ -85,6 +85,7 @@ beforeEach(() => {
   process.env.META_APP_SECRET = 'meta-secret';
   process.env.META_OAUTH_REDIRECT_URI = 'https://omnipost.example/api/platforms/meta/callback';
   delete process.env.META_GRAPH_API_VERSION;
+  delete process.env.META_LOGIN_CONFIG_ID;
   delete process.env.NEXT_PUBLIC_SITE_URL;
   global.fetch = fetchMock;
   fetchMock.mockReset();
@@ -122,6 +123,20 @@ describe('Meta OAuth', () => {
     ]);
     expect(url.searchParams.get('state')).toBe(request.state);
     expect(request.state.length).toBeGreaterThanOrEqual(32);
+  });
+
+  test('uses the login configuration in place of the scope list when one is set', () => {
+    process.env.META_LOGIN_CONFIG_ID = '1234567890';
+    const url = new URL(createMetaAuthorizationRequest().authorizationUrl);
+    expect(url.searchParams.get('config_id')).toBe('1234567890');
+    expect(url.searchParams.has('scope')).toBe(false);
+  });
+
+  test('ignores a login configuration that is not a Meta ID', () => {
+    process.env.META_LOGIN_CONFIG_ID = 'not-an-id';
+    const url = new URL(createMetaAuthorizationRequest().authorizationUrl);
+    expect(url.searchParams.has('config_id')).toBe(false);
+    expect(url.searchParams.get('scope')).toContain('pages_manage_posts');
   });
 
   test('validates the redirect URI path, scheme and fallback', () => {

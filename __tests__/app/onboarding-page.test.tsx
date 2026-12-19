@@ -111,6 +111,38 @@ describe('Onboarding page', () => {
       expect(sessionStorage.getItem('omnipost-connect-return')).toBe('/onboarding');
     });
 
+    it('lists TikTok and shows the account a platform is connected as', async () => {
+      mockGet.mockResolvedValue({
+        connections: {
+          linkedin: {
+            connected: true,
+            configured: true,
+            status: 'connected',
+            username: 'Jo Smith',
+          },
+        },
+      });
+
+      render(<OnboardingPage />);
+
+      expect(await screen.findByRole('button', { name: 'Connect TikTok' })).toBeEnabled();
+      const linkedIn = screen.getByRole('button', { name: 'Connect LinkedIn' });
+      await waitFor(() => expect(linkedIn).toHaveTextContent('Connected as Jo Smith'));
+      expect(
+        screen.getByText('1 connected. You can add more any time under Settings.')
+      ).toBeInTheDocument();
+    });
+
+    it('shows which login is opening and holds the other buttons meanwhile', async () => {
+      mockPost.mockReturnValue(new Promise(() => undefined));
+
+      render(<OnboardingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect X' }));
+
+      expect(await screen.findByText('Opening X…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Connect LinkedIn' })).toBeDisabled();
+    });
+
     it("doesn't offer Connect for a platform OmniPost has no app keys for", async () => {
       mockGet.mockResolvedValue({
         connections: { linkedin: { connected: false, configured: false, status: 'revoked' } },
@@ -161,5 +193,17 @@ describe('Onboarding page', () => {
       );
       expect(mockReplace).toHaveBeenCalledWith('/onboarding');
     });
+  });
+
+  it('goes back from the draft step to connect an account', async () => {
+    mockGet.mockResolvedValue({ connections: {} });
+
+    render(<OnboardingPage />);
+
+    expect(
+      await screen.findByText('Connect an account first to choose where this draft goes.')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }));
+    expect(await screen.findByRole('heading', { name: 'Where do you post?' })).toBeInTheDocument();
   });
 });

@@ -372,6 +372,10 @@ jobs:
             settings+=("META_APP_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-ID)")
             settings+=("META_APP_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-SECRET)")
             settings+=("META_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/meta/callback")
+            # Optional Facebook Login for Business configuration; replaces the scope list.
+            if has_secret META-LOGIN-CONFIG-ID; then
+              settings+=("META_LOGIN_CONFIG_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-LOGIN-CONFIG-ID)")
+            fi
           else
             echo "::warning::Meta app secrets are not in Key Vault; Facebook and Instagram publishing not wired."
           fi

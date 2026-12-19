@@ -66,19 +66,27 @@
 }
 
 .iconFacebook {
-  background-color: #1877f2;
+  background-color: var(--color-brand-facebook);
 }
 
 .iconInstagram {
-  background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+  background: var(--color-brand-instagram);
 }
 
 .iconLinkedin {
-  background-color: #0a66c2;
+  background-color: var(--color-brand-linkedin);
 }
 
 .iconTwitter {
-  background-color: #1da1f2;
+  background-color: var(--color-brand-x);
+}
+
+.iconTiktok {
+  background-color: var(--color-brand-tiktok);
+}
+
+.iconPinterest {
+  background-color: var(--color-brand-pinterest);
 }
 
 .platformInfo {

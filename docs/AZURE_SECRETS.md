@@ -130,6 +130,11 @@ az webapp config appsettings set \
 # only when both secrets of the pair exist, and sets the matching
 # *_OAUTH_REDIRECT_URI to https://<public host>/api/platforms/<platform>/callback.
 # LINKEDIN_API_KEY is no longer read.
+#
+# Optional: META-LOGIN-CONFIG-ID holds the numeric ID of a Facebook Login for
+# Business configuration (App Dashboard > Facebook Login for Business >
+# Configurations, user access token, with the Page and Instagram permissions).
+# When it is set, the Meta login sends config_id in place of the scope list.
 
 # Twitter/X OAuth application (Gate 3 C1)
 # Add both values through the approved Key Vault interface. Do not paste them

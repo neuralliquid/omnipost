@@ -25,11 +25,14 @@ import styles from '@/styles/Onboarding.module.css';
 interface Platform {
   id: string;
   name: string;
+  description: string;
   icon: string;
   connected: boolean;
   comingSoon: boolean;
   /** False when OmniPost has no app keys for the platform, so its login can't start. */
   available: boolean;
+  /** The account name the platform reported, once connected. */
+  username?: string;
 }
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -37,66 +40,137 @@ const PLATFORM_ICONS: Record<string, string> = {
   instagram: 'ig',
   linkedin: 'in',
   twitter: 'X',
+  tiktok: 'Tt',
 };
 
+/** What each card says it publishes, in the words a client would use. */
+const PLATFORM_DESCRIPTIONS: Record<string, string> = {
+  facebook: 'Posts to a Facebook Page you manage',
+  instagram: 'Posts to an Instagram business or creator account',
+  linkedin: 'Posts to your LinkedIn profile',
+  twitter: 'Posts to your X account',
+  tiktok: 'Posts videos to your TikTok account',
+};
+
+const ONBOARDING_PLATFORMS = ['facebook', 'instagram', 'linkedin', 'twitter', 'tiktok'];
+
 const INITIAL_PLATFORMS: Platform[] = platformCatalog
-  .filter(platform => ['facebook', 'instagram', 'linkedin', 'twitter'].includes(platform.slug))
+  .filter(platform => ONBOARDING_PLATFORMS.includes(platform.slug))
   .map(platform => ({
     id: platform.slug,
     name: platform.name,
+    description: PLATFORM_DESCRIPTIONS[platform.slug] ?? platform.description ?? '',
     icon: PLATFORM_ICONS[platform.slug] ?? platform.name.charAt(0),
     connected: false,
     comingSoon: Boolean(platform.comingSoon),
     available: true,
   }));
 
+const STEP_LABELS = ['Connect', 'Draft', 'Done'];
+
+function iconClass(id: string): string {
+  const map: Record<string, string | undefined> = {
+    facebook: styles.iconFacebook,
+    instagram: styles.iconInstagram,
+    linkedin: styles.iconLinkedin,
+    twitter: styles.iconX,
+    tiktok: styles.iconTiktok,
+  };
+  return map[id] ?? '';
+}
+
 const TOTAL_STEPS = 3;
+
+function PlatformStatus({
+  platform,
+  connecting,
+}: {
+  readonly platform: Platform;
+  readonly connecting: boolean;
+}) {
+  if (platform.comingSoon) return <span className={styles.statusMuted}>Coming soon</span>;
+  if (!platform.available) return <span className={styles.statusMuted}>Not available yet</span>;
+  if (platform.connected) {
+    return (
+      <span className={styles.statusConnected}>
+        <span aria-hidden="true">&#10003;</span> Connected
+      </span>
+    );
+  }
+  if (connecting)
+    return <span className={styles.statusMuted}>Opening {platform.name}&hellip;</span>;
+  return <span className={styles.connectButton}>Connect</span>;
+}
 
 function StepConnectPlatforms({
   platforms,
   onToggleConnect,
+  connectingId,
   error,
 }: {
   readonly platforms: Platform[];
   readonly onToggleConnect: (id: string) => void;
+  readonly connectingId: string | null;
   readonly error?: string;
 }) {
+  const connectedCount = platforms.filter(platform => platform.connected).length;
   return (
     <>
-      <h2 className={styles.stepTitle}>Connect Your First Platform</h2>
+      <h2 className={styles.stepTitle}>Where do you post?</h2>
       <p className={styles.stepDescription}>
-        Choose the platforms where you want to publish your content.
+        Connect the accounts you want OmniPost to publish to. You&apos;ll sign in on each platform
+        and come straight back here.
       </p>
       {error && (
         <p className={styles.connectError} role="alert">
           {error}
         </p>
       )}
-      <div className={styles.platformGrid}>
-        {platforms.map(platform => (
-          <button
-            key={platform.id}
-            type="button"
-            className={`${styles.platformCard} ${platform.connected ? styles.platformCardConnected : ''}`}
-            onClick={() => onToggleConnect(platform.id)}
-            aria-label={`Connect ${platform.name}`}
-            aria-pressed={platform.connected}
-            disabled={platform.comingSoon || !platform.available}
-          >
-            <span className={styles.platformIcon}>{platform.icon}</span>
-            <span className={styles.platformName}>{platform.name}</span>
-            {platform.comingSoon ? (
-              <span className={styles.platformStatus}>Coming Soon</span>
-            ) : !platform.available ? (
-              <span className={styles.platformStatus}>Not available yet</span>
-            ) : platform.connected ? (
-              <span className={styles.platformStatus}>Connected</span>
-            ) : (
-              <span className={styles.connectButton}>Connect</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <ul className={styles.platformList}>
+        {platforms.map(platform => {
+          const disabled =
+            platform.comingSoon ||
+            !platform.available ||
+            platform.connected ||
+            connectingId !== null;
+          return (
+            <li key={platform.id}>
+              <button
+                type="button"
+                className={`${styles.platformRow} ${
+                  platform.connected ? styles.platformRowConnected : ''
+                }`}
+                onClick={() => onToggleConnect(platform.id)}
+                aria-label={`Connect ${platform.name}`}
+                aria-pressed={platform.connected}
+                aria-busy={connectingId === platform.id}
+                disabled={disabled}
+              >
+                <span
+                  className={`${styles.platformIcon} ${iconClass(platform.id)}`}
+                  aria-hidden="true"
+                >
+                  {platform.icon}
+                </span>
+                <span className={styles.platformText}>
+                  <span className={styles.platformName}>{platform.name}</span>
+                  <span className={styles.platformDescription}>
+                    {platform.connected && platform.username
+                      ? `Connected as ${platform.username}`
+                      : platform.description}
+                  </span>
+                </span>
+                <PlatformStatus platform={platform} connecting={connectingId === platform.id} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className={styles.stepHint}>
+        {connectedCount > 0
+          ? `${connectedCount} connected. You can add more any time under Settings.`
+          : 'Facebook and Instagram connect together through one Meta login.'}
+      </p>
     </>
   );
 }
@@ -107,19 +181,22 @@ function StepCreatePost({
   selectedPlatforms,
   onTogglePlatform,
   platforms,
+  onBackToConnect,
 }: {
   readonly postContent: string;
   readonly onPostChange: (value: string) => void;
   readonly selectedPlatforms: Set<string>;
   readonly onTogglePlatform: (id: string) => void;
   readonly platforms: Platform[];
+  readonly onBackToConnect: () => void;
 }) {
+  const connected = platforms.filter(platform => platform.connected);
   return (
     <>
-      <h2 className={styles.stepTitle}>Prepare Your First Draft</h2>
+      <h2 className={styles.stepTitle}>Try a first draft</h2>
       <p className={styles.stepDescription}>
-        Sketch content for a platform that is actually connected to this account. Nothing is
-        published or saved as a post from onboarding.
+        Write something you&apos;d like to share. This is just practice, so nothing is posted or
+        saved.
       </p>
       <textarea
         className={styles.postTextarea}
@@ -127,18 +204,22 @@ function StepCreatePost({
         value={postContent}
         onChange={e => onPostChange(e.target.value)}
         aria-label="Post content"
+        aria-describedby="onboarding-post-count"
       />
+      <p id="onboarding-post-count" className={styles.characterCount}>
+        {postContent.length} characters
+      </p>
       <fieldset className={styles.platformCheckboxes}>
-        <legend>Select platforms</legend>
-        {!platforms.some(platform => platform.connected) && (
-          <p className={styles.stepDescription}>
-            No supported platform is connected. Return to Platform Connections to connect X or
-            LinkedIn.
-          </p>
-        )}
-        {platforms
-          .filter(platform => platform.connected)
-          .map(platform => (
+        <legend>Where would it go?</legend>
+        {connected.length === 0 ? (
+          <div className={styles.emptyConnections}>
+            <p>Connect an account first to choose where this draft goes.</p>
+            <button type="button" className={styles.linkButton} onClick={onBackToConnect}>
+              Connect an account
+            </button>
+          </div>
+        ) : (
+          connected.map(platform => (
             <label key={platform.id} className={styles.checkboxLabel}>
               <input
                 type="checkbox"
@@ -147,20 +228,25 @@ function StepCreatePost({
               />
               {platform.name}
             </label>
-          ))}
+          ))
+        )}
       </fieldset>
     </>
   );
 }
 
-function StepSuccess() {
+function StepSuccess({ platforms }: { readonly platforms: Platform[] }) {
+  const connected = platforms.filter(platform => platform.connected);
   return (
     <div className={styles.successContainer}>
-      <div className={styles.successIcon}>&#10003;</div>
-      <h2 className={styles.stepTitle}>You&apos;re All Set!</h2>
+      <div className={styles.successIcon} aria-hidden="true">
+        &#10003;
+      </div>
+      <h2 className={styles.stepTitle}>You&apos;re all set</h2>
       <p className={styles.successMessage}>
-        Your account is ready. Head to the dashboard to start managing your content and publishing
-        across platforms.
+        {connected.length > 0
+          ? `OmniPost can publish to ${connected.map(platform => platform.name).join(', ')}. Your dashboard is where you plan, write and schedule posts.`
+          : 'Your dashboard is where you plan, write and schedule posts. Connect an account under Settings whenever you are ready to publish.'}
       </p>
     </div>
   );
@@ -185,7 +271,15 @@ function ProgressIndicator({ currentStep }: { readonly currentStep: number }) {
                 className={`${styles.progressLine} ${stepNum <= currentStep ? styles.progressLineActive : ''}`}
               />
             )}
-            <div className={stepClass}>{stepNum}</div>
+            <div className={styles.progressItem}>
+              <div
+                className={stepClass}
+                aria-current={stepNum === currentStep ? 'step' : undefined}
+              >
+                {stepNum < currentStep ? '\u2713' : stepNum}
+              </div>
+              <span className={styles.progressLabel}>{STEP_LABELS[i]}</span>
+            </div>
           </React.Fragment>
         );
       })}
@@ -204,6 +298,7 @@ export default function OnboardingPage() {
   const [postContent, setPostContent] = useState('');
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
   const [connectError, setConnectError] = useState('');
+  const [connectingId, setConnectingId] = useState<string | null>(null);
 
   // A platform login sends the browser back here with its outcome in the query string.
   useEffect(() => {
@@ -225,7 +320,7 @@ export default function OnboardingPage() {
       .get<{
         connections: Record<
           string,
-          { connected: boolean; configured: boolean; status: string } | undefined
+          { connected: boolean; configured: boolean; status: string; username?: string } | undefined
         >;
       }>('/api/platforms/connections')
       .then(response => {
@@ -240,6 +335,7 @@ export default function OnboardingPage() {
             ...platform,
             connected: isReady(platform.id),
             available: response.connections[platform.id]?.configured !== false,
+            username: response.connections[platform.id]?.username,
           }))
         );
         // Keep every restored choice whose platform is ready to publish.
@@ -282,9 +378,11 @@ export default function OnboardingPage() {
     if (!platform || platform.comingSoon || platform.connected || !platform.available) return;
     if (!isConnectable(platformId)) return;
     setConnectError('');
+    setConnectingId(platformId);
     // Keep the onboarding step so the user lands back on it after the platform's login.
     saveProgress(step);
     startPlatformConnect(platformId, { returnTo: '/onboarding' }).catch(() => {
+      setConnectingId(null);
       setConnectError(
         `${CONNECTABLE[platformId].label} login could not be started. Please try again.`
       );
@@ -332,6 +430,13 @@ export default function OnboardingPage() {
     }
   };
 
+  const handleBack = () => {
+    if (step <= 1) return;
+    const previousStep = step - 1;
+    saveProgress(previousStep);
+    setStep(previousStep);
+  };
+
   const handleSkip = () => {
     const stepNames = ['connect-platforms', 'create-post', 'complete'];
     trackOnboardingStep(step, stepNames[step - 1] || 'unknown', true);
@@ -374,6 +479,7 @@ export default function OnboardingPage() {
             <StepConnectPlatforms
               platforms={platforms}
               onToggleConnect={handleToggleConnect}
+              connectingId={connectingId}
               error={connectError}
             />
           )}
@@ -385,17 +491,24 @@ export default function OnboardingPage() {
               selectedPlatforms={selectedPlatforms}
               onTogglePlatform={handleTogglePlatform}
               platforms={platforms}
+              onBackToConnect={handleBack}
             />
           )}
 
-          {step === 3 && <StepSuccess />}
+          {step === 3 && <StepSuccess platforms={platforms} />}
 
           <div className={styles.buttonRow}>
             {step < TOTAL_STEPS ? (
               <>
-                <button type="button" className={styles.skipButton} onClick={handleSkip}>
-                  Skip
-                </button>
+                {step > 1 ? (
+                  <button type="button" className={styles.skipButton} onClick={handleBack}>
+                    Back
+                  </button>
+                ) : (
+                  <button type="button" className={styles.skipButton} onClick={handleSkip}>
+                    Skip for now
+                  </button>
+                )}
                 <button type="button" className={styles.primaryButton} onClick={handleNext}>
                   Continue
                 </button>
