@@ -203,6 +203,26 @@ describe('serving media', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('cancels an error body from storage so its connection is released', async () => {
+    const cancel = jest.fn(async () => undefined);
+    const response = await serveMedia(
+      new Request(`https://omnipost.example.com/media/${BLOB}`),
+      BLOB.split('/'),
+      {
+        config: identityConfig(),
+        getAccessToken: async () => 'token-1',
+        fetchImpl: async () =>
+          ({
+            status: 404,
+            headers: { get: () => null },
+            body: { cancel },
+          }) as unknown as Response,
+      }
+    );
+    expect(response.status).toBe(404);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('returns 503 when the app cannot sign in to storage', async () => {
     const response = await serveMedia(
       new Request(`https://omnipost.example.com/media/${BLOB}`),
