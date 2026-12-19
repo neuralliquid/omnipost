@@ -26,6 +26,13 @@ const FORWARDED_RESPONSE_HEADERS = [
   'last-modified',
 ] as const;
 
+async function discardBody(response: Response): Promise<void> {
+  const body = response.body as ReadableStream<Uint8Array> | null | undefined;
+  if (body && typeof body.cancel === 'function') {
+    await body.cancel().catch(() => undefined);
+  }
+}
+
 export function isServableBlobName(name: string): boolean {
   return BLOB_NAME.test(name);
 }
@@ -80,9 +87,12 @@ export async function serveMedia(
     return plain(502, 'Media is unavailable right now');
   }
 
-  if (upstream.status === 404) return plain(404, 'Not found');
   if (![200, 206, 304, 416].includes(upstream.status)) {
-    return plain(502, 'Media is unavailable right now');
+    // Release the storage connection: an unread error body keeps it open.
+    await discardBody(upstream);
+    return upstream.status === 404
+      ? plain(404, 'Not found')
+      : plain(502, 'Media is unavailable right now');
   }
 
   const responseHeaders: Record<string, string> = {
@@ -94,6 +104,8 @@ export async function serveMedia(
     if (value) responseHeaders[header] = value;
   }
 
-  const body = request.method === 'HEAD' || upstream.status === 304 ? null : upstream.body;
+  const sendsBody = request.method !== 'HEAD' && upstream.status !== 304;
+  if (!sendsBody) await discardBody(upstream);
+  const body = sendsBody ? upstream.body : null;
   return new Response(body, { status: upstream.status, headers: responseHeaders });
 }

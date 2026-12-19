@@ -60,9 +60,6 @@ env:
   # Mystira Identity sign-in. Wired only when its client secret is in Key Vault.
   MYSTIRA_IDENTITY_ISSUER_URL: ${{ vars.CELLADORE_MYSTIRA_IDENTITY_ISSUER_URL || 'https://identity.mystira.app' }}
   MYSTIRA_IDENTITY_CLIENT_ID: neuralliquid-omnipost-web
-  # Facebook Login for Business configuration ID (not a secret). When set, Meta
-  # Connect signs in with that configuration instead of a scope list.
-  META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
 
 jobs:
   validate:
@@ -338,6 +335,11 @@ jobs:
       # in Key Vault, so a first deploy works without them.
       - name: Wire optional Key Vault references
         shell: bash
+        env:
+          # Facebook Login for Business configuration ID (not a secret). When set,
+          # Meta Connect signs in with that configuration instead of a scope list.
+          # Scoped to this step so the build's tests never see it.
+          META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
         run: |
           set -euo pipefail
           vault_uri="$(az keyvault show --name "$KEY_VAULT_NAME" --query properties.vaultUri --output tsv)"
@@ -377,6 +379,14 @@ jobs:
             settings+=("META_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/meta/callback")
             if [ -n "${META_LOGIN_CONFIG_ID:-}" ]; then
               settings+=("META_LOGIN_CONFIG_ID=${META_LOGIN_CONFIG_ID}")
+            else
+              # appsettings set keeps keys it isn't given, so clearing the
+              # repository variable has to remove the setting explicitly.
+              az webapp config appsettings delete \
+                --name "$APP_NAME" \
+                --resource-group "$RESOURCE_GROUP" \
+                --setting-names META_LOGIN_CONFIG_ID \
+                --output none
             fi
           else
             echo "::warning::Meta app secrets are not in Key Vault; Facebook and Instagram publishing not wired."
