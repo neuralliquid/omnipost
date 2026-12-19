@@ -10,6 +10,7 @@ import {
   runAiAssist,
 } from '@/lib/ai/assist';
 import { countAssistsToday, dailyAssistLimit, recordAssist } from '@/lib/ai/usage';
+import { z } from 'zod';
 
 /** The message field is what the client's error handling surfaces to the member. */
 function failure(message: string, code: string, status: number) {
@@ -45,7 +46,7 @@ export const POST = withRateLimit(
 
     const parsed = aiAssistRequestSchema.safeParse(await request.json());
     if (!parsed.success) {
-      return Errors.badRequest('Invalid AI assist request', parsed.error.flatten());
+      return Errors.badRequest('Invalid AI assist request', z.flattenError(parsed.error));
     }
 
     // The Sluice key has one shared budget; this keeps a single member from spending all of it.
