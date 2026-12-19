@@ -60,6 +60,9 @@ env:
   # Mystira Identity sign-in. Wired only when its client secret is in Key Vault.
   MYSTIRA_IDENTITY_ISSUER_URL: ${{ vars.CELLADORE_MYSTIRA_IDENTITY_ISSUER_URL || 'https://identity.mystira.app' }}
   MYSTIRA_IDENTITY_CLIENT_ID: neuralliquid-omnipost-web
+  # Facebook Login for Business configuration ID (not a secret). When set, Meta
+  # Connect signs in with that configuration instead of a scope list.
+  META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
 
 jobs:
   validate:
@@ -372,9 +375,8 @@ jobs:
             settings+=("META_APP_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-ID)")
             settings+=("META_APP_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-SECRET)")
             settings+=("META_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/meta/callback")
-            # Optional Facebook Login for Business configuration; replaces the scope list.
-            if has_secret META-LOGIN-CONFIG-ID; then
-              settings+=("META_LOGIN_CONFIG_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-LOGIN-CONFIG-ID)")
+            if [ -n "${META_LOGIN_CONFIG_ID:-}" ]; then
+              settings+=("META_LOGIN_CONFIG_ID=${META_LOGIN_CONFIG_ID}")
             fi
           else
             echo "::warning::Meta app secrets are not in Key Vault; Facebook and Instagram publishing not wired."
@@ -394,6 +396,22 @@ jobs:
             settings+=("MYSTIRA_IDENTITY_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/MYSTIRA-IDENTITY-CLIENT-SECRET)")
           else
             echo "::warning::MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault; Mystira Identity sign-in not wired."
+          fi
+
+          # Media storage: Terraform tags the account component=media and grants
+          # the web app's user-assigned identity blob access. Files are served
+          # from the app's own address under /media.
+          media_blob_endpoint="$(az storage account list -g "$RESOURCE_GROUP" \
+            --query "[?tags.component=='media'].primaryEndpoints.blob | [0]" -o tsv)"
+          media_identity_client_id="$(az identity list -g "$RESOURCE_GROUP" \
+            --query "[?tags.component=='web-key-vault-identity'].clientId | [0]" -o tsv)"
+          if [ -n "$media_blob_endpoint" ] && [ "$media_blob_endpoint" != "None" ] \
+            && [ -n "$media_identity_client_id" ] && [ "$media_identity_client_id" != "None" ]; then
+            settings+=("MEDIA_STORAGE_CONTAINER_URL=${media_blob_endpoint%/}/media")
+            settings+=("MEDIA_MANAGED_IDENTITY_CLIENT_ID=${media_identity_client_id}")
+            settings+=("MEDIA_PUBLIC_BASE_URL=https://${public_host}/media")
+          else
+            echo "::warning::Media storage account not found; image and video uploads not wired. Run the Terraform apply first."
           fi
 
           if [ ${#settings[@]} -gt 0 ]; then

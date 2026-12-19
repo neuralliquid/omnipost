@@ -2,12 +2,14 @@
  * Media upload to Azure Blob Storage.
  *
  * Files are checked against an allowlist, sized, sniffed from their magic bytes and
- * then written with a single Put Blob request through the container SAS URL. The SAS
- * URL is a secret: it is never logged, returned or included in error text.
+ * then written with a single Put Blob request, either signed in with the app's
+ * managed identity or through a container SAS URL. The SAS URL and the access token
+ * are secrets: they are never logged, returned or included in error text.
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { getMediaStorageConfig, type MediaStorageConfig } from './config';
+import { getMediaStorageConfig, usesManagedIdentity, type MediaStorageConfig } from './config';
+import { getStorageAccessToken } from './identity';
 
 export type MediaKind = 'image' | 'video';
 
@@ -82,6 +84,8 @@ export interface UploadMediaOptions {
   readonly config?: MediaStorageConfig | null;
   /** fetch implementation; defaults to the global fetch. */
   readonly fetchImpl?: FetchLike;
+  /** Access token source for managed identity storage; defaults to the app's identity. */
+  readonly getAccessToken?: (managedIdentityClientId: string) => Promise<string>;
   /** Clock used for the yyyy/mm part of the blob name. */
   readonly now?: Date;
 }
@@ -196,9 +200,9 @@ function joinPath(basePath: string, blobName: string): string {
   return `${basePath.replace(/\/+$/, '')}/${encodeBlobPath(blobName)}`;
 }
 
-/** The Put Blob URL: container path + blob name, carrying the SAS query unchanged. */
-export function buildBlobUploadUrl(containerSasUrl: URL, blobName: string): string {
-  const url = new URL(containerSasUrl.toString());
+/** The Put Blob URL: container path + blob name, carrying any SAS query unchanged. */
+export function buildBlobUploadUrl(containerUrl: URL, blobName: string): string {
+  const url = new URL(containerUrl.toString());
   url.pathname = joinPath(url.pathname, blobName);
   url.hash = '';
   return url.toString();
@@ -280,7 +284,11 @@ export async function uploadMedia(
   const config = requireConfig(options.config);
   const media = validateMedia(bytes, declaredType);
   const blobName = buildBlobName(userId, media.ext, options.now);
-  const uploadUrl = buildBlobUploadUrl(config.containerSasUrl, blobName);
+  const sasUrl = usesManagedIdentity(config) ? undefined : config.containerSasUrl;
+  const uploadUrl = buildBlobUploadUrl(
+    usesManagedIdentity(config) ? config.containerUrl : config.containerSasUrl,
+    blobName
+  );
   const fetchImpl: FetchLike = options.fetchImpl ?? ((input, init) => fetch(input, init));
 
   const headers: Record<string, string> = {
@@ -294,6 +302,20 @@ export async function uploadMedia(
     'If-None-Match': '*',
   };
 
+  if (usesManagedIdentity(config)) {
+    const getAccessToken = options.getAccessToken ?? getStorageAccessToken;
+    try {
+      headers.Authorization = `Bearer ${await getAccessToken(config.managedIdentityClientId)}`;
+    } catch (error: unknown) {
+      console.error('[media] Could not sign in to storage:', errorText(error));
+      throw new MediaUploadError(
+        'MEDIA_STORAGE_UNAVAILABLE',
+        'Media storage could not be reached. Please try again.',
+        502
+      );
+    }
+  }
+
   let response: Response;
   try {
     response = await fetchImpl(uploadUrl, {
@@ -303,10 +325,7 @@ export async function uploadMedia(
       body: bytes,
     });
   } catch (error: unknown) {
-    console.error(
-      '[media] Upload to storage failed:',
-      redactSas(errorText(error), config.containerSasUrl)
-    );
+    console.error('[media] Upload to storage failed:', redactSas(errorText(error), sasUrl));
     throw new MediaUploadError(
       'MEDIA_STORAGE_UNAVAILABLE',
       'Media storage could not be reached. Please try again.',
@@ -318,7 +337,7 @@ export async function uploadMedia(
     const code = await readAzureErrorCode(response);
     console.error(
       '[media] Storage rejected upload:',
-      redactSas(`status ${response.status}${code ? ` (${code})` : ''}`, config.containerSasUrl)
+      redactSas(`status ${response.status}${code ? ` (${code})` : ''}`, sasUrl)
     );
     if (response.status === 401 || response.status === 403) {
       throw new MediaUploadError(

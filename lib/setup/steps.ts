@@ -118,9 +118,8 @@ export const SETUP_STEPS: readonly SetupStepDefinition[] = [
     owner: 'admin',
     why: 'Instagram, TikTok and Facebook fetch media from a public web address, so uploads need somewhere to live.',
     steps: [
-      'Create an Azure Storage container that allows anonymous read access to blobs.',
-      'Create a container SAS URL with create and write permission and store it as AZURE_MEDIA_CONTAINER_SAS_URL.',
-      'Set MEDIA_PUBLIC_BASE_URL to the container address (or a CDN in front of it) and redeploy.',
+      'On the Celladore deploy, run the Terraform apply, then redeploy. The apply creates a private storage container that the app signs in to with its own identity, and the deploy points OmniPost at it. Files are then served from this site under /media.',
+      'Elsewhere, set MEDIA_STORAGE_CONTAINER_URL to a private container the app identity can write to and MEDIA_PUBLIC_BASE_URL to <site>/media, or use AZURE_MEDIA_CONTAINER_SAS_URL with a public container and its address as MEDIA_PUBLIC_BASE_URL.',
     ],
     features: ['media', 'instagram', 'tiktok'],
   },

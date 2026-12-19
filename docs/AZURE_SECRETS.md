@@ -110,7 +110,11 @@ az webapp config appsettings set \
     TIKTOK_APP_AUDITED="false" \
     TIKTOK_MEDIA_DOMAIN_VERIFIED="false"
 
-# Media uploads for Instagram and TikTok (Create-only container SAS)
+# Media uploads for Instagram and TikTok. On the Celladore deploy, Terraform
+# creates a private container the web app's identity can write to, and the
+# deploy sets MEDIA_STORAGE_CONTAINER_URL, MEDIA_MANAGED_IDENTITY_CLIENT_ID and
+# MEDIA_PUBLIC_BASE_URL=https://<host>/media itself. Elsewhere, a Create-only
+# container SAS with a public container works too:
 az webapp config appsettings set \
   --name nl-dev-omnipost-web \
   --resource-group nl-dev-omnipost-rg \
@@ -130,11 +134,6 @@ az webapp config appsettings set \
 # only when both secrets of the pair exist, and sets the matching
 # *_OAUTH_REDIRECT_URI to https://<public host>/api/platforms/<platform>/callback.
 # LINKEDIN_API_KEY is no longer read.
-#
-# Optional: META-LOGIN-CONFIG-ID holds the numeric ID of a Facebook Login for
-# Business configuration (App Dashboard > Facebook Login for Business >
-# Configurations, user access token, with the Page and Instagram permissions).
-# When it is set, the Meta login sends config_id in place of the scope list.
 
 # Twitter/X OAuth application (Gate 3 C1)
 # Add both values through the approved Key Vault interface. Do not paste them

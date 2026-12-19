@@ -12,14 +12,14 @@ import {
   uploadMediaFile,
   validateMedia,
 } from '@/lib/media/upload';
-import { getMediaStorageConfig, type MediaStorageConfig } from '@/lib/media/config';
+import { getMediaStorageConfig, type SasMediaStorageConfig } from '@/lib/media/config';
 
 const MB = 1024 * 1024;
 const USER_ID = 'user-test-0001';
 const SIGNATURE = 'c2lnbmF0dXJlLXRlc3QtdmFsdWU%3D';
 const SAS_QUERY = `sv=2023-11-03&sr=c&sp=c&se=2027-01-01T00%3A00%3A00Z&spr=https&sig=${SIGNATURE}`;
 
-function makeConfig(): MediaStorageConfig {
+function makeConfig(): SasMediaStorageConfig {
   return {
     containerSasUrl: new URL(`https://examplestore.blob.core.windows.net/media?${SAS_QUERY}`),
     publicBaseUrl: new URL('https://cdn.example.com/media/'),

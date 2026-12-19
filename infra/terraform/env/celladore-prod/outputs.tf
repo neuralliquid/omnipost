@@ -35,3 +35,11 @@ output "scheduler_job_name" {
 output "web_key_vault_identity_client_id" {
   value = azurerm_user_assigned_identity.web_key_vault.client_id
 }
+
+output "media_storage_account_name" {
+  value = azurerm_storage_account.media.name
+}
+
+output "media_container_url" {
+  value = "${azurerm_storage_account.media.primary_blob_endpoint}${azurerm_storage_container.media.name}"
+}

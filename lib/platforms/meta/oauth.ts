@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { randomOAuthState } from '@/lib/platforms/x/crypto';
-import { getMetaAppCredentials, metaGraphVersion } from './config';
+import { getMetaAppCredentials, metaGraphVersion, metaLoginConfigId } from './config';
 
 /**
  * Facebook Login for a Page and its linked Instagram professional account.
@@ -107,14 +107,7 @@ export function getMetaOAuthConfig() {
   }
 
   const version = metaGraphVersion();
-  const loginConfigId = (
-    process.env.META_LOGIN_CONFIG_ID ??
-    process.env.CUSTOMCONNSTR_META_LOGIN_CONFIG_ID ??
-    ''
-  ).trim();
   return {
-    /** Facebook Login for Business configuration; when set it replaces the scope list. */
-    loginConfigId: /^\d+$/.test(loginConfigId) ? loginConfigId : null,
     appId: credentials.appId,
     appSecret: credentials.appSecret,
     redirectUri: parsedRedirectUri.toString(),
@@ -141,10 +134,15 @@ export function createMetaAuthorizationRequest(): { authorizationUrl: string; st
     redirect_uri: config.redirectUri,
     state,
   });
-  // Apps set up with Facebook Login for Business choose their permissions in a
-  // login configuration, which Meta recommends over the scope list.
-  if (config.loginConfigId) params.set('config_id', config.loginConfigId);
-  else params.set('scope', META_OAUTH_SCOPES.join(','));
+  // Facebook Login for Business asks for the permissions saved in a
+  // configuration; the classic dialog takes them as scopes.
+  const loginConfigId = metaLoginConfigId();
+  if (loginConfigId) {
+    params.set('config_id', loginConfigId);
+    params.set('override_default_response_type', 'true');
+  } else {
+    params.set('scope', META_OAUTH_SCOPES.join(','));
+  }
   return { authorizationUrl: `${config.authorizeUrl}?${params.toString()}`, state };
 }
 
