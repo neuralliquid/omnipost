@@ -8,6 +8,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { Sequence } from '@/types/sequence';
 import { SequenceCard } from './SequenceCard';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { useAsyncAction } from '@/hooks/useAsyncAction';
 import styles from '@/styles/Sequences.module.css';
 
 interface SequenceListProps {
@@ -24,6 +27,8 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<SequenceStatus>('all');
+  // The sequence waiting on the user's yes to be deleted.
+  const [sequenceToDelete, setSequenceToDelete] = useState<Sequence | null>(null);
 
   const fetchSequences = useCallback(async () => {
     try {
@@ -56,29 +61,25 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
     fetchSequences();
   }, [fetchSequences]);
 
-  const handleToggleStatus = async (sequence: Sequence) => {
-    const newStatus = sequence.status === 'active' ? 'paused' : 'active';
-
-    try {
+  const statusAction = useAsyncAction(
+    async (sequence: Sequence) => {
+      const newStatus = sequence.status === 'active' ? 'paused' : 'active';
       const response = await fetch(`/api/sequences/${sequence.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
       });
-
       if (!response.ok) {
-        throw new Error('Failed to update sequence status');
+        throw new Error(
+          `"${sequence.name}" could not be ${newStatus === 'active' ? 'resumed' : 'paused'}. Please try again.`
+        );
       }
+    },
+    { onSuccess: () => void fetchSequences() }
+  );
 
-      // Refresh the list
-      fetchSequences();
-    } catch (err) {
-      console.error('Error updating sequence:', err);
-    }
-  };
-
-  const handleDuplicate = async (sequence: Sequence) => {
-    try {
+  const duplicateAction = useAsyncAction(
+    async (sequence: Sequence) => {
       const duplicateData = {
         name: `${sequence.name} (Copy)`,
         description: sequence.description,
@@ -104,37 +105,42 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(duplicateData),
       });
-
       if (!response.ok) {
-        throw new Error('Failed to duplicate sequence');
+        throw new Error(`"${sequence.name}" could not be duplicated. Please try again.`);
       }
+    },
+    { onSuccess: () => void fetchSequences() }
+  );
 
-      // Refresh the list
-      fetchSequences();
-    } catch (err) {
-      console.error('Error duplicating sequence:', err);
-    }
+  const handleToggleStatus = (sequence: Sequence) => {
+    duplicateAction.clearError();
+    void statusAction.run(sequence);
   };
 
-  const handleDelete = async (sequence: Sequence) => {
-    if (!globalThis.confirm(`Are you sure you want to delete "${sequence.name}"?`)) {
-      return;
+  const handleDuplicate = (sequence: Sequence) => {
+    statusAction.clearError();
+    void duplicateAction.run(sequence);
+  };
+
+  const handleDelete = (sequence: Sequence) => {
+    setSequenceToDelete(sequence);
+  };
+
+  const confirmDelete = async () => {
+    if (!sequenceToDelete) return;
+    const { id, name } = sequenceToDelete;
+    const response = await fetch(`/api/sequences/${id}`, { method: 'DELETE' });
+    if (!response.ok) {
+      throw new Error(`"${name}" could not be deleted. Please try again.`);
     }
+    // Drop it locally rather than reloading, so the list doesn't flash a loading state.
+    setSequences(prev => prev.filter(s => s.id !== id));
+  };
 
-    try {
-      const response = await fetch(`/api/sequences/${sequence.id}`, {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to delete sequence');
-      }
-
-      // Refresh the list
-      fetchSequences();
-    } catch (err) {
-      console.error('Error deleting sequence:', err);
-    }
+  const actionError = statusAction.error ?? duplicateAction.error;
+  const dismissActionError = () => {
+    statusAction.clearError();
+    duplicateAction.clearError();
   };
 
   const getStats = () => {
@@ -160,12 +166,7 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
 
   if (error) {
     return (
-      <div className={styles.errorState}>
-        <p>Error: {error}</p>
-        <button type="button" onClick={fetchSequences} className={styles.retryButton}>
-          Retry
-        </button>
-      </div>
+      <ErrorBanner title="Sequences could not be loaded" message={error} onRetry={fetchSequences} />
     );
   }
 
@@ -198,6 +199,14 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
           <span className={styles.statLabel}>Total Replies</span>
         </div>
       </div>
+
+      {actionError ? (
+        <ErrorBanner
+          className={styles.actionError}
+          message={actionError}
+          onDismiss={dismissActionError}
+        />
+      ) : null}
 
       <div className={styles.filtersSection}>
         <input
@@ -250,6 +259,17 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={sequenceToDelete !== null}
+        title={sequenceToDelete ? `Delete "${sequenceToDelete.name}"?` : 'Delete this sequence?'}
+        description="This can't be undone."
+        confirmLabel="Delete sequence"
+        pendingLabel="Deleting…"
+        tone="danger"
+        onConfirm={confirmDelete}
+        onClose={() => setSequenceToDelete(null)}
+      />
     </div>
   );
 };

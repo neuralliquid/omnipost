@@ -9,6 +9,7 @@ import React from 'react';
 import Link from 'next/link';
 import type { Lead } from '@/types/lead';
 import { LeadStatusBadge, LeadTemperatureBadge, LeadScoreBadge } from './LeadBadges';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import styles from '@/styles/Leads.module.css';
 
 /**
@@ -45,6 +46,7 @@ export const LeadCard: React.FC<LeadCardProps> = ({
   selected,
   onSelect,
 }) => {
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const formattedDate = new Date(lead.createdAt).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -54,9 +56,7 @@ export const LeadCard: React.FC<LeadCardProps> = ({
   const handleDelete = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (onDelete && globalThis.confirm('Are you sure you want to delete this lead?')) {
-      onDelete(lead.id);
-    }
+    if (onDelete) setConfirmingDelete(true);
   };
 
   const handleAddToSequence = (e: React.MouseEvent) => {
@@ -254,6 +254,17 @@ export const LeadCard: React.FC<LeadCardProps> = ({
           </button>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmingDelete}
+        title={`Delete ${lead.fullName}?`}
+        description="This can't be undone."
+        confirmLabel="Delete lead"
+        pendingLabel="Deleting…"
+        tone="danger"
+        onConfirm={() => onDelete?.(lead.id)}
+        onClose={() => setConfirmingDelete(false)}
+      />
     </div>
   );
 };

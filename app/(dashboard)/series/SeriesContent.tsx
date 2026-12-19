@@ -10,6 +10,8 @@ import Link from 'next/link';
 import SeriesForm from '@/components/series/SeriesForm';
 import SeriesCard from '@/components/series/SeriesCard';
 import EmptyState from '@/components/series/EmptyState';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Series } from '@/types/series';
@@ -19,6 +21,8 @@ export default function SeriesContent() {
   const { series, isLoading, error, addSeries, editSeries, deleteSeries } = useSeries();
   const { isAuthenticated } = useAuth();
   const [showForm, setShowForm] = useState<boolean>(false);
+  // The series waiting on the user's yes to be deleted.
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null);
 
   const toggleForm = () => {
     setShowForm(!showForm);
@@ -30,14 +34,11 @@ export default function SeriesContent() {
   };
 
   const handleDeleteSeries = (index: number) => {
-    if (
-      globalThis.confirm(
-        'Are you sure you want to delete this series? This action cannot be undone.'
-      )
-    ) {
-      deleteSeries(index);
-    }
+    setPendingDeleteIndex(index);
   };
+
+  const pendingDeleteTitle =
+    pendingDeleteIndex === null ? undefined : series[pendingDeleteIndex]?.title;
 
   return (
     <>
@@ -52,7 +53,13 @@ export default function SeriesContent() {
         </header>
 
         {/* Error Message */}
-        {error && <div className={styles.errorMessage}>{error}</div>}
+        {error && (
+          <ErrorBanner
+            className={styles.errorMessage}
+            title="Your series could not be loaded"
+            message={error}
+          />
+        )}
 
         {/* Header Actions */}
         {!showForm && series.length > 0 && isAuthenticated && (
@@ -158,6 +165,19 @@ export default function SeriesContent() {
           </Link>
         </nav>
       </div>
+
+      <ConfirmDialog
+        open={pendingDeleteIndex !== null}
+        title={pendingDeleteTitle ? `Delete "${pendingDeleteTitle}"?` : 'Delete this series?'}
+        description="This can't be undone."
+        confirmLabel="Delete series"
+        pendingLabel="Deleting…"
+        tone="danger"
+        onConfirm={() => {
+          if (pendingDeleteIndex !== null) deleteSeries(pendingDeleteIndex);
+        }}
+        onClose={() => setPendingDeleteIndex(null)}
+      />
     </>
   );
 }

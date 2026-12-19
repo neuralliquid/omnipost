@@ -8,7 +8,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Campaign, CampaignStatus } from '@/types/campaign';
-import { Button, StatusBadge } from '@/components/ui';
+import { Button, ConfirmDialog, StatusBadge } from '@/components/ui';
 import styles from '@/styles/Campaign.module.css';
 
 // Map campaign status to StatusBadge status
@@ -24,7 +24,8 @@ const statusMap: Record<CampaignStatus, 'draft' | 'scheduled' | 'active' | 'paus
 interface CampaignCardProps {
   campaign: Campaign;
   onEdit?: (campaign: Campaign) => void;
-  onDelete?: (campaignId: string) => void;
+  /** Return false when the delete didn't happen, so the dialog can say so. */
+  onDelete?: (campaignId: string) => boolean | void;
   onDuplicate?: (campaignId: string) => void;
 }
 
@@ -34,6 +35,7 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
   onDelete,
   onDuplicate,
 }) => {
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const enabledPlatforms = campaign.platforms.filter(p => p.enabled);
   const formattedDate = new Date(campaign.updatedAt).toLocaleDateString('en-US', {
     month: 'short',
@@ -44,8 +46,12 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
   const handleDelete = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (onDelete && globalThis.confirm('Are you sure you want to delete this campaign?')) {
-      onDelete(campaign.id);
+    if (onDelete) setConfirmingDelete(true);
+  };
+
+  const confirmDelete = () => {
+    if (onDelete?.(campaign.id) === false) {
+      throw new Error('The campaign could not be deleted. Please try again.');
     }
   };
 
@@ -194,6 +200,17 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
           />
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={confirmingDelete}
+        title={`Delete "${campaign.name}"?`}
+        description="The campaign and its content items will be removed. This can't be undone."
+        confirmLabel="Delete campaign"
+        pendingLabel="Deleting…"
+        tone="danger"
+        onConfirm={confirmDelete}
+        onClose={() => setConfirmingDelete(false)}
+      />
     </article>
   );
 };

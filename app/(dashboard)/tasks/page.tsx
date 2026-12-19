@@ -5,7 +5,10 @@
  * Kanban-style task management board powered by baton MCP.
  */
 
-import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, useId, useRef, type FormEvent } from 'react';
+import { Dialog } from '@/components/ui/Dialog';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { useAsyncAction } from '@/hooks/useAsyncAction';
 import styles from '@/styles/Tasks.module.css';
 import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 
@@ -123,14 +126,27 @@ function CreateTaskModal({
   onClose: () => void;
   onCreated: (task: Task) => void;
 }) {
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const formId = useId();
+  const createTask = useAsyncAction(async (input: CreateTaskInput) => {
+    let res: Response;
+    try {
+      res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+    } catch {
+      throw new Error('Network error. Please try again.');
+    }
+    const data = (await res.json().catch(() => ({}))) as Partial<CreateTaskResponse>;
+    if (!res.ok || !data.task) {
+      throw new Error(data.error ?? 'Failed to create task');
+    }
+    return data.task;
+  });
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-
     const formData = new FormData(e.currentTarget);
     const input: CreateTaskInput = {
       title: formData.get('title') as string,
@@ -141,127 +157,112 @@ function CreateTaskModal({
       projectId: formData.get('projectId') as string,
     };
 
-    try {
-      const res = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-
-      if (!res.ok) {
-        const data: CreateTaskResponse = await res.json();
-        setError(data.error ?? 'Failed to create task');
-        return;
-      }
-
-      const data: CreateTaskResponse = await res.json();
-      onCreated(data.task);
+    const result = await createTask.run(input);
+    if (result.status === 'success') {
+      onCreated(result.data);
       onClose();
-    } catch {
-      setError('Network error. Please try again.');
-    } finally {
-      setSubmitting(false);
     }
   };
 
+  const submitting = createTask.isPending;
+
   return (
-    <div
-      className={styles.modalOverlay}
-      onClick={e => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Create Task"
-    >
-      <div className={styles.modal}>
-        <div className={styles.modalHeader}>
-          <h2>Create Task</h2>
-          <button className={styles.closeButton} onClick={onClose} aria-label="Close" type="button">
-            &times;
+    <Dialog
+      open
+      onClose={onClose}
+      title="Create Task"
+      dismissible={!submitting}
+      footer={
+        <>
+          <button
+            type="button"
+            className={styles.cancelButton}
+            onClick={onClose}
+            disabled={submitting}
+          >
+            Cancel
           </button>
+          <button type="submit" form={formId} className={styles.submitButton} disabled={submitting}>
+            {submitting ? 'Creating...' : 'Create Task'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className={styles.createTaskForm}>
+        {createTask.error && (
+          <ErrorBanner
+            title="The task was not created"
+            message={createTask.error}
+            onDismiss={createTask.clearError}
+          />
+        )}
+
+        <div className={styles.formGroup}>
+          <label htmlFor="task-title">Title *</label>
+          <input
+            id="task-title"
+            name="title"
+            type="text"
+            required
+            maxLength={500}
+            placeholder="Task title"
+          />
         </div>
-        <form onSubmit={handleSubmit}>
-          <div className={styles.modalBody}>
-            {error && <div className={styles.errorBanner}>{error}</div>}
 
-            <div className={styles.formGroup}>
-              <label htmlFor="task-title">Title *</label>
-              <input
-                id="task-title"
-                name="title"
-                type="text"
-                required
-                maxLength={500}
-                placeholder="Task title"
-              />
-            </div>
+        <div className={styles.formGroup}>
+          <label htmlFor="task-description">Description</label>
+          <textarea
+            id="task-description"
+            name="description"
+            maxLength={5000}
+            placeholder="Optional description"
+          />
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="task-description">Description</label>
-              <textarea
-                id="task-description"
-                name="description"
-                maxLength={5000}
-                placeholder="Optional description"
-              />
-            </div>
+        <div className={styles.formGroup}>
+          <label htmlFor="task-project">Project *</label>
+          <select id="task-project" name="projectId" required>
+            <option value="">Select a project</option>
+            {projects.map(p => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="task-project">Project *</label>
-              <select id="task-project" name="projectId" required>
-                <option value="">Select a project</option>
-                {projects.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <div className={styles.formGroup}>
+          <label htmlFor="task-priority">Priority</label>
+          <select id="task-priority" name="priority" defaultValue="medium">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="critical">Critical</option>
+          </select>
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="task-priority">Priority</label>
-              <select id="task-priority" name="priority" defaultValue="medium">
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="critical">Critical</option>
-              </select>
-            </div>
+        <div className={styles.formGroup}>
+          <label htmlFor="task-status">Status</label>
+          <select id="task-status" name="status" defaultValue="todo">
+            <option value="todo">To Do</option>
+            <option value="in_progress">In Progress</option>
+            <option value="done">Done</option>
+            <option value="blocked">Blocked</option>
+          </select>
+        </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="task-status">Status</label>
-              <select id="task-status" name="status" defaultValue="todo">
-                <option value="todo">To Do</option>
-                <option value="in_progress">In Progress</option>
-                <option value="done">Done</option>
-                <option value="blocked">Blocked</option>
-              </select>
-            </div>
-
-            <div className={styles.formGroup}>
-              <label htmlFor="task-assignee">Assignee</label>
-              <input
-                id="task-assignee"
-                name="assignee"
-                type="text"
-                maxLength={200}
-                placeholder="Optional assignee"
-              />
-            </div>
-          </div>
-
-          <div className={styles.modalFooter}>
-            <button type="button" className={styles.cancelButton} onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className={styles.submitButton} disabled={submitting}>
-              {submitting ? 'Creating...' : 'Create Task'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className={styles.formGroup}>
+          <label htmlFor="task-assignee">Assignee</label>
+          <input
+            id="task-assignee"
+            name="assignee"
+            type="text"
+            maxLength={200}
+            placeholder="Optional assignee"
+          />
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -461,18 +462,21 @@ export default function TasksPage() {
       </div>
 
       {error && (
-        <div className={styles.errorBanner} role="alert">
-          Could not refresh tasks: {error}.{' '}
-          {lastLoadedAt
-            ? `Showing tasks from ${lastLoadedAt.toLocaleTimeString(undefined, {
-                hour: 'numeric',
-                minute: '2-digit',
-              })}, which may be out of date.`
-            : 'The tasks shown may be out of date.'}{' '}
-          <button type="button" onClick={() => void retry()} disabled={refreshing}>
-            {refreshing ? 'Trying again...' : 'Try again'}
-          </button>
-        </div>
+        <ErrorBanner
+          variant="warning"
+          className={styles.refreshBanner}
+          title="Could not refresh tasks"
+          message={`${error}. ${
+            lastLoadedAt
+              ? `Showing tasks from ${lastLoadedAt.toLocaleTimeString(undefined, {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}, which may be out of date.`
+              : 'The tasks shown may be out of date.'
+          }`}
+          onRetry={retry}
+          retrying={refreshing}
+        />
       )}
 
       <div className={styles.board}>
