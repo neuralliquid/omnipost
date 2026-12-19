@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
 import { stableStringify } from '@/lib/campaigns/contracts';
+import { isCampaignToken } from '@/lib/campaigns/token-format';
 import { normalizedDimensions, type ValidatedAnalyticsEvent } from './contracts';
 
 export class AnalyticsPersistenceError extends Error {
@@ -55,16 +56,25 @@ export async function recordAnalyticsEvents(
   const client = requireClient(clientOverride);
 
   for (const event of events) {
-    const dimensions = normalizedDimensions(event.properties);
+    let eventProperties = event.properties;
+    let dimensions = normalizedDimensions(eventProperties);
     const owner = await resolveCampaignOwner(client, dimensions.campaignToken);
     if (dimensions.campaignToken && !owner) {
-      throw new AnalyticsPersistenceError(
-        'UNKNOWN_CAMPAIGN_TOKEN',
-        'The campaign token is not recognized'
-      );
+      if (!isCampaignToken(dimensions.campaignToken)) {
+        throw new AnalyticsPersistenceError(
+          'UNKNOWN_CAMPAIGN_TOKEN',
+          'The campaign token is not recognized'
+        );
+      }
+      // Short tokens also come from links OmniPost does not record, such as ad
+      // and outreach links or the landing site's own shortcuts. Keep the visit
+      // but credit no campaign, so the rest of the batch is not lost.
+      const { campaignToken: _unrecognized, ...withoutToken } = eventProperties;
+      eventProperties = withoutToken;
+      dimensions = normalizedDimensions(eventProperties);
     }
-    const properties = stableStringify(event.properties);
-    const occurredAt = new Date(event.properties.timestamp ?? Date.now());
+    const properties = stableStringify(eventProperties);
+    const occurredAt = new Date(eventProperties.timestamp ?? Date.now());
     const data = {
       eventId: event.eventId,
       name: event.name,
