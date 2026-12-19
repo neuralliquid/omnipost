@@ -5,7 +5,7 @@
 }
 
 .stageHeader {
-  background-color: var(--color-primary);
+  background-color: #4a6491;
   color: white;
   padding: 1rem;
   border-radius: 8px;
@@ -16,7 +16,7 @@
 
 .stageNumber {
   background-color: white;
-  color: var(--color-primary);
+  color: #4a6491;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -48,7 +48,7 @@
 
 .stepCard h4 {
   margin-top: 0;
-  color: var(--color-text-heading);
+  color: #2c3e50;
   font-size: 1.1rem;
   margin-bottom: 0.5rem;
 }

@@ -172,22 +172,22 @@
 
 /* Status Badges */
 .statusNew {
-  background: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #dbeafe;
+  color: #1e40af;
 }
 
 .statusContacted {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .statusQualified {
-  background: var(--color-success-bg);
+  background: #d1fae5;
   color: #065f46;
 }
 
 .statusProposal {
-  background: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
+  background: #e0e7ff;
   color: #3730a3;
 }
 
@@ -198,12 +198,12 @@
 
 .statusWon {
   background: #bbf7d0;
-  color: var(--color-success-dark);
+  color: #166534;
 }
 
 .statusLost {
   background: #fecaca;
-  color: var(--color-error-text);
+  color: #991b1b;
 }
 
 .statusNurturing {
@@ -219,38 +219,38 @@
 
 .temperatureWarm {
   background: #ffedd5;
-  color: var(--color-text-body);
+  color: #c2410c;
 }
 
 .temperatureHot {
-  background: var(--color-error-bg);
-  color: var(--color-error-text);
+  background: #fee2e2;
+  color: #dc2626;
 }
 
 /* Score Badges */
 .scoreA {
   background: #bbf7d0;
-  color: var(--color-success-dark);
+  color: #166534;
 }
 
 .scoreB {
-  background: var(--color-success-bg);
+  background: #d1fae5;
   color: #065f46;
 }
 
 .scoreC {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .scoreD {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #fed7aa;
+  color: #c2410c;
 }
 
 .scoreF {
   background: #fecaca;
-  color: var(--color-error-text);
+  color: #991b1b;
 }
 
 /* Tag Badge */
@@ -400,12 +400,12 @@
 }
 
 .bulkButton.danger {
-  color: var(--color-error-text);
+  color: #dc2626;
   border-color: var(--color-error-border);
 }
 
 .bulkButton.danger:hover {
-  background: var(--color-error-bg);
+  background: #fef2f2;
 }
 
 .listStats {
@@ -461,7 +461,7 @@
 }
 
 .errorState {
-  color: var(--color-error-text);
+  color: #dc2626;
 }
 
 .retryButton {
@@ -470,12 +470,12 @@
   background: white;
   border: 1px solid var(--color-error-border);
   border-radius: 6px;
-  color: var(--color-error-text);
+  color: #dc2626;
   cursor: pointer;
 }
 
 .retryButton:hover {
-  background: var(--color-error-bg);
+  background: #fef2f2;
 }
 
 .pagination {
@@ -557,7 +557,7 @@
 }
 
 .required {
-  color: var(--color-error-text);
+  color: #dc2626;
 }
 
 .input,
@@ -597,7 +597,7 @@
 .errorMessage {
   display: block;
   font-size: 0.75rem;
-  color: var(--color-error-text);
+  color: #dc2626;
   margin-top: 0.25rem;
 }
 

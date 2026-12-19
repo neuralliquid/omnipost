@@ -406,17 +406,17 @@
 
 .statusPlanning {
   background-color: var(--color-info-light, #dbeafe);
-  color: var(--color-text-body);
+  color: #1e40af;
 }
 
 .statusInProgress {
   background-color: var(--color-warning-light, #fef3c7);
-  color: var(--color-text-body);
+  color: #b45309;
 }
 
 .statusCompleted {
   background-color: var(--color-success-light, #d1fae5);
-  color: var(--color-text-body);
+  color: #047857;
 }
 
 .statusPaused {
@@ -490,7 +490,7 @@
 
 .editButton {
   background-color: var(--color-info-light, #dbeafe);
-  color: var(--color-text-body);
+  color: #1e40af;
 }
 
 .editButton:hover {

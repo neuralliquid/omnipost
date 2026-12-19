@@ -128,7 +128,7 @@
 }
 
 .trendDown {
-  color: var(--color-error-text);
+  color: #dc2626;
   font-weight: 500;
 }
 
@@ -142,7 +142,7 @@
 
 .scoreBarFill {
   height: 100%;
-  background: linear-gradient(90deg, #22c55e 0%, var(--color-primary) 100%);
+  background: linear-gradient(90deg, #22c55e 0%, #3b82f6 100%);
   border-radius: 2px;
   transition: width 0.3s ease;
 }
@@ -414,27 +414,27 @@
 
 .gradeA {
   background: #bbf7d0;
-  color: var(--color-success-dark);
+  color: #166534;
 }
 
 .gradeB {
-  background: var(--color-success-bg);
+  background: #d1fae5;
   color: #065f46;
 }
 
 .gradeC {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .gradeD {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #fed7aa;
+  color: #c2410c;
 }
 
 .gradeF {
   background: #fecaca;
-  color: var(--color-error-text);
+  color: #991b1b;
 }
 
 .statusBadge {
@@ -447,22 +447,22 @@
 }
 
 .statusnew {
-  background: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #dbeafe;
+  color: #1e40af;
 }
 
 .statuscontacted {
-  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
-  color: var(--color-text-body);
+  background: #fef3c7;
+  color: #92400e;
 }
 
 .statusqualified {
-  background: var(--color-success-bg);
+  background: #d1fae5;
   color: #065f46;
 }
 
 .statusproposal {
-  background: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
+  background: #e0e7ff;
   color: #3730a3;
 }
 
@@ -473,12 +473,12 @@
 
 .statuswon {
   background: #bbf7d0;
-  color: var(--color-success-dark);
+  color: #166534;
 }
 
 .statuslost {
   background: #fecaca;
-  color: var(--color-error-text);
+  color: #991b1b;
 }
 
 /* Quick Actions */
@@ -557,7 +557,7 @@
 }
 
 .errorState {
-  color: var(--color-error-text);
+  color: #dc2626;
 }
 
 .retryButton {
@@ -566,12 +566,12 @@
   background: white;
   border: 1px solid var(--color-error-border);
   border-radius: 6px;
-  color: var(--color-error-text);
+  color: #dc2626;
   cursor: pointer;
 }
 
 .retryButton:hover {
-  background: var(--color-error-bg);
+  background: #fef2f2;
 }
 
 /* Responsive */

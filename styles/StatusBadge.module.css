@@ -62,22 +62,22 @@
 
 .blue {
   background-color: var(--color-info-light, #dbeafe);
-  color: var(--color-text-body);
+  color: #1e40af;
 }
 
 .green {
   background-color: var(--color-success-light, #d1fae5);
-  color: var(--color-text-body);
+  color: #047857;
 }
 
 .yellow {
   background-color: var(--color-warning-light, #fef3c7);
-  color: var(--color-text-body);
+  color: #b45309;
 }
 
 .red {
   background-color: var(--color-error-light, #fee2e2);
-  color: var(--color-error-text);
+  color: #b91c1c;
 }
 
 .purple {

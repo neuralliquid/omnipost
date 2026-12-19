@@ -6,7 +6,7 @@
   font-size: 1.125rem;
   font-weight: 500;
   margin-bottom: 1rem;
-  color: var(--color-text-heading);
+  color: #2c3e50;
 }
 
 .grid {
@@ -39,11 +39,11 @@
 }
 
 .platformButton:hover {
-  background-color: var(--color-bg-secondary);
+  background-color: #f9fafb;
 }
 
 .platformButtonSelected {
-  background-color: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
+  background-color: #dbeafe;
   border-color: #3b82f6;
 }
 
@@ -66,25 +66,25 @@
 
 .platformName {
   text-align: center;
-  color: var(--color-text-body);
+  color: #374151;
 }
 
 .loading {
   padding: 1rem;
   text-align: center;
-  color: var(--color-text-secondary);
+  color: #6b7280;
 }
 
 .error {
   padding: 1rem;
-  background-color: var(--color-error-bg);
+  background-color: #fee2e2;
   border: 1px solid var(--color-error-border);
-  color: var(--color-error-text);
+  color: #991b1b;
   border-radius: 0.25rem;
 }
 
 .empty {
   padding: 1rem;
   text-align: center;
-  color: var(--color-text-secondary);
+  color: #6b7280;
 }

@@ -9,30 +9,30 @@
 
 .pageTitle {
   font-size: 2rem;
-  color: var(--color-text-heading);
+  color: #2c3e50;
   margin-bottom: 0.5rem;
 }
 
 .pageDescription {
-  color: var(--color-text-secondary);
+  color: #666;
   margin-top: 0;
 }
 
 .errorMessage {
-  background-color: var(--color-error-bg);
+  background-color: #fee2e2;
   border-left: 4px solid #ef4444;
   padding: 1rem;
   margin: 1rem 0;
-  color: var(--color-error-text);
+  color: #b91c1c;
   border-radius: 4px;
 }
 
 .successMessage {
-  background-color: var(--color-success-bg);
+  background-color: #dcfce7;
   border-left: 4px solid #22c55e;
   padding: 1rem;
   margin: 1rem 0;
-  color: var(--color-success-dark);
+  color: #166534;
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -66,7 +66,7 @@
   background-color: #f8f9fa;
   border-radius: 4px;
   text-align: center;
-  color: var(--color-text-secondary);
+  color: #666;
 }
 
 .workflowProgress {
@@ -104,24 +104,24 @@
   align-items: center;
   justify-content: center;
   font-weight: bold;
-  color: var(--color-text-secondary);
+  color: #666;
   margin-bottom: 0.5rem;
 }
 
 .stepLabel {
   font-size: 0.8rem;
-  color: var(--color-text-secondary);
+  color: #666;
   text-align: center;
 }
 
 .activeStep .stepNumber {
-  background-color: var(--color-primary);
+  background-color: #4a6491;
   border-color: var(--color-primary);
   color: white;
 }
 
 .activeStep .stepLabel {
-  color: var(--color-primary);
+  color: #4a6491;
   font-weight: bold;
 }
 
@@ -158,7 +158,7 @@
 }
 
 .primaryButton {
-  background-color: var(--color-primary);
+  background-color: #4a6491;
   color: white;
   border: none;
   border-radius: 4px;
@@ -179,7 +179,7 @@
 
 .secondaryButton {
   background-color: #f8f9fa;
-  color: var(--color-primary);
+  color: #4a6491;
   border: 1px solid var(--color-primary);
   border-radius: 4px;
   padding: 0.75rem 1.5rem;
@@ -189,7 +189,7 @@
 }
 
 .secondaryButton:hover {
-  background-color: var(--color-bg-secondary);
+  background-color: #f1f5f9;
 }
 
 .secondaryButton:disabled {
@@ -211,7 +211,7 @@
   align-items: center;
   padding: 0.5rem 1rem;
   background-color: #f8f9fa;
-  color: var(--color-primary);
+  color: #4a6491;
   border: 1px solid var(--color-primary);
   border-radius: 4px;
   text-decoration: none;
@@ -220,7 +220,7 @@
 }
 
 .navLink:hover {
-  background-color: var(--color-primary);
+  background-color: #4a6491;
   color: white;
 }
 

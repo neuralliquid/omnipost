@@ -24,7 +24,7 @@
 }
 
 .stage-header {
-  background-color: var(--color-primary);
+  background-color: #4a6491;
   color: white;
   padding: 1rem;
   border-radius: 8px;
@@ -35,7 +35,7 @@
 
 .stage-number {
   background-color: white;
-  color: var(--color-primary);
+  color: #4a6491;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -67,7 +67,7 @@
 
 .step-card h4 {
   margin-top: 0;
-  color: var(--color-text-heading);
+  color: #2c3e50;
   font-size: 1.1rem;
   margin-bottom: 0.5rem;
 }
@@ -120,14 +120,14 @@
 
 .adaptation-card h4 {
   margin-top: 0;
-  color: var(--color-text-heading);
+  color: #2c3e50;
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
 .adaptation-card h4 .platform-badge {
-  background-color: var(--color-primary);
+  background-color: #4a6491;
   color: white;
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
@@ -145,11 +145,11 @@
 
 .adaptation-card .example .title {
   font-weight: bold;
-  color: var(--color-text-heading);
+  color: #2c3e50;
   margin-bottom: 0.5rem;
 }
 
 .adaptation-card .notes {
   font-size: 0.85rem;
-  color: var(--color-text-secondary);
+  color: #666;
 }
