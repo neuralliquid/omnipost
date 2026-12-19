@@ -357,6 +357,43 @@ resource "azurerm_key_vault_secret" "platform_token_encryption_key" {
   depends_on = [azurerm_role_assignment.deployment_key_vault_secrets_officer]
 }
 
+# ── Media storage (post images and videos) ─────────────────────────────────
+#
+# Private container. The web app writes and reads it with its user-assigned
+# identity (no account keys or SAS), and serves files to the platforms from its
+# own address under /media, so the domain TikTok verified covers them too.
+# The deploy workflow finds this account by its component tag and sets
+# MEDIA_STORAGE_CONTAINER_URL, MEDIA_MANAGED_IDENTITY_CLIENT_ID and
+# MEDIA_PUBLIC_BASE_URL on the web app.
+
+resource "azurerm_storage_account" "media" {
+  name                            = substr(replace("${local.base}media", "-", ""), 0, 24)
+  resource_group_name             = azurerm_resource_group.this.name
+  location                        = azurerm_resource_group.this.location
+  account_kind                    = "StorageV2"
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  https_traffic_only_enabled      = true
+  shared_access_key_enabled       = false
+  default_to_oauth_authentication = true
+  allow_nested_items_to_be_public = false
+  public_network_access_enabled   = true
+  tags                            = merge(local.tags, { component = "media" })
+}
+
+resource "azurerm_storage_container" "media" {
+  name                  = "media"
+  storage_account_id    = azurerm_storage_account.media.id
+  container_access_type = "private"
+}
+
+resource "azurerm_role_assignment" "web_identity_media_blob_contributor" {
+  scope                = azurerm_storage_account.media.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.web_key_vault.principal_id
+}
+
 # ── PostgreSQL (application database) ──────────────────────────────────────
 
 resource "random_password" "app_postgresql" {
