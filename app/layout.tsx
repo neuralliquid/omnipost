@@ -9,6 +9,7 @@ import { SeedDataProvider } from '@/components/providers/SeedDataProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { ToastProvider } from '@/components/ui';
 import { StructuredData } from '@/components/StructuredData';
+import { SITE_URL } from '@/lib/config/site-url';
 
 // Font configuration using CSS custom properties
 // Note: Google Fonts (Inter) can be enabled when network access is available
@@ -18,8 +19,11 @@ const fontConfig = {
   className: 'font-sans',
 };
 
+// The deployed host differs per environment (omnipost.dev, omnipost.celladoresystems.com), so the
+// base URL comes from config. Canonical URLs are deliberately not set here: a root-level canonical
+// would make every page claim the home page as its canonical.
 export const metadata: Metadata = {
-  metadataBase: new URL('https://omnipost.dev'),
+  metadataBase: new URL(SITE_URL),
   title: {
     template: '%s | OmniPost',
     default: 'OmniPost — Publish Everywhere, Manage Anywhere',
@@ -53,7 +57,7 @@ export const metadata: Metadata = {
     title: 'OmniPost — Publish Everywhere, Manage Anywhere',
     description:
       'AI-powered multi-platform content publishing. Create once, publish to every social network, blog, and newsletter.',
-    url: 'https://omnipost.dev',
+    url: SITE_URL,
     images: [
       {
         url: '/og-image.png',
@@ -70,9 +74,6 @@ export const metadata: Metadata = {
     description:
       'AI-powered multi-platform content publishing. Create once, publish to every social network, blog, and newsletter.',
     images: ['/og-image.png'],
-  },
-  alternates: {
-    canonical: 'https://omnipost.dev',
   },
 };
 
@@ -95,10 +96,7 @@ export default function RootLayout({ children }: { readonly children: React.Reac
       </head>
       <body className={`${fontConfig.className} min-h-screen bg-background font-sans antialiased`}>
         {/* Skip to main content for accessibility */}
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded"
-        >
+        <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
 
@@ -106,9 +104,7 @@ export default function RootLayout({ children }: { readonly children: React.Reac
         <ToastProvider>
           <AuthProvider>
             <SeedDataProvider>
-              <div id="main-content" className="relative flex min-h-screen flex-col">
-                {children}
-              </div>
+              <div className="relative flex min-h-screen flex-col">{children}</div>
             </SeedDataProvider>
           </AuthProvider>
         </ToastProvider>

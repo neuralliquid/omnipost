@@ -277,7 +277,9 @@
   box-shadow: var(--shadow-xl);
   width: 100%;
   max-width: 520px;
-  max-height: 90vh;
+  margin: 0 auto;
+  /* The bare dialog sits 15vh down, so 80vh keeps the footer buttons inside the viewport. */
+  max-height: 80vh;
   overflow-y: auto;
 }
 

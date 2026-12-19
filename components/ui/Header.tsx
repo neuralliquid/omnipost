@@ -14,6 +14,10 @@ type ThemeMode = 'light' | 'dark';
 const THEME_STORAGE_KEY = 'omnipost.theme';
 const Header: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  // Which dropdown the toggle button opened, and which one Escape dismissed while still hovered
+  // or focused (WCAG 1.4.13: hover/focus content must be dismissible without moving the pointer).
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [dismissedDropdown, setDismissedDropdown] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const pathname = usePathname();
   const router = useRouter();
@@ -59,6 +63,19 @@ const Header: React.FC = () => {
     setThemeMode(preferredTheme);
     document.documentElement.dataset.theme = preferredTheme;
   }, []);
+
+  // The header persists across dashboard pages, so a menu opened by its toggle would otherwise
+  // stay open after following one of its links.
+  useEffect(() => {
+    setOpenDropdown(null);
+    setDismissedDropdown(null);
+  }, [pathname]);
+
+  // On narrow screens the per-item toggle is hidden, so reopening the navigation is the only
+  // chance to bring back a submenu that Escape dismissed.
+  useEffect(() => {
+    if (menuOpen) setDismissedDropdown(null);
+  }, [menuOpen]);
 
   // Handle escape key to close menu
   useEffect(() => {
@@ -118,7 +135,32 @@ const Header: React.FC = () => {
               {navigationItems.map(item => (
                 <li
                   key={`nav-${item.path}`}
-                  className={`${styles.navItem} ${item.children ? styles.hasDropdown : ''}`}
+                  className={`${styles.navItem} ${item.children ? styles.hasDropdown : ''} ${
+                    openDropdown === item.path ? styles.dropdownOpen : ''
+                  } ${dismissedDropdown === item.path ? styles.dropdownDismissed : ''}`}
+                  // Only this item's own dismissal: another item losing the pointer must not
+                  // reopen a menu that Escape closed while it still holds focus.
+                  onMouseLeave={() =>
+                    setDismissedDropdown(prev => (prev === item.path ? null : prev))
+                  }
+                  onBlur={event => {
+                    // Keyboard users who tab away and back must get the menu again.
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      setDismissedDropdown(prev => (prev === item.path ? null : prev));
+                      // A menu opened with its toggle must not stay over the page once focus
+                      // has moved on.
+                      setOpenDropdown(prev => (prev === item.path ? null : prev));
+                    }
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape' && item.children) {
+                      setOpenDropdown(null);
+                      setDismissedDropdown(item.path);
+                      event.currentTarget
+                        .querySelector<HTMLButtonElement>(`.${styles.dropdownToggle}`)
+                        ?.focus();
+                    }
+                  }}
                 >
                   {item.children ? (
                     <>
@@ -130,11 +172,39 @@ const Header: React.FC = () => {
                         onClick={() => setMenuOpen(false)}
                       >
                         {item.name}
-                        <span className={styles.dropdownChevron} aria-hidden="true">
-                          v
-                        </span>
                       </Link>
-                      <ul className={styles.dropdownMenu} aria-label={`${item.name} navigation`}>
+                      <button
+                        type="button"
+                        className={styles.dropdownToggle}
+                        aria-expanded={openDropdown === item.path}
+                        aria-controls={`dropdown-${item.name}`}
+                        aria-label={`${item.name} menu`}
+                        onClick={() => {
+                          // Closing also dismisses, so hover or focus-within cannot keep the menu
+                          // showing while aria-expanded says it is closed.
+                          const closing = openDropdown === item.path;
+                          setOpenDropdown(closing ? null : item.path);
+                          setDismissedDropdown(closing ? item.path : null);
+                        }}
+                      >
+                        <svg
+                          className={styles.dropdownChevron}
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="3"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </button>
+                      <ul
+                        id={`dropdown-${item.name}`}
+                        className={styles.dropdownMenu}
+                        aria-label={`${item.name} navigation`}
+                      >
                         {item.children.map(child => (
                           <li key={`nav-${item.path}-${child.path}`}>
                             <Link

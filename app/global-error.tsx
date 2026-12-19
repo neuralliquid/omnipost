@@ -12,6 +12,7 @@
  */
 
 import { useEffect } from 'react';
+import { SUPPORT_EMAIL } from '@/lib/config/support';
 
 interface GlobalErrorProps {
   readonly error: Error & { digest?: string };
@@ -290,19 +291,21 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               </button>
             </div>
 
-            <p
-              style={{
-                fontSize: '0.75rem',
-                color: '#9ca3af',
-                marginTop: '1.5rem',
-              }}
-            >
-              If this problem persists, please{' '}
-              <a href="mailto:support@example.com" style={{ color: '#4a6491' }}>
-                contact support
-              </a>
-              .
-            </p>
+            {SUPPORT_EMAIL && (
+              <p
+                style={{
+                  fontSize: '0.75rem',
+                  color: '#6b7280',
+                  marginTop: '1.5rem',
+                }}
+              >
+                If this problem persists, please{' '}
+                <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: '#4a6491' }}>
+                  contact support
+                </a>
+                .
+              </p>
+            )}
           </div>
         </div>
       </body>

@@ -8,6 +8,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { Sequence } from '@/types/sequence';
 import { SequenceCard } from './SequenceCard';
+import { useConfirm } from '@/components/ui/useConfirm';
 import styles from '@/styles/Sequences.module.css';
 
 interface SequenceListProps {
@@ -116,8 +117,15 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
     }
   };
 
+  const { confirm, dialog: confirmDialog } = useConfirm();
+
   const handleDelete = async (sequence: Sequence) => {
-    if (!globalThis.confirm(`Are you sure you want to delete "${sequence.name}"?`)) {
+    const confirmed = await confirm({
+      title: `Delete "${sequence.name}"?`,
+      description: 'The sequence and its steps will be removed. This cannot be undone.',
+      confirmLabel: 'Delete sequence',
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -154,6 +162,8 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
       <div className={styles.loadingState}>
         <div className={styles.loadingSpinner} />
         <p>Loading sequences...</p>
+        {/* A refresh can start while a confirmation is open; its prompt must stay answerable. */}
+        {confirmDialog}
       </div>
     );
   }
@@ -165,6 +175,7 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
         <button type="button" onClick={fetchSequences} className={styles.retryButton}>
           Retry
         </button>
+        {confirmDialog}
       </div>
     );
   }
@@ -250,6 +261,7 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
           ))}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 };

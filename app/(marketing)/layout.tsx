@@ -25,7 +25,7 @@ export default function MarketingLayout({ children }: { readonly children: React
   return (
     <div className={styles.layoutContainer}>
       <ScrollingHeader />
-      <main className={styles.mainContent}>
+      <main id="main-content" className={styles.mainContent} tabIndex={-1}>
         <ErrorBoundary>{children}</ErrorBoundary>
       </main>
       <SharedFooter />

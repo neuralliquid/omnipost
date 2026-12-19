@@ -187,7 +187,7 @@ export default function SignupPage() {
     return (
       <>
         <Header />
-        <main className={styles.main}>
+        <main id="main-content" tabIndex={-1} className={styles.main}>
           <div className={styles.loadingContainer}>
             <LoadingSpinner size="lg" label="Checking authentication..." />
           </div>
@@ -199,7 +199,7 @@ export default function SignupPage() {
   return (
     <>
       <Header />
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <div className={styles.container}>
           <h1 className={styles.headline}>Start Publishing Everywhere</h1>
           <p className={styles.subheadline}>Create once, publish to every platform in seconds.</p>

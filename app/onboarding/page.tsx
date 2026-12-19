@@ -304,7 +304,7 @@ export default function OnboardingPage() {
     return (
       <>
         <Header />
-        <main className={styles.main}>
+        <main id="main-content" tabIndex={-1} className={styles.main}>
           <div className={styles.loadingContainer}>
             <LoadingSpinner size="lg" label="Loading..." />
           </div>
@@ -320,7 +320,7 @@ export default function OnboardingPage() {
   return (
     <>
       <Header />
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <div className={styles.container}>
           <ProgressIndicator currentStep={step} />
 

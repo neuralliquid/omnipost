@@ -10,6 +10,11 @@ export interface ContentSubmission {
   timeRequest?: string;
   /** The resolved ISO time sent to the scheduler, reused on retries so requests stay identical. */
   scheduledTime?: string;
+  /**
+   * The hashtags first sent for each platform. The scheduler fingerprints the raw array, so a
+   * retry must replay exactly these even if hashtag normalisation changes between visits.
+   */
+  hashtags?: Record<string, string[]>;
 }
 
 /**
@@ -81,6 +86,22 @@ export function resolveSubmissionTime(
   submission.timeRequest = timeRequest;
   submission.scheduledTime = resolved;
   return resolved;
+}
+
+/**
+ * The hashtags for one platform of this submission, fixed on first use and replayed on retries.
+ * `compute` runs only the first time, so a restored submission keeps the payload it first sent.
+ */
+export function resolveSubmissionHashtags(
+  submission: ContentSubmission,
+  platformSlug: string,
+  compute: () => string[]
+): string[] {
+  const frozen = submission.hashtags?.[platformSlug];
+  if (frozen) return frozen;
+  const tags = compute();
+  submission.hashtags = { ...submission.hashtags, [platformSlug]: tags };
+  return tags;
 }
 
 export async function queueRemainingPlatforms<P extends SubmissionPlatform>(

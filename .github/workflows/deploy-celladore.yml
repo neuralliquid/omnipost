@@ -208,6 +208,8 @@ jobs:
           APP_ENVIRONMENT: ${{ env.DEPLOY_ENVIRONMENT }}
           NEXT_PUBLIC_SITE_URL: ${{ env.PUBLIC_SITE_URL }}
           NEXT_PUBLIC_APP_URL: ${{ env.PUBLIC_SITE_URL }}
+          # Inlined at build time, so it has to be set here and not as an app setting.
+          NEXT_PUBLIC_SUPPORT_EMAIL: ${{ vars.CELLADORE_SUPPORT_EMAIL || 'jurie@celladoresystems.com' }}
           JWT_SECRET: test-secret-key-for-deployment-ci
           DATABASE_URL: postgresql://omnipost:omnipost@localhost:5432/omnipost_ci?sslmode=disable
 

@@ -6,48 +6,53 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { loginUrlFor } from '@/lib/auth/post-login-redirect';
 import ErrorBoundary from '@/components/ui/ErrorBoundary';
 import Header from '@/components/ui/Header';
-import layoutStyles from '@/styles/MainLayout.module.css';
 import styles from '@/styles/shared.module.css';
 
 export default function DashboardLayout({ children }: { readonly children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!isAuthenticated && !isLoading) {
-      router.push('/login');
+      // Keep where the user was going so signing in lands them back there, not on the dashboard.
+      router.replace(loginUrlFor(pathname ?? '/', globalThis.location?.search ?? ''));
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [isAuthenticated, isLoading, router, pathname]);
 
   if (isLoading) {
     return (
       <>
-        <a href="#dashboard-main-content" className={layoutStyles.skipLink}>
-          Skip to main content
-        </a>
         <Header />
-        <main id="dashboard-main-content" className={styles.container} tabIndex={-1}>
-          <div>Loading...</div>
+        <main id="main-content" className={styles.container} tabIndex={-1}>
+          <div role="status" aria-live="polite">
+            Checking your session…
+          </div>
         </main>
       </>
     );
   }
 
   if (!isAuthenticated) {
-    return null;
+    // The effect above is redirecting; say so instead of rendering a blank page.
+    return (
+      <main id="main-content" className={styles.container} tabIndex={-1}>
+        <div role="status" aria-live="polite">
+          Redirecting to sign in…
+        </div>
+      </main>
+    );
   }
 
   return (
     <>
-      <a href="#dashboard-main-content" className={layoutStyles.skipLink}>
-        Skip to main content
-      </a>
       <Header />
-      <main id="dashboard-main-content" className={styles.container} tabIndex={-1}>
+      <main id="main-content" className={styles.container} tabIndex={-1}>
         <ErrorBoundary>{children}</ErrorBoundary>
       </main>
     </>

@@ -32,7 +32,9 @@ const Layout: React.FC<LayoutProps> = ({
       data-description={pageDescription}
     >
       <Header />
-      <main className={styles.mainContent}>{children}</main>
+      <main id="main-content" className={styles.mainContent} tabIndex={-1}>
+        {children}
+      </main>
       <Footer />
     </div>
   );

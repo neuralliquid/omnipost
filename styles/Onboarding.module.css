@@ -52,7 +52,7 @@
 .progressStepCompleted {
   border-color: var(--color-success);
   color: var(--color-text-inverse);
-  background-color: var(--color-success);
+  background-color: var(--color-success-strong);
 }
 
 .progressLine {
