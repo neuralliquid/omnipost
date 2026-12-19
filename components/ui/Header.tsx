@@ -138,11 +138,18 @@ const Header: React.FC = () => {
                   className={`${styles.navItem} ${item.children ? styles.hasDropdown : ''} ${
                     openDropdown === item.path ? styles.dropdownOpen : ''
                   } ${dismissedDropdown === item.path ? styles.dropdownDismissed : ''}`}
-                  onMouseLeave={() => setDismissedDropdown(null)}
+                  // Only this item's own dismissal: another item losing the pointer must not
+                  // reopen a menu that Escape closed while it still holds focus.
+                  onMouseLeave={() =>
+                    setDismissedDropdown(prev => (prev === item.path ? null : prev))
+                  }
                   onBlur={event => {
                     // Keyboard users who tab away and back must get the menu again.
                     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setDismissedDropdown(null);
+                      setDismissedDropdown(prev => (prev === item.path ? null : prev));
+                      // A menu opened with its toggle must not stay over the page once focus
+                      // has moved on.
+                      setOpenDropdown(prev => (prev === item.path ? null : prev));
                     }
                   }}
                   onKeyDown={event => {
