@@ -57,7 +57,7 @@ export async function parseContent(
     if (!validated.success) {
       return {
         success: false,
-        error: validated.error.errors[0]?.message || 'Invalid input',
+        error: validated.error.issues[0]?.message || 'Invalid input',
       };
     }
 
@@ -96,7 +96,7 @@ export async function summarizeContent(
     if (!validated.success) {
       return {
         success: false,
-        error: validated.error.errors[0]?.message || 'Invalid input',
+        error: validated.error.issues[0]?.message || 'Invalid input',
       };
     }
 
@@ -135,7 +135,7 @@ export async function generateImage(
     if (!validated.success) {
       return {
         success: false,
-        error: validated.error.errors[0]?.message || 'Invalid input',
+        error: validated.error.issues[0]?.message || 'Invalid input',
       };
     }
 

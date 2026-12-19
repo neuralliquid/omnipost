@@ -232,7 +232,7 @@ export const GET = withAuthAndRateLimit(
     // Validate using Zod schema
     const parseResult = getPhoenixLeadsQuerySchema.safeParse(queryData);
     if (!parseResult.success) {
-      const errors = parseResult.error.errors.map(
+      const errors = parseResult.error.issues.map(
         (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
       );
       return ErrorResponses.badRequest(errors.join('; '));

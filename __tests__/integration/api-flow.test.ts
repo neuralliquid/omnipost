@@ -39,9 +39,11 @@ describeIfFetch('Integration API Flow', () => {
 
   const FeatureFlagUpdateSchema = z.object({
     feature: z.string().min(1, 'Feature name is required').max(50, 'Feature name too long'),
+    // zod 4 folds required_error and invalid_type_error into one function: a missing value
+    // (undefined input) is "required", anything else of the wrong type is "invalid".
     enabled: z.boolean({
-      required_error: 'Enabled field is required',
-      invalid_type_error: 'Enabled must be a boolean',
+      error: issue =>
+        issue.input === undefined ? 'Enabled field is required' : 'Enabled must be a boolean',
     }),
   });
 
@@ -134,7 +136,7 @@ describeIfFetch('Integration API Flow', () => {
     if (result.success) {
       return { success: true, data: result.data };
     }
-    const errors = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`);
+    const errors = result.error.issues.map(e => `${e.path.join('.')}: ${e.message}`);
     return { success: false, errors };
   };
 

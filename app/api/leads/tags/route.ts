@@ -82,7 +82,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   // Validate with Zod
   const parseResult = createTagSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));

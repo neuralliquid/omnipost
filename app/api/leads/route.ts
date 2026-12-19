@@ -68,8 +68,8 @@ const createLeadSchema = z.object({
     .max(10000, 'Notes must be at most 10000 characters')
     .transform(sanitizeText)
     .optional(),
-  customFields: z.record(z.unknown()).optional(),
-  linkedinData: z.record(z.unknown()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
+  linkedinData: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
@@ -156,7 +156,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   // Validate with Zod
   const parseResult = createLeadSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));

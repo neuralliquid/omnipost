@@ -254,7 +254,7 @@ export function validateAndSanitize<T extends z.ZodType>(
     return { success: true, data: result };
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const errors = error.errors.map(e => `${e.path.join('.')}: ${e.message}`);
+      const errors = error.issues.map(e => `${e.path.join('.')}: ${e.message}`);
       return { success: false, errors };
     }
     return { success: false, errors: ['Validation failed'] };
@@ -276,7 +276,7 @@ export async function validateAndSanitizeAsync<T extends z.ZodType>(
     return { success: true, data: result };
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const errors = error.errors.map(e => `${e.path.join('.')}: ${e.message}`);
+      const errors = error.issues.map(e => `${e.path.join('.')}: ${e.message}`);
       return { success: false, errors };
     }
     return { success: false, errors: ['Validation failed'] };

@@ -136,7 +136,7 @@ export const creativeSlotDefinitionSchema = z
     type: slotSemanticTypeSchema,
     bounds: slotBoundsSchema,
     constraints: slotConstraintsSchema.optional(),
-    defaultValue: z.union([z.string().max(10_000), z.record(z.unknown())]).optional(),
+    defaultValue: z.union([z.string().max(10_000), z.record(z.string(), z.unknown())]).optional(),
     required: z.boolean(),
     styleTokens: slotStyleTokensSchema.optional(),
     ariaLabel: optionalSafeText(200),
@@ -347,12 +347,12 @@ export const creativeVariantVersionSchema: z.ZodType<CreativeVariantVersion> = z
     templateVersion: z.number().int().positive(),
     templateVersionHash: hashSchema,
     brandKitId: z.string().max(128).optional(),
-    slotValues: z.record(slotValueSchema),
+    slotValues: z.record(z.string(), slotValueSchema),
     targetSpec: targetOutputSpecificationSchema,
     accessibilityMetadata: z
       .object({
         readingOrder: z.array(z.string().min(1).max(128)).max(100),
-        altTexts: z.record(safeText(1000)),
+        altTexts: z.record(z.string(), safeText(1000)),
       })
       .strict(),
     canonicalInputHash: hashSchema,

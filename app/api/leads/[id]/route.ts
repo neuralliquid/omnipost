@@ -49,7 +49,7 @@ const updateLeadSchema = z.object({
   tags: z.array(z.string()).optional(),
   notes: z.string().max(10000).transform(sanitizeText).optional(),
   nextFollowUpAt: z.string().datetime({ message: 'Invalid date format' }).optional(),
-  customFields: z.record(z.unknown()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 interface RouteParams {
@@ -122,7 +122,7 @@ export const PATCH = withErrorHandling(async (request: Request, { params }: Rout
   // Validate with Zod
   const parseResult = updateLeadSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));

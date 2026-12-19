@@ -92,7 +92,7 @@ export const PATCH = withErrorHandling(async (request: Request, { params }: Rout
   // Validate with Zod
   const parseResult = updateTaskSchema.safeParse(body);
   if (!parseResult.success) {
-    const errors = parseResult.error.errors.map(
+    const errors = parseResult.error.issues.map(
       (e: z.ZodIssue) => `${e.path.join('.')}: ${e.message}`
     );
     return ErrorResponses.badRequest(errors.join('; '));
