@@ -22,7 +22,9 @@
 .warning {
   background-color: var(--color-warning-light, #fef3c7);
   border-color: var(--color-warning, #f59e0b);
-  color: #78350f;
+  /* Theme-aware: the warning background is light yellow in light themes and #78350f in dark ones,
+     so a fixed #78350f text was invisible in dark mode. */
+  color: var(--color-text-primary);
 }
 
 .icon {
