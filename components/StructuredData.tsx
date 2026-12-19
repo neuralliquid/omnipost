@@ -6,6 +6,8 @@
  * information about OmniPost.
  */
 
+import { SITE_URL } from '@/lib/config/site-url';
+
 interface StructuredDataProps {
   /**
    * Override the default structured data with a custom JSON-LD object.
@@ -18,7 +20,7 @@ const DEFAULT_STRUCTURED_DATA = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: 'OmniPost',
-  url: 'https://omnipost.dev',
+  url: SITE_URL,
   description:
     'AI-powered multi-platform content publishing. Create once, publish to every social network, blog, and newsletter. Schedule, format, and analyze — all from one dashboard.',
   applicationCategory: 'BusinessApplication',
@@ -53,7 +55,7 @@ const DEFAULT_STRUCTURED_DATA = {
   creator: {
     '@type': 'Organization',
     name: 'OmniPost',
-    url: 'https://omnipost.dev',
+    url: SITE_URL,
   },
 };
 

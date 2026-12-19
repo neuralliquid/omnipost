@@ -5,12 +5,12 @@
  * Kanban-style task management board powered by baton MCP.
  */
 
-import { useState, useEffect, useCallback, useId, useRef, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
+import styles from '@/styles/Tasks.module.css';
+import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 import { Dialog } from '@/components/ui/Dialog';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
-import styles from '@/styles/Tasks.module.css';
-import type { Task, Project, CreateTaskInput } from '@/lib/integrations/baton';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -126,7 +126,6 @@ function CreateTaskModal({
   onClose: () => void;
   onCreated: (task: Task) => void;
 }) {
-  const formId = useId();
   const createTask = useAsyncAction(async (input: CreateTaskInput) => {
     let res: Response;
     try {
@@ -144,6 +143,7 @@ function CreateTaskModal({
     }
     return data.task;
   });
+  const submitting = createTask.isPending;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -164,104 +164,101 @@ function CreateTaskModal({
     }
   };
 
-  const submitting = createTask.isPending;
-
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Create Task"
-      dismissible={!submitting}
-      footer={
-        <>
-          <button
-            type="button"
-            className={styles.cancelButton}
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Cancel
+    <Dialog open title="Create Task" onClose={onClose} dismissible={!submitting} bare>
+      <div className={styles.modal}>
+        <div className={styles.modalHeader}>
+          <h2>Create Task</h2>
+          <button className={styles.closeButton} onClick={onClose} aria-label="Close" type="button">
+            &times;
           </button>
-          <button type="submit" form={formId} className={styles.submitButton} disabled={submitting}>
-            {submitting ? 'Creating...' : 'Create Task'}
-          </button>
-        </>
-      }
-    >
-      <form id={formId} onSubmit={handleSubmit} className={styles.createTaskForm}>
-        {createTask.error && (
-          <ErrorBanner
-            title="The task was not created"
-            message={createTask.error}
-            onDismiss={createTask.clearError}
-          />
-        )}
-
-        <div className={styles.formGroup}>
-          <label htmlFor="task-title">Title *</label>
-          <input
-            id="task-title"
-            name="title"
-            type="text"
-            required
-            maxLength={500}
-            placeholder="Task title"
-          />
         </div>
+        <form onSubmit={handleSubmit}>
+          <div className={styles.modalBody}>
+            {createTask.error && (
+              <ErrorBanner
+                title="The task was not created"
+                message={createTask.error}
+                onDismiss={createTask.clearError}
+              />
+            )}
 
-        <div className={styles.formGroup}>
-          <label htmlFor="task-description">Description</label>
-          <textarea
-            id="task-description"
-            name="description"
-            maxLength={5000}
-            placeholder="Optional description"
-          />
-        </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="task-title">Title *</label>
+              <input
+                id="task-title"
+                name="title"
+                type="text"
+                required
+                maxLength={500}
+                placeholder="Task title"
+              />
+            </div>
 
-        <div className={styles.formGroup}>
-          <label htmlFor="task-project">Project *</label>
-          <select id="task-project" name="projectId" required>
-            <option value="">Select a project</option>
-            {projects.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="task-description">Description</label>
+              <textarea
+                id="task-description"
+                name="description"
+                maxLength={5000}
+                placeholder="Optional description"
+              />
+            </div>
 
-        <div className={styles.formGroup}>
-          <label htmlFor="task-priority">Priority</label>
-          <select id="task-priority" name="priority" defaultValue="medium">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="critical">Critical</option>
-          </select>
-        </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="task-project">Project *</label>
+              <select id="task-project" name="projectId" required>
+                <option value="">Select a project</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className={styles.formGroup}>
-          <label htmlFor="task-status">Status</label>
-          <select id="task-status" name="status" defaultValue="todo">
-            <option value="todo">To Do</option>
-            <option value="in_progress">In Progress</option>
-            <option value="done">Done</option>
-            <option value="blocked">Blocked</option>
-          </select>
-        </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="task-priority">Priority</label>
+              <select id="task-priority" name="priority" defaultValue="medium">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
 
-        <div className={styles.formGroup}>
-          <label htmlFor="task-assignee">Assignee</label>
-          <input
-            id="task-assignee"
-            name="assignee"
-            type="text"
-            maxLength={200}
-            placeholder="Optional assignee"
-          />
-        </div>
-      </form>
+            <div className={styles.formGroup}>
+              <label htmlFor="task-status">Status</label>
+              <select id="task-status" name="status" defaultValue="todo">
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="done">Done</option>
+                <option value="blocked">Blocked</option>
+              </select>
+            </div>
+
+            <div className={styles.formGroup}>
+              <label htmlFor="task-assignee">Assignee</label>
+              <input
+                id="task-assignee"
+                name="assignee"
+                type="text"
+                maxLength={200}
+                placeholder="Optional assignee"
+              />
+            </div>
+          </div>
+
+          <div className={styles.modalFooter}>
+            <button type="button" className={styles.cancelButton} onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.submitButton} disabled={submitting}>
+              {submitting ? 'Creating...' : 'Create Task'}
+            </button>
+          </div>
+        </form>
+      </div>
     </Dialog>
   );
 }

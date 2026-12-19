@@ -13,12 +13,13 @@ import { TrackedLinks } from './TrackedLinks';
 import { CampaignPostReview } from '@/components/campaigns/CampaignPostReview';
 import {
   Button,
-  ConfirmDialog,
   LoadingSpinner,
   EmptyState,
   StatusBadge,
   FormField,
+  useToast,
 } from '@/components/ui';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -54,6 +55,8 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
   const { series } = useSeries();
   const { isAuthenticated } = useAuth();
   const [campaign, setCampaign] = useState<Campaign | undefined>(undefined);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const toast = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [showAddContent, setShowAddContent] = useState(false);
   const [newContent, setNewContent] = useState({
@@ -67,9 +70,6 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     body: string;
     type: CampaignContentType;
   } | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  // The content item waiting on the user's yes to be removed.
-  const [contentToRemove, setContentToRemove] = useState<string | null>(null);
 
   useEffect(() => {
     const found = getCampaign(campaignId);
@@ -137,15 +137,18 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     setIsEditing(false);
   };
 
-  const handleDelete = () => {
-    setConfirmingDelete(true);
-  };
-
-  const confirmDelete = () => {
-    if (!deleteCampaign(campaignId)) {
-      throw new Error('The campaign could not be deleted. Please try again.');
+  const handleDelete = async () => {
+    const confirmed = await confirm({
+      title: `Delete "${campaign?.name ?? 'this campaign'}"?`,
+      description: 'The campaign and the content inside it will be removed. This cannot be undone.',
+      confirmLabel: 'Delete campaign',
+    });
+    if (!confirmed) return;
+    if (deleteCampaign(campaignId)) {
+      router.push('/campaigns');
+    } else {
+      toast.error('The campaign could not be deleted. Please try again.');
     }
-    router.push('/campaigns');
   };
 
   const handleAddContent = (e: React.FormEvent) => {
@@ -167,22 +170,20 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     }
   };
 
-  const handleRemoveContent = (contentId: string) => {
-    setContentToRemove(contentId);
-  };
-
-  const confirmRemoveContent = () => {
-    if (!contentToRemove) return;
-    const updated = removeContent(campaignId, contentToRemove);
-    if (!updated) {
-      throw new Error('The content could not be removed. Please try again.');
+  const handleRemoveContent = async (contentId: string) => {
+    const confirmed = await confirm({
+      title: 'Remove this content?',
+      description: 'It will be taken out of this campaign.',
+      confirmLabel: 'Remove',
+    });
+    if (!confirmed) return;
+    const updated = removeContent(campaignId, contentId);
+    if (updated) {
+      setCampaign(updated);
+    } else {
+      toast.error('The content could not be removed. Please try again.');
     }
-    setCampaign(updated);
   };
-
-  const contentToRemoveTitle = contentToRemove
-    ? campaign.contentItems.find(item => item.id === contentToRemove)?.title
-    : undefined;
 
   const handleStartEditContent = (item: {
     id: string;
@@ -748,32 +749,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
           </Link>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmingDelete}
-        title={`Delete "${campaign.name}"?`}
-        description="The campaign and its content items will be removed. This can't be undone."
-        confirmLabel="Delete campaign"
-        pendingLabel="Deleting…"
-        tone="danger"
-        onConfirm={confirmDelete}
-        onClose={() => setConfirmingDelete(false)}
-      />
-
-      <ConfirmDialog
-        open={contentToRemove !== null}
-        title={
-          contentToRemoveTitle
-            ? `Remove "${contentToRemoveTitle}" from this campaign?`
-            : 'Remove this content from the campaign?'
-        }
-        description="Any posts scheduled for it in this campaign are removed too."
-        confirmLabel="Remove"
-        pendingLabel="Removing…"
-        tone="danger"
-        onConfirm={confirmRemoveContent}
-        onClose={() => setContentToRemove(null)}
-      />
+      {confirmDialog}
     </>
   );
 }

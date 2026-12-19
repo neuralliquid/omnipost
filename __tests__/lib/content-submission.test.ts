@@ -2,6 +2,7 @@ import { describe, expect, jest, test } from '@jest/globals';
 import {
   describeSubmissionFailure,
   queueRemainingPlatforms,
+  resolveSubmissionHashtags,
   resolveSubmissionTime,
   SchedulerRejectedError,
   submissionIdempotencyKey,
@@ -118,5 +119,29 @@ describe('resolveSubmissionTime', () => {
     resolveSubmissionTime(submission, 'now', '', new Date('2026-12-17T10:00:00.000Z'));
     const scheduled = resolveSubmissionTime(submission, 'schedule', '2026-12-20T09:00');
     expect(scheduled).toBe(new Date('2026-12-20T09:00').toISOString());
+  });
+});
+
+describe('resolveSubmissionHashtags', () => {
+  test('replays the first payload even if normalisation would now produce something else', () => {
+    const submission: ContentSubmission = { contentId: 'c', jobIds: {} };
+    const first = resolveSubmissionHashtags(submission, 'twitter', () => ['launch']);
+    const retry = resolveSubmissionHashtags(submission, 'twitter', () => ['#launch']);
+    expect(first).toEqual(['launch']);
+    expect(retry).toEqual(['launch']);
+  });
+
+  test('freezes each platform on its own and survives a save and restore', () => {
+    const submission: ContentSubmission = { contentId: 'c', jobIds: {} };
+    resolveSubmissionHashtags(submission, 'twitter', () => ['#a']);
+    const restored = JSON.parse(JSON.stringify(submission)) as ContentSubmission;
+    expect(resolveSubmissionHashtags(restored, 'twitter', () => ['#changed'])).toEqual(['#a']);
+    expect(resolveSubmissionHashtags(restored, 'linkedin', () => ['#b'])).toEqual(['#b']);
+  });
+
+  test('freezes an empty list too, so a retry cannot start sending hashtags', () => {
+    const submission: ContentSubmission = { contentId: 'c', jobIds: {} };
+    resolveSubmissionHashtags(submission, 'twitter', () => []);
+    expect(resolveSubmissionHashtags(submission, 'twitter', () => ['#late'])).toEqual([]);
   });
 });

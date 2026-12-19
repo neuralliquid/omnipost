@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { ConfirmDialog } from '@/components/ui/Dialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { platforms, platformConfigurations } from '@/lib/config/platforms';
 import { apiClient } from '@/lib/api-client';
@@ -157,6 +158,8 @@ export function PlatformSettingsPage() {
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   const [operationError, setOperationError] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [notice, setNotice] = useState('');
   const { track } = useAnalytics();
 
   const loadConnections = useCallback(async () => {
@@ -219,6 +222,8 @@ export function PlatformSettingsPage() {
       if (!isConnectable(platformSlug)) return;
       const target = CONNECTABLE[platformSlug];
       setOperationError('');
+      setNotice('');
+      setDisconnecting(true);
       try {
         const response = await apiClient.delete<{ disconnected: boolean }>(target.disconnectPath);
         setModal(null);
@@ -230,12 +235,22 @@ export function PlatformSettingsPage() {
           return;
         }
         track('platform_disconnected', { platformName: target.label, totalPlatforms: 0 });
+        setNotice(`${target.label} was disconnected.`);
       } catch {
+        // Close the dialog so the error banner behind it is visible and not inert.
+        setModal(null);
         setOperationError(`${target.label} could not be disconnected. Please try again.`);
+      } finally {
+        setDisconnecting(false);
       }
     },
     [loadConnections, track]
   );
+
+  const disconnectTarget =
+    modal?.type === 'disconnect' && isConnectable(modal.platformSlug)
+      ? CONNECTABLE[modal.platformSlug]
+      : null;
 
   if (isLoading || (isAuthenticated && connectionsLoading)) {
     return <LoadingSpinner size="lg" label="Loading..." />;
@@ -251,7 +266,16 @@ export function PlatformSettingsPage() {
 
       <PendingNotice features={PLATFORM_SETUP_FEATURES} label="platform setup" />
 
-      {operationError && <div className={styles.mockNotice}>{operationError}</div>}
+      {operationError && (
+        <div className={styles.mockNotice} role="alert">
+          {operationError}
+        </div>
+      )}
+      {notice && (
+        <div className={styles.mockNotice} role="status">
+          {notice}
+        </div>
+      )}
 
       <div className={styles.platformGrid}>
         {settingsPlatforms.map(platform => {
@@ -426,35 +450,24 @@ export function PlatformSettingsPage() {
         })}
       </div>
 
-      {modal?.type === 'disconnect' && (
-        <div className={styles.modalOverlay} onClick={() => setModal(null)}>
-          <div className={styles.modal} onClick={event => event.stopPropagation()}>
-            <h2>
-              Disconnect{' '}
-              {isConnectable(modal.platformSlug) ? CONNECTABLE[modal.platformSlug].label : ''}?
-            </h2>
-            <p className={styles.confirmText}>
-              {isConnectable(modal.platformSlug)
-                ? CONNECTABLE[modal.platformSlug].disconnectNote
-                : 'OmniPost will remove its stored connection.'}
-              {isConnectable(modal.platformSlug) && CONNECTABLE[modal.platformSlug].sharedWith
-                ? ` This also disconnects ${CONNECTABLE[modal.platformSlug].sharedWith}, which shares the same Meta connection.`
-                : ''}
-            </p>
-            <div className={styles.modalActions}>
-              <button className={styles.modalButtonCancel} onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button
-                className={styles.modalButtonDanger}
-                onClick={() => void handleDisconnect(modal.platformSlug)}
-              >
-                Disconnect
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={modal?.type === 'disconnect'}
+        title={`Disconnect ${disconnectTarget?.label ?? ''}?`}
+        description={
+          disconnectTarget
+            ? `${disconnectTarget.disconnectNote}${
+                disconnectTarget.sharedWith
+                  ? ` This also disconnects ${disconnectTarget.sharedWith}, which shares the same Meta connection.`
+                  : ''
+              } Posts already scheduled to ${disconnectTarget.label} will fail until you reconnect.`
+            : 'OmniPost will remove its stored connection.'
+        }
+        confirmLabel="Disconnect"
+        destructive
+        pending={disconnecting}
+        onCancel={() => setModal(null)}
+        onConfirm={() => modal && void handleDisconnect(modal.platformSlug)}
+      />
     </>
   );
 }

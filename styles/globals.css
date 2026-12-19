@@ -42,11 +42,11 @@
   /* Colors - Text */
   --color-text-primary: #0f172a;
   --color-text-secondary: #475569;
-  --color-text-muted: #94a3b8;
+  --color-text-muted: #5b6b82;
   --color-text-body: #334155;
   --color-text-heading: #0f172a;
   --color-text-label: #374151;
-  --color-text-placeholder: #9ca3af;
+  --color-text-placeholder: #5b6b82;
   --color-text-inverse: #ffffff;
 
   /* Colors - Background */
@@ -154,11 +154,11 @@
   /* Colors - Text */
   --color-text-primary: #f8fafc;
   --color-text-secondary: #94a3b8;
-  --color-text-muted: #64748b;
+  --color-text-muted: #94a3b8;
   --color-text-body: #cbd5e1;
   --color-text-heading: #ffffff;
   --color-text-label: #e2e8f0;
-  --color-text-placeholder: #64748b;
+  --color-text-placeholder: #94a3b8;
   --color-text-inverse: #090d16;
 
   /* Colors - Background */
@@ -305,7 +305,7 @@ body {
 }
 
 .stage-header {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: var(--color-text-inverse);
   padding: var(--spacing-md);
   border-radius: var(--radius-md);
@@ -583,11 +583,11 @@ textarea:focus-visible {
     /* Colors - Text */
     --color-text-primary: #f1f5f9;
     --color-text-secondary: #94a3b8;
-    --color-text-muted: #64748b;
+    --color-text-muted: #94a3b8;
     --color-text-body: #cbd5e1;
     --color-text-heading: #e2e8f0;
     --color-text-label: #d1d5db;
-    --color-text-placeholder: #6b7280;
+    --color-text-placeholder: #94a3b8;
     --color-text-inverse: #1a1a2e;
 
     /* Colors - Background */
@@ -642,11 +642,11 @@ textarea:focus-visible {
   --color-info-light: #dbeafe;
   --color-text-primary: #1a1a2e;
   --color-text-secondary: #64748b;
-  --color-text-muted: #94a3b8;
+  --color-text-muted: #5b6b82;
   --color-text-body: #475569;
   --color-text-heading: #1e293b;
   --color-text-label: #374151;
-  --color-text-placeholder: #9ca3af;
+  --color-text-placeholder: #5b6b82;
   --color-text-inverse: #ffffff;
   --color-bg-primary: #ffffff;
   --color-bg-secondary: #f9fafb;
@@ -694,11 +694,11 @@ textarea:focus-visible {
   --color-info-light: #1e3a5f;
   --color-text-primary: #f1f5f9;
   --color-text-secondary: #94a3b8;
-  --color-text-muted: #64748b;
+  --color-text-muted: #94a3b8;
   --color-text-body: #cbd5e1;
   --color-text-heading: #e2e8f0;
   --color-text-label: #d1d5db;
-  --color-text-placeholder: #6b7280;
+  --color-text-placeholder: #94a3b8;
   --color-text-inverse: #1a1a2e;
   --color-bg-primary: #1e293b;
   --color-bg-secondary: #0f172a;
@@ -751,5 +751,70 @@ textarea:focus-visible {
 
   .container {
     padding: var(--spacing-md);
+  }
+}
+
+/*
+ * Aliases for the unprefixed names the page-level modules (Leads, Sequences, Series, Campaign,
+ * PhoenixDashboard, ...) were written against. They were never defined, so every use fell through
+ * to a light-only hardcoded fallback and ignored the brand colour and the dark theme. Defining them
+ * here on :root keeps those pages on the real tokens until each module is migrated to --color-*.
+ */
+:root {
+  --primary-color: var(--color-primary);
+  --primary-hover: var(--color-primary-dark);
+  --primary-light: var(--color-primary-light);
+  --border-color: var(--color-border);
+  --color-border-hover: var(--color-text-muted);
+  --card-bg: var(--color-bg-card);
+  --bg-secondary: var(--color-bg-secondary);
+  --selected-bg: var(--color-bg-tertiary);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-muted);
+}
+
+/* Skip link: visible only while focused. The root layout has no Tailwind, so this must be real CSS. */
+.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1000;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  /* A fixed dark pair keeps 4.5:1 in every theme; the border keeps it visible on dark pages. */
+  background: var(--color-bg-dark);
+  color: var(--color-text-inverse);
+  border: 2px solid var(--color-text-inverse);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/*
+ * "Strong" variants for filled surfaces that carry inverse (white) text. The base success, warning
+ * and primary colours are too light for 4.5:1 against white in the light theme, so fills and
+ * warning text use these; in dark themes the base colours already work with dark inverse text.
+ */
+:root {
+  --color-primary-strong: #4f46e5;
+  --color-success-strong: #047857;
+  --color-warning-strong: #b45309;
+}
+
+:root[data-theme='dark'] {
+  --color-primary-strong: var(--color-primary);
+  --color-success-strong: var(--color-success);
+  --color-warning-strong: var(--color-warning);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-primary-strong: var(--color-primary);
+    --color-success-strong: var(--color-success);
+    --color-warning-strong: var(--color-warning);
   }
 }

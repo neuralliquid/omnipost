@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { apiClient, ApiError } from '../../lib/api-client';
+import { useToast } from '../ui/Toast';
+import { useConfirm } from '../ui/useConfirm';
 
 const ImageGenerator: React.FC = () => {
   const [context, setContext] = useState<string>('');
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   // Generate image based on context
   const handleGenerateImage = async () => {
@@ -73,7 +77,7 @@ const ImageGenerator: React.FC = () => {
       await apiClient.reviewImage(image, 'approve');
 
       // Show success message
-      alert('Image approved successfully!');
+      toast.success('Image approved.');
     } catch (err) {
       const apiError = err as ApiError;
       setError(apiError.message || 'Failed to approve image');
@@ -90,6 +94,13 @@ const ImageGenerator: React.FC = () => {
       return;
     }
 
+    const confirmed = await confirm({
+      title: 'Reject this image?',
+      description: 'The generated image will be discarded and you will need to generate a new one.',
+      confirmLabel: 'Reject image',
+    });
+    if (!confirmed) return;
+
     try {
       setLoading(true);
       setError(null);
@@ -100,7 +111,7 @@ const ImageGenerator: React.FC = () => {
 
       // Reset the generated image
       setGeneratedImage(null);
-      alert('Image rejected successfully!');
+      toast.success('Image rejected.');
     } catch (err) {
       const apiError = err as ApiError;
       setError(apiError.message || 'Failed to reject image');
@@ -115,7 +126,10 @@ const ImageGenerator: React.FC = () => {
       <h1 className="text-2xl font-bold mb-4">Image Generator</h1>
 
       {error && (
-        <div className="p-2 mb-4 bg-red-100 border border-red-400 text-red-700 rounded">
+        <div
+          role="alert"
+          className="p-2 mb-4 bg-red-100 border border-red-400 text-red-700 rounded"
+        >
           {error}
         </div>
       )}
@@ -188,6 +202,7 @@ const ImageGenerator: React.FC = () => {
           </div>
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 };

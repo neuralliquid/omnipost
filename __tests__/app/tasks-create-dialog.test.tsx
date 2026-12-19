@@ -74,7 +74,7 @@ describe('Task board: Create Task dialog', () => {
     expect(screen.getByText('Write launch post')).toBeInTheDocument();
   });
 
-  test('the footer Create Task button submits the form in the dialog', async () => {
+  test('the Create Task button submits the form in the dialog', async () => {
     const { form } = await openDialog();
     const createButton = screen.getByRole('button', { name: 'Create Task' });
 

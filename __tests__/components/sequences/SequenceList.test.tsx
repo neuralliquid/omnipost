@@ -105,26 +105,19 @@ describe('SequenceList row actions', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('"Welcome" could not be paused');
   });
 
-  test('a list refresh does not drop a delete that is still running', async () => {
+  test('shows a failed delete instead of only logging it', async () => {
     render(<SequenceList />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Pause Welcome' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Follow-up' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Follow-up' }));
 
-    const dialog = screen.getByRole('alertdialog', { name: 'Delete "Follow-up"?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete sequence' }));
-    expect(within(dialog).getByRole('button', { name: 'Deleting…' })).toBeInTheDocument();
-
-    // The pause finishes and the list reloads while the delete is still running.
+    const dialog = screen.getByRole('dialog', { name: 'Delete "Follow-up"?' });
     await act(async () => {
-      pending['PATCH /api/sequences/a'].resolve(ok());
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete sequence' }));
     });
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-    expect(within(dialog).getByRole('button', { name: 'Deleting…' })).toBeInTheDocument();
+    expect(methodCalls('DELETE')).toHaveLength(1);
 
     await act(async () => {
       pending['DELETE /api/sequences/b'].resolve(failed());
     });
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('"Follow-up" could not be deleted');
-    expect(methodCalls('DELETE')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('"Follow-up" could not be deleted');
   });
 });

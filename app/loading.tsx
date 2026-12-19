@@ -5,7 +5,7 @@
 
 export default function Loading() {
   return (
-    <main className="flex min-h-screen items-center justify-center">
+    <main id="main-content" className="flex min-h-screen items-center justify-center">
       <output className="flex flex-col items-center gap-4" aria-label="Loading" aria-live="polite">
         {/* Spinner */}
         <div className="relative">

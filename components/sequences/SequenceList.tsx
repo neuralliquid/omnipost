@@ -8,7 +8,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Sequence } from '@/types/sequence';
 import { SequenceCard } from './SequenceCard';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { getErrorMessage } from '@/hooks/useAsyncAction';
 import styles from '@/styles/Sequences.module.css';
@@ -27,8 +27,6 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<SequenceStatus>('all');
-  // The sequence waiting on the user's yes to be deleted.
-  const [sequenceToDelete, setSequenceToDelete] = useState<Sequence | null>(null);
 
   const fetchSequences = useCallback(async () => {
     try {
@@ -62,8 +60,8 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
   }, [fetchSequences]);
 
   const [actionError, setActionError] = useState<string | null>(null);
-  // Sequences with a pause, resume or duplicate still running. Tracked per row, so a click on
-  // one row is never dropped because another row is busy.
+  // Sequences with a pause, resume, duplicate or delete still running. Tracked per row, so a click
+  // on one row is never dropped because another row is busy.
   const busySequenceIdsRef = useRef(new Set<string>());
 
   const runRowAction = async (sequence: Sequence, request: () => Promise<void>) => {
@@ -129,19 +127,26 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
     });
   };
 
-  const handleDelete = (sequence: Sequence) => {
-    setSequenceToDelete(sequence);
-  };
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
-  const confirmDelete = async () => {
-    if (!sequenceToDelete) return;
-    const { id, name } = sequenceToDelete;
-    const response = await fetch(`/api/sequences/${id}`, { method: 'DELETE' });
-    if (!response.ok) {
-      throw new Error(`"${name}" could not be deleted. Please try again.`);
+  const handleDelete = async (sequence: Sequence) => {
+    const confirmed = await confirm({
+      title: `Delete "${sequence.name}"?`,
+      description: 'The sequence and its steps will be removed. This cannot be undone.',
+      confirmLabel: 'Delete sequence',
+    });
+    if (!confirmed) {
+      return;
     }
-    // Drop it locally rather than reloading, so the list doesn't flash a loading state.
-    setSequences(prev => prev.filter(s => s.id !== id));
+
+    await runRowAction(sequence, async () => {
+      const response = await fetch(`/api/sequences/${sequence.id}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        throw new Error(`"${sequence.name}" could not be deleted. Please try again.`);
+      }
+    });
   };
 
   const getStats = () => {
@@ -156,131 +161,121 @@ export const SequenceList: React.FC<SequenceListProps> = ({ onCreateNew, onEdit,
 
   const stats = getStats();
 
-  const deleteDialog = (
-    <ConfirmDialog
-      open={sequenceToDelete !== null}
-      title={sequenceToDelete ? `Delete "${sequenceToDelete.name}"?` : 'Delete this sequence?'}
-      description="This can't be undone."
-      confirmLabel="Delete sequence"
-      pendingLabel="Deleting…"
-      tone="danger"
-      onConfirm={confirmDelete}
-      onClose={() => setSequenceToDelete(null)}
-    />
-  );
-
-  let content: React.ReactNode;
   if (loading) {
-    content = (
+    return (
       <div className={styles.loadingState}>
         <div className={styles.loadingSpinner} />
         <p>Loading sequences...</p>
-      </div>
-    );
-  } else if (error) {
-    content = (
-      <ErrorBanner title="Sequences could not be loaded" message={error} onRetry={fetchSequences} />
-    );
-  } else {
-    content = (
-      <div className={styles.sequenceListContainer}>
-        <div className={styles.listHeader}>
-          <h2 className={styles.listTitle}>Outreach Sequences</h2>
-          {onCreateNew && (
-            <button type="button" onClick={onCreateNew} className={styles.createButton}>
-              + New Sequence
-            </button>
-          )}
-        </div>
-
-        <div className={styles.statsBar}>
-          <div className={styles.stat}>
-            <span className={styles.statValue}>{stats.total}</span>
-            <span className={styles.statLabel}>Total</span>
-          </div>
-          <div className={styles.stat}>
-            <span className={styles.statValue}>{stats.active}</span>
-            <span className={styles.statLabel}>Active</span>
-          </div>
-          <div className={styles.stat}>
-            <span className={styles.statValue}>{stats.totalEnrolled}</span>
-            <span className={styles.statLabel}>Total Enrolled</span>
-          </div>
-          <div className={styles.stat}>
-            <span className={styles.statValue}>{stats.totalReplies}</span>
-            <span className={styles.statLabel}>Total Replies</span>
-          </div>
-        </div>
-
-        {actionError ? (
-          <ErrorBanner
-            className={styles.actionError}
-            message={actionError}
-            onDismiss={() => setActionError(null)}
-          />
-        ) : null}
-
-        <div className={styles.filtersSection}>
-          <input
-            type="text"
-            placeholder="Search sequences..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className={styles.searchInput}
-          />
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as SequenceStatus)}
-            className={styles.filterSelect}
-          >
-            <option value="all">All Status</option>
-            <option value="draft">Draft</option>
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="completed">Completed</option>
-            <option value="archived">Archived</option>
-          </select>
-        </div>
-
-        {sequences.length === 0 ? (
-          <div className={styles.emptyState}>
-            <h3 className={styles.emptyTitle}>No sequences found</h3>
-            <p className={styles.emptyDescription}>
-              {statusFilter !== 'all' || searchQuery
-                ? 'Try adjusting your filters'
-                : 'Create your first outreach sequence to get started'}
-            </p>
-            {!searchQuery && statusFilter === 'all' && onCreateNew && (
-              <button type="button" onClick={onCreateNew} className={styles.createButton}>
-                Create Sequence
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className={styles.sequenceGrid}>
-            {sequences.map(sequence => (
-              <SequenceCard
-                key={sequence.id}
-                sequence={sequence}
-                onEdit={onEdit}
-                onView={onView}
-                onToggleStatus={handleToggleStatus}
-                onDuplicate={handleDuplicate}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        )}
+        {/* A refresh can start while a confirmation is open; its prompt must stay answerable. */}
+        {confirmDialog}
       </div>
     );
   }
 
-  // The dialog keeps its place across loading, error and list views, so its state survives.
+  if (error) {
+    return (
+      <>
+        <ErrorBanner
+          title="Sequences could not be loaded"
+          message={error}
+          onRetry={fetchSequences}
+        />
+        {confirmDialog}
+      </>
+    );
+  }
+
   return (
-    <>
-      {content}
-      {deleteDialog}
-    </>
+    <div className={styles.sequenceListContainer}>
+      <div className={styles.listHeader}>
+        <h2 className={styles.listTitle}>Outreach Sequences</h2>
+        {onCreateNew && (
+          <button type="button" onClick={onCreateNew} className={styles.createButton}>
+            + New Sequence
+          </button>
+        )}
+      </div>
+
+      <div className={styles.statsBar}>
+        <div className={styles.stat}>
+          <span className={styles.statValue}>{stats.total}</span>
+          <span className={styles.statLabel}>Total</span>
+        </div>
+        <div className={styles.stat}>
+          <span className={styles.statValue}>{stats.active}</span>
+          <span className={styles.statLabel}>Active</span>
+        </div>
+        <div className={styles.stat}>
+          <span className={styles.statValue}>{stats.totalEnrolled}</span>
+          <span className={styles.statLabel}>Total Enrolled</span>
+        </div>
+        <div className={styles.stat}>
+          <span className={styles.statValue}>{stats.totalReplies}</span>
+          <span className={styles.statLabel}>Total Replies</span>
+        </div>
+      </div>
+
+      {actionError ? (
+        <ErrorBanner
+          className={styles.actionError}
+          message={actionError}
+          onDismiss={() => setActionError(null)}
+        />
+      ) : null}
+
+      <div className={styles.filtersSection}>
+        <input
+          type="text"
+          placeholder="Search sequences..."
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          className={styles.searchInput}
+        />
+        <select
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value as SequenceStatus)}
+          className={styles.filterSelect}
+        >
+          <option value="all">All Status</option>
+          <option value="draft">Draft</option>
+          <option value="active">Active</option>
+          <option value="paused">Paused</option>
+          <option value="completed">Completed</option>
+          <option value="archived">Archived</option>
+        </select>
+      </div>
+
+      {sequences.length === 0 ? (
+        <div className={styles.emptyState}>
+          <h3 className={styles.emptyTitle}>No sequences found</h3>
+          <p className={styles.emptyDescription}>
+            {statusFilter !== 'all' || searchQuery
+              ? 'Try adjusting your filters'
+              : 'Create your first outreach sequence to get started'}
+          </p>
+          {!searchQuery && statusFilter === 'all' && onCreateNew && (
+            <button type="button" onClick={onCreateNew} className={styles.createButton}>
+              Create Sequence
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className={styles.sequenceGrid}>
+          {sequences.map(sequence => (
+            <SequenceCard
+              key={sequence.id}
+              sequence={sequence}
+              onEdit={onEdit}
+              onView={onView}
+              onToggleStatus={handleToggleStatus}
+              onDuplicate={handleDuplicate}
+              onDelete={handleDelete}
+            />
+          ))}
+        </div>
+      )}
+      {confirmDialog}
+    </div>
   );
 };
 

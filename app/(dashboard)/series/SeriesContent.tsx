@@ -10,10 +10,10 @@ import Link from 'next/link';
 import SeriesForm from '@/components/series/SeriesForm';
 import SeriesCard from '@/components/series/SeriesCard';
 import EmptyState from '@/components/series/EmptyState';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { Series } from '@/types/series';
 import styles from '@/styles/Series.module.css';
 
@@ -21,24 +21,28 @@ export default function SeriesContent() {
   const { series, isLoading, error, addSeries, editSeries, deleteSeries } = useSeries();
   const { isAuthenticated } = useAuth();
   const [showForm, setShowForm] = useState<boolean>(false);
-  // The series waiting on the user's yes to be deleted.
-  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null);
 
   const toggleForm = () => {
     setShowForm(!showForm);
   };
+
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const handleAddSeries = (newSeries: { title: string; description: string }) => {
     addSeries(newSeries as Series);
     setShowForm(false);
   };
 
-  const handleDeleteSeries = (index: number) => {
-    setPendingDeleteIndex(index);
+  const handleDeleteSeries = async (index: number) => {
+    const confirmed = await confirm({
+      title: `Delete "${series[index]?.title ?? 'this series'}"?`,
+      description: 'The series will be removed. This cannot be undone.',
+      confirmLabel: 'Delete series',
+    });
+    if (confirmed) {
+      deleteSeries(index);
+    }
   };
-
-  const pendingDeleteTitle =
-    pendingDeleteIndex === null ? undefined : series[pendingDeleteIndex]?.title;
 
   return (
     <>
@@ -165,19 +169,7 @@ export default function SeriesContent() {
           </Link>
         </nav>
       </div>
-
-      <ConfirmDialog
-        open={pendingDeleteIndex !== null}
-        title={pendingDeleteTitle ? `Delete "${pendingDeleteTitle}"?` : 'Delete this series?'}
-        description="This can't be undone."
-        confirmLabel="Delete series"
-        pendingLabel="Deleting…"
-        tone="danger"
-        onConfirm={() => {
-          if (pendingDeleteIndex !== null) deleteSeries(pendingDeleteIndex);
-        }}
-        onClose={() => setPendingDeleteIndex(null)}
-      />
+      {confirmDialog}
     </>
   );
 }

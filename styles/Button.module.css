@@ -112,7 +112,7 @@
 
 /* Success */
 .success {
-  background-color: var(--color-success);
+  background-color: var(--color-success-strong);
   color: var(--color-text-inverse);
 }
 
