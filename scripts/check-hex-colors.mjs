@@ -62,7 +62,7 @@ function countHex(css) {
     // that part also stops a selector such as `a:not(#abc) {` from looking like a declaration.
     const line =
       inDeclaration || !rawLine.includes('{') ? rawLine : rawLine.slice(rawLine.indexOf('{') + 1);
-    if (!inDeclaration && !/^\s*[a-z-]+\s*:/.test(line)) continue;
+    if (!inDeclaration && !/^\s*[\w-]+\s*:/.test(line)) continue;
     total += (line.match(HEX) ?? []).length;
     inDeclaration = !/[;}]\s*$/.test(line);
   }

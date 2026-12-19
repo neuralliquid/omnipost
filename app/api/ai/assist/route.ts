@@ -80,7 +80,16 @@ export const POST = withRateLimit(
       await recordAssist(userId, evidence).catch(() => undefined);
       return NextResponse.json({
         ...result,
-        remainingToday: used === null ? null : Math.max(limit - used - 1, 0),
+        // `used` was read before this request finished, so subtract the larger of the requests
+        // that were running when it started and the ones running now. Two overlapping requests
+        // at 48 of 50 then both report that nothing is left, not that one remains.
+        remainingToday:
+          used === null
+            ? null
+            : Math.max(
+                limit - used - 1 - Math.max(othersPending, (inFlight.get(userId) ?? 1) - 1),
+                0
+              ),
       });
     } catch (error) {
       if (error instanceof AiAssistError) {

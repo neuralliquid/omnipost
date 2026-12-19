@@ -156,10 +156,15 @@ export async function parseText(rawInput: string): Promise<ParseServiceResult> {
       // The direct parser's response contract is undocumented, so hand back parsed JSON when the
       // model produced it and the raw text otherwise, rather than guessing a shape.
       try {
-        return { success: true, data: JSON.parse(gatewayResult.data) as unknown };
+        const decoded = JSON.parse(gatewayResult.data) as unknown;
+        // `null`, a bare number or a string are valid JSON but not extracted content.
+        if (typeof decoded === 'object' && decoded !== null) {
+          return { success: true, data: decoded };
+        }
       } catch {
-        return { success: true, data: { text: gatewayResult.data } };
+        // Not JSON: fall through to the raw text.
       }
+      return { success: true, data: { text: gatewayResult.data } };
     }
 
     // Fall back to direct calls if configured

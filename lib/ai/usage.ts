@@ -32,17 +32,36 @@ export function startOfUtcDay(now: Date = new Date()): Date {
  * How many AI suggestions this member has had today, or null if that could not be counted.
  * The caller decides what null means; the route allows the request and says so in the log.
  */
+/**
+ * Suggestions this instance served but could not persist (database down or refusing the write).
+ * Without this the daily cap would stop advancing exactly when the audit store is unhealthy.
+ * Lost on restart; the gateway budget stays the hard stop.
+ */
+const unrecorded = new Map<string, { day: number; count: number }>();
+
+function unrecordedToday(userId: string): number {
+  const entry = unrecorded.get(userId);
+  return entry && entry.day === startOfUtcDay().getTime() ? entry.count : 0;
+}
+
+function rememberUnrecorded(userId: string): void {
+  const day = startOfUtcDay().getTime();
+  const entry = unrecorded.get(userId);
+  unrecorded.set(userId, { day, count: (entry?.day === day ? entry.count : 0) + 1 });
+}
+
 export async function countAssistsToday(userId: string): Promise<number | null> {
   try {
     const { prisma } = await import('@/lib/db/prisma');
     if (!prisma) return null;
-    return await prisma.auditLog.count({
+    const recorded = await prisma.auditLog.count({
       where: {
         userId,
         action: AI_ASSIST_AUDIT_ACTION,
         createdAt: { gte: startOfUtcDay() },
       },
     });
+    return recorded + unrecordedToday(userId);
   } catch (error) {
     console.warn(
       '[AI] could not count today’s AI usage',
@@ -61,14 +80,21 @@ export interface AssistEvidence {
 
 /** Records one successful suggestion. Hashes only: the text itself is never stored. */
 export async function recordAssist(userId: string, evidence: AssistEvidence): Promise<void> {
-  await logToAuditTrail({
-    action: AI_ASSIST_AUDIT_ACTION,
-    user: userId,
-    timestamp: new Date().toISOString(),
-    path: '/api/ai/assist',
-    method: 'POST',
-    body: { ...evidence },
-    result: 'success',
-    statusCode: 200,
-  });
+  let persisted: boolean | void = false;
+  try {
+    persisted = await logToAuditTrail({
+      action: AI_ASSIST_AUDIT_ACTION,
+      user: userId,
+      timestamp: new Date().toISOString(),
+      path: '/api/ai/assist',
+      method: 'POST',
+      body: { ...evidence },
+      result: 'success',
+      statusCode: 200,
+    });
+  } catch {
+    persisted = false;
+  }
+  // Only an explicit false: it means the row did not reach the database.
+  if (persisted === false) rememberUnrecorded(userId);
 }

@@ -107,7 +107,11 @@ function hasPrismaAuditLog(client: unknown): client is {
  * Uses Prisma database when available, falls back to console logging
  * @param entry The log entry to record
  */
-export async function logToAuditTrail(entry: LogEntry): Promise<void> {
+/**
+ * Resolves true when the entry reached the database and false when it only reached the console, so
+ * a caller that counts on the row (the AI usage cap) can tell the difference.
+ */
+export async function logToAuditTrail(entry: LogEntry): Promise<boolean> {
   // Try to log to database if Prisma is available
   try {
     const { prisma } = await import('../../../lib/db/prisma');
@@ -124,7 +128,7 @@ export async function logToAuditTrail(entry: LogEntry): Promise<void> {
           statusCode: entry.statusCode,
         },
       });
-      return; // Successfully logged to database
+      return true; // Successfully logged to database
     }
   } catch {
     // Prisma not available or error, fall through to console logging
@@ -132,6 +136,7 @@ export async function logToAuditTrail(entry: LogEntry): Promise<void> {
 
   // Fallback to console logging
   console.warn('[AUDIT]', JSON.stringify(entry));
+  return false;
 }
 
 interface ResultWithStatus {
