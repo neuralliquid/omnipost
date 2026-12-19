@@ -49,7 +49,7 @@ export const PUT = withRateLimit(
     if (!validation.success || validation.data.campaign.id !== id) {
       return Errors.badRequest(
         'Invalid campaign snapshot',
-        validation.success ? undefined : validation.error.flatten()
+        validation.success ? undefined : z.flattenError(validation.error)
       );
     }
 

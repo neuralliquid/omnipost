@@ -6,6 +6,7 @@ import { logToAuditTrail } from '../../_utils/audit';
 import { analyticsBatchSchema, analyticsEventNameSchema } from '@/lib/analytics/contracts';
 import { AnalyticsPersistenceError, recordAnalyticsEvents } from '@/lib/analytics/repository';
 import prisma from '@/lib/db/prisma';
+import { z } from 'zod';
 
 const significantEventNames = new Set([
   'signup_completed',
@@ -28,7 +29,7 @@ export const POST = withRateLimit(
     const validation = analyticsBatchSchema.safeParse(await request.json());
     if (!validation.success) {
       return NextResponse.json(
-        { message: 'Invalid event batch', errors: validation.error.flatten().fieldErrors },
+        { message: 'Invalid event batch', errors: z.flattenError(validation.error).fieldErrors },
         { status: 400 }
       );
     }

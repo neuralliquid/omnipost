@@ -41,7 +41,7 @@ export const POST = withRateLimit(
 
     const validation = publicCreateCampaignVersionSchema.safeParse(await request.json());
     if (!validation.success) {
-      return Errors.badRequest('Invalid campaign snapshot', validation.error.flatten());
+      return Errors.badRequest('Invalid campaign snapshot', z.flattenError(validation.error));
     }
 
     try {

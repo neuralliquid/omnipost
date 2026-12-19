@@ -39,7 +39,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   const parsed = generateSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Validation failed', details: parsed.error.flatten().fieldErrors },
+      { error: 'Validation failed', details: z.flattenError(parsed.error).fieldErrors },
       { status: 400 }
     );
   }

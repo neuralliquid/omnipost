@@ -5,6 +5,7 @@ import { withRateLimit, RateLimitPresets } from '@/app/api/_utils/rateLimit';
 import { approvalSchema } from '@/lib/campaigns/contracts';
 import { recordApproval } from '@/lib/campaigns/repository';
 import { campaignErrorResponse } from '../../_errors';
+import { z } from 'zod';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -22,7 +23,7 @@ export const POST = withRateLimit(
     const { id } = await (context as RouteParams).params;
     const validation = approvalSchema.safeParse(await request.json());
     if (!validation.success) {
-      return Errors.badRequest('Invalid approval', validation.error.flatten());
+      return Errors.badRequest('Invalid approval', z.flattenError(validation.error));
     }
 
     try {

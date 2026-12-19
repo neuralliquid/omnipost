@@ -35,7 +35,7 @@ export const POST = withRateLimit(
 
     const validation = importRequestSchema.safeParse(await request.json().catch(() => null));
     if (!validation.success) {
-      return Errors.badRequest('Invalid import request', validation.error.flatten());
+      return Errors.badRequest('Invalid import request', z.flattenError(validation.error));
     }
 
     try {
