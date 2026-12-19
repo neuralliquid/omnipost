@@ -65,6 +65,8 @@ function getIconColorClass(slug: string): string {
     instagram: styles.iconInstagram,
     linkedin: styles.iconLinkedin,
     twitter: styles.iconTwitter,
+    tiktok: styles.iconTiktok,
+    pinterest: styles.iconPinterest,
   };
   return map[slug] ?? '';
 }

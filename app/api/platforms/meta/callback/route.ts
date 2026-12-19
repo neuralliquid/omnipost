@@ -26,7 +26,13 @@ const REQUIRED_PAGE_PERMISSIONS = ['pages_show_list', 'pages_manage_posts'];
 /** Permissions without which the linked Instagram account cannot be published to. */
 const REQUIRED_INSTAGRAM_PERMISSIONS = ['instagram_basic', 'instagram_content_publish'];
 
-type MetaConnectionOutcome = 'connected' | 'denied' | 'no_page' | 'error';
+type MetaConnectionOutcome =
+  | 'connected'
+  | 'denied'
+  | 'no_page'
+  | 'permissions'
+  | 'invalid'
+  | 'error';
 
 function settingsRedirect(outcome: MetaConnectionOutcome) {
   const publicOrigin = new URL(getMetaOAuthConfig().redirectUri).origin;
@@ -61,7 +67,18 @@ export const GET = withRateLimit(
     );
 
     if (url.searchParams.has('error')) {
-      return clearFlowCookie(settingsRedirect(stateIsValid ? 'denied' : 'error'));
+      // Meta also returns an error when the app's login setup is wrong, so only a
+      // user's own refusal counts as cancelled.
+      const userDenied = url.searchParams.get('error_reason') === 'user_denied';
+      if (!userDenied) {
+        console.warn('[Meta OAuth] Login dialog returned an error', {
+          error: url.searchParams.get('error')?.slice(0, 100),
+          errorCode: url.searchParams.get('error_code')?.slice(0, 20),
+        });
+      }
+      return clearFlowCookie(
+        settingsRedirect(!stateIsValid ? 'invalid' : userDenied ? 'denied' : 'error')
+      );
     }
 
     const parsed = callbackSchema.safeParse({
@@ -69,16 +86,21 @@ export const GET = withRateLimit(
       state: returnedState,
     });
     if (!parsed.success || !flow || !stateIsValid) {
-      return clearFlowCookie(settingsRedirect('error'));
+      console.warn('[Meta OAuth] Callback state could not be verified', {
+        hasFlow: Boolean(flow),
+        hasCode: url.searchParams.has('code'),
+      });
+      return clearFlowCookie(settingsRedirect('invalid'));
     }
 
     try {
       const shortLived = await exchangeMetaAuthorizationCode(parsed.data.code);
       const longLived = await exchangeMetaLongLivedToken(shortLived.access_token);
       const granted = await fetchMetaGrantedPermissions(longLived.access_token);
-      if (!REQUIRED_PAGE_PERMISSIONS.every(permission => granted.includes(permission))) {
-        console.warn('[Meta OAuth] Page publishing permissions were not granted');
-        return clearFlowCookie(settingsRedirect('error'));
+      const missing = REQUIRED_PAGE_PERMISSIONS.filter(permission => !granted.includes(permission));
+      if (missing.length > 0) {
+        console.warn('[Meta OAuth] Page publishing permissions were not granted', { missing });
+        return clearFlowCookie(settingsRedirect('permissions'));
       }
 
       const page = chooseMetaPage(await fetchMetaPages(longLived.access_token));

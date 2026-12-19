@@ -61,24 +61,32 @@
   justify-content: center;
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--color-text-inverse);
+  color: var(--color-on-brand);
   flex-shrink: 0;
 }
 
 .iconFacebook {
-  background-color: #1877f2;
+  background-color: var(--color-brand-facebook);
 }
 
 .iconInstagram {
-  background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+  background: var(--color-brand-instagram);
 }
 
 .iconLinkedin {
-  background-color: #0a66c2;
+  background-color: var(--color-brand-linkedin);
 }
 
 .iconTwitter {
-  background-color: #1da1f2;
+  background-color: var(--color-brand-x);
+}
+
+.iconTiktok {
+  background-color: var(--color-brand-tiktok);
+}
+
+.iconPinterest {
+  background-color: var(--color-brand-pinterest);
 }
 
 .platformInfo {

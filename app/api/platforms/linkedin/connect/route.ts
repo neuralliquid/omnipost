@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId, isAuthenticated } from '@/app/api/_utils/auth';
 import { Errors, withErrorHandling } from '@/app/api/_utils/errors';
 import { RateLimitPresets, withRateLimit } from '@/app/api/_utils/rateLimit';
+import { connectRestartUrl } from '@/lib/platforms/connect-host';
 import { sealLinkedInOAuthFlow } from '@/lib/platforms/linkedin/flow';
 import {
   createLinkedInAuthorizationRequest,
+  getLinkedInOAuthConfig,
   LINKEDIN_CALLBACK_PATH,
   LINKEDIN_OAUTH_FLOW_COOKIE,
   LINKEDIN_OAUTH_FLOW_MAX_AGE_SECONDS,
@@ -12,10 +14,17 @@ import {
 import { getLinkedInConnectionBaseline } from '@/lib/platforms/linkedin/repository';
 
 export const POST = withRateLimit(
-  withErrorHandling(async () => {
+  withErrorHandling(async (incoming: Request) => {
     if (!(await isAuthenticated())) return Errors.unauthorized();
     const userId = await getCurrentUserId();
     if (!userId) return Errors.unauthorized();
+
+    const restartUrl = connectRestartUrl(
+      incoming,
+      getLinkedInOAuthConfig().redirectUri,
+      'linkedinConnection'
+    );
+    if (restartUrl) return NextResponse.json({ authorizationUrl: null, restartUrl });
 
     const baseline = await getLinkedInConnectionBaseline(userId);
     const request = createLinkedInAuthorizationRequest();

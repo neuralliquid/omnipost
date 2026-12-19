@@ -160,6 +160,20 @@ describe('GET /api/health', () => {
   });
 
   describe('Detailed health check (with detailed=true)', () => {
+    // The memory check reads the test worker's own heap, which can pass 90% in a busy
+    // CI run and turn the response into a 503. Pin it to a healthy reading.
+    let memorySpy: jest.SpyInstance;
+    beforeEach(() => {
+      memorySpy = jest.spyOn(process, 'memoryUsage').mockReturnValue({
+        rss: 200 * 1024 * 1024,
+        heapTotal: 100 * 1024 * 1024,
+        heapUsed: 40 * 1024 * 1024,
+        external: 1024 * 1024,
+        arrayBuffers: 1024 * 1024,
+      });
+    });
+    afterEach(() => memorySpy.mockRestore());
+
     it('should return detailed health information', async () => {
       const request = createMockRequest('http://localhost:3000/api/health?detailed=true');
       const response = await GET(request);

@@ -68,6 +68,8 @@ export const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
   failed: label => `${label} could not be connected. Please try again.`,
   error: label => `${label} could not be connected. Please try again.`,
   moved: label => `OmniPost has moved to this address. Choose Connect again to link ${label}.`,
+  permissions: () =>
+    'Facebook did not give OmniPost permission to post to your Page. Choose Connect again and allow every permission it asks for.',
   no_page: () =>
     'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
 };
