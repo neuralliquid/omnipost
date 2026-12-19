@@ -75,6 +75,47 @@ describe('check-hex-colors ratchet', () => {
       expect(run(dir).code).toBe(1);
     });
 
+    describe('multi-line declarations', () => {
+      const gradient = '.a {\n  background: linear-gradient(\n    #aaaaaa,\n    #bbbbbb\n  );\n}\n';
+
+      test('counts raw hex stops on continuation lines: fails at baseline 0, passes at 2', () => {
+        write('styles/a.module.css', gradient);
+        write('scripts/hex-colors.baseline.json', JSON.stringify({}));
+        const failing = run(dir);
+        expect(failing.code).toBe(1);
+        expect(failing.out).toContain('styles/a.module.css: 2 (baseline 0)');
+        write('scripts/hex-colors.baseline.json', JSON.stringify({ 'styles/a.module.css': 2 }));
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a gradient of var() stops adds nothing', () => {
+        write(
+          'styles/a.module.css',
+          '.a {\n  background: linear-gradient(\n    var(--x),\n    var(--y)\n  );\n}\n'
+        );
+        write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a hex outside any declaration, after the rule or declaration ended, is not counted', () => {
+        write(
+          'styles/a.module.css',
+          [
+            '.a {',
+            '  color: var(--fg);',
+            '}',
+            '.b #abcdef {',
+            '  margin: 0;',
+            '}',
+            '.c:not(#fff123) { }',
+            '#123456',
+          ].join('\n')
+        );
+        write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir).code).toBe(0);
+      });
+    });
+
     test('reports an improvement without failing', () => {
       write('styles/a.module.css', '.a { }\n');
       write('scripts/hex-colors.baseline.json', JSON.stringify({ 'styles/a.module.css': 3 }));

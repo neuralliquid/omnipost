@@ -187,6 +187,47 @@ describe('/api/ai/assist', () => {
       expect(mockRecord).not.toHaveBeenCalled();
     });
 
+    describe('in-flight requests count toward the daily cap', () => {
+      // runAiAssist reaches the gateway on its first await chain; let microtasks drain until it does.
+      async function untilGatewayCalls(n: number) {
+        for (let i = 0; i < 50 && mockGatewayText.mock.calls.length < n; i++) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        expect(mockGatewayText).toHaveBeenCalledTimes(n);
+      }
+
+      test('a second request is refused while the first is still running, then released', async () => {
+        mockCount.mockResolvedValue(49);
+        let finishA!: (value: unknown) => void;
+        mockGatewayText.mockImplementationOnce(() => new Promise(resolve => (finishA = resolve)));
+
+        const a = (POST as Handler)(postRequest(valid));
+        await untilGatewayCalls(1);
+
+        const b = await (POST as Handler)(postRequest(valid));
+        expect(b.status).toBe(429);
+        expect(await b.json()).toMatchObject({ code: 'AI_DAILY_LIMIT' });
+        expect(mockGatewayText).toHaveBeenCalledTimes(1);
+
+        finishA({ success: true, data: 'ok' });
+        expect((await a).status).toBe(200);
+
+        // A settled, so the slot is free again once the count is below the cap.
+        mockCount.mockResolvedValue(48);
+        mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
+        expect((await (POST as Handler)(postRequest(valid))).status).toBe(200);
+      });
+
+      test('a request that throws releases its slot', async () => {
+        mockCount.mockResolvedValue(49);
+        mockGatewayText.mockRejectedValueOnce(new Error('boom'));
+        expect((await (POST as Handler)(postRequest(valid))).status).toBeGreaterThanOrEqual(500);
+
+        mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
+        expect((await (POST as Handler)(postRequest(valid))).status).toBe(200);
+      });
+    });
+
     test('sanitizes user text before it reaches the model', async () => {
       mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
       await (POST as Handler)(
