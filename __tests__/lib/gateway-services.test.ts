@@ -95,6 +95,26 @@ describe('gateway path of summarize and parse', () => {
       expect(await parseText(input)).toEqual({ success: true, data: { text: 'plain words' } });
     });
 
+    test('wraps a reply that parses to null as { text: "null" }, not data null', async () => {
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: 'null' });
+      expect(await parseText(input)).toEqual({ success: true, data: { text: 'null' } });
+    });
+
+    test.each(['42', '"hello"'])('wraps a scalar reply %s as { text }', async reply => {
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: reply });
+      expect(await parseText(input)).toEqual({ success: true, data: { text: reply } });
+    });
+
+    test('returns a JSON object reply parsed', async () => {
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: '{"a":{"b":1}}' });
+      expect(await parseText(input)).toEqual({ success: true, data: { a: { b: 1 } } });
+    });
+
+    test('returns a JSON array reply parsed', async () => {
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: '[1,2]' });
+      expect(await parseText(input)).toEqual({ success: true, data: [1, 2] });
+    });
+
     test('falls back to the direct endpoint when the gateway fails', async () => {
       mockGatewayText.mockResolvedValueOnce({ success: false, statusCode: 502 });
       mockPostAxios.mockResolvedValueOnce({ data: { ok: 1 } });

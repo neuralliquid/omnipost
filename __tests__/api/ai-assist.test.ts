@@ -218,6 +218,32 @@ describe('/api/ai/assist', () => {
         expect((await (POST as Handler)(postRequest(valid))).status).toBe(200);
       });
 
+      test('overlapping requests each reserve a slot, so both report 0 remaining at 48 used', async () => {
+        mockCount.mockResolvedValue(48);
+        const finish: Array<(value: unknown) => void> = [];
+        mockGatewayText.mockImplementation(() => new Promise(resolve => finish.push(resolve)));
+
+        const a = (POST as Handler)(postRequest(valid));
+        await untilGatewayCalls(1);
+        const b = (POST as Handler)(postRequest(valid));
+        await untilGatewayCalls(2);
+
+        finish[0]({ success: true, data: 'a' });
+        finish[1]({ success: true, data: 'b' });
+        const bodies = await Promise.all(
+          [await a, await b].map(r => r.json() as Promise<{ remainingToday: number }>)
+        );
+        expect(bodies.map(body => body.remainingToday)).toEqual([0, 0]);
+        mockGatewayText.mockReset();
+      });
+
+      test('a single request at 48 used reports 1 remaining', async () => {
+        mockCount.mockResolvedValue(48);
+        mockGatewayText.mockResolvedValueOnce({ success: true, data: 'ok' });
+        const response = await (POST as Handler)(postRequest(valid));
+        expect(((await response.json()) as { remainingToday: number }).remainingToday).toBe(1);
+      });
+
       test('a request that throws releases its slot', async () => {
         mockCount.mockResolvedValue(49);
         mockGatewayText.mockRejectedValueOnce(new Error('boom'));

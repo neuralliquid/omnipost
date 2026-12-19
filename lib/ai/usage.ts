@@ -29,10 +29,6 @@ export function startOfUtcDay(now: Date = new Date()): Date {
 }
 
 /**
- * How many AI suggestions this member has had today, or null if that could not be counted.
- * The caller decides what null means; the route allows the request and says so in the log.
- */
-/**
  * Suggestions this instance served but could not persist (database down or refusing the write).
  * Without this the daily cap would stop advancing exactly when the audit store is unhealthy.
  * Lost on restart; the gateway budget stays the hard stop.
@@ -46,10 +42,18 @@ function unrecordedToday(userId: string): number {
 
 function rememberUnrecorded(userId: string): void {
   const day = startOfUtcDay().getTime();
+  // Drop other days' entries here so the map only ever holds members who failed to persist today.
+  for (const [id, other] of unrecorded) {
+    if (other.day !== day) unrecorded.delete(id);
+  }
   const entry = unrecorded.get(userId);
-  unrecorded.set(userId, { day, count: (entry?.day === day ? entry.count : 0) + 1 });
+  unrecorded.set(userId, { day, count: (entry?.count ?? 0) + 1 });
 }
 
+/**
+ * How many AI suggestions this member has had today, or null if that could not be counted.
+ * The caller decides what null means; the route allows the request and says so in the log.
+ */
 export async function countAssistsToday(userId: string): Promise<number | null> {
   try {
     const { prisma } = await import('@/lib/db/prisma');

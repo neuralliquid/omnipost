@@ -233,6 +233,24 @@ describe('check-hex-colors ratchet', () => {
       });
     });
 
+    describe('custom properties', () => {
+      test('a custom property with digits in its name is counted', () => {
+        write('styles/a.module.css', ':root {\n  --brand-500: #fff123;\n}\n');
+        write('scripts/hex-colors.baseline.json', '{}');
+        const failing = run(dir);
+        expect(failing.code).toBe(1);
+        expect(failing.out).toContain('styles/a.module.css: 1 (baseline 0)');
+        write('scripts/hex-colors.baseline.json', JSON.stringify({ 'styles/a.module.css': 1 }));
+        expect(run(dir).code).toBe(0);
+      });
+
+      test('a custom property with an underscore and digit is counted', () => {
+        write('styles/a.module.css', ':root {\n  --c_2: #abcdef;\n}\n');
+        write('scripts/hex-colors.baseline.json', '{}');
+        expect(run(dir).out).toContain('styles/a.module.css: 1 (baseline 0)');
+      });
+    });
+
     test('reports an improvement without failing', () => {
       write('styles/a.module.css', '.a { }\n');
       write('scripts/hex-colors.baseline.json', JSON.stringify({ 'styles/a.module.css': 3 }));

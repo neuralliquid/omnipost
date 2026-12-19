@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 
 const mockCount = jest.fn<(args: unknown) => Promise<number>>();
 let mockPrisma: { auditLog: { count: (args: unknown) => Promise<number> } } | null = null;
-const mockLog = jest.fn<(entry: Record<string, unknown>) => Promise<void>>();
+const mockLog = jest.fn<(entry: Record<string, unknown>) => Promise<boolean | void>>();
 
 jest.mock('../../../lib/db/prisma', () => ({
   get prisma() {
@@ -118,6 +118,52 @@ describe('AI usage', () => {
       const serialised = JSON.stringify(entry);
       expect(serialised).not.toContain('secret draft');
       expect(serialised).not.toContain('better');
+    });
+  });
+
+  describe('unrecorded suggestions (audit write did not persist)', () => {
+    const evidence = { operation: 'op', model: 'm', inputHash: 'i', outputHash: 'o' };
+    beforeEach(() => {
+      mockLog.mockReset();
+      mockCount.mockReset();
+      mockCount.mockResolvedValue(5);
+    });
+
+    test('a log that resolves false is remembered and added to the DB count', async () => {
+      mockLog.mockResolvedValue(false);
+      await recordAssist('mem-a', evidence);
+      await recordAssist('mem-a', evidence);
+      expect(await countAssistsToday('mem-a')).toBe(7);
+    });
+
+    test.each([undefined, true])('a log that resolves %p is not remembered', async value => {
+      mockLog.mockResolvedValue(value);
+      await recordAssist(`mem-b-${String(value)}`, evidence);
+      expect(await countAssistsToday(`mem-b-${String(value)}`)).toBe(5);
+    });
+
+    test('a log that throws is remembered', async () => {
+      mockLog.mockRejectedValue(new Error('boom'));
+      await recordAssist('mem-c', evidence);
+      expect(await countAssistsToday('mem-c')).toBe(6);
+    });
+
+    test('remembered counts are per user', async () => {
+      mockLog.mockResolvedValue(false);
+      await recordAssist('mem-d1', evidence);
+      expect(await countAssistsToday('mem-d1')).toBe(6);
+      expect(await countAssistsToday('mem-d2')).toBe(5);
+    });
+
+    test('a remembered count stops applying on the next UTC day', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-18T23:59:00Z'));
+      mockLog.mockResolvedValue(false);
+      await recordAssist('mem-e', evidence);
+      expect(await countAssistsToday('mem-e')).toBe(6);
+      jest.setSystemTime(new Date('2026-12-19T00:01:00Z'));
+      expect(await countAssistsToday('mem-e')).toBe(5);
+      await recordAssist('mem-e', evidence);
+      expect(await countAssistsToday('mem-e')).toBe(6);
     });
   });
 });
