@@ -58,28 +58,28 @@
 }
 
 .statusDraft {
-  background: #f3f4f6;
-  color: #6b7280;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
 }
 
 .statusActive {
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: #065f46;
 }
 
 .statusPaused {
-  background: #fef3c7;
-  color: #92400e;
+  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 .statusCompleted {
-  background: #dbeafe;
-  color: #1e40af;
+  background: color-mix(in srgb, var(--color-info) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 .statusArchived {
   background: #e5e7eb;
-  color: #4b5563;
+  color: var(--color-text-secondary);
 }
 
 /* Steps Preview */
@@ -207,8 +207,8 @@
 }
 
 .pauseButton {
-  background: #fef3c7;
-  color: #92400e;
+  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-card));
+  color: var(--color-text-body);
 }
 
 .pauseButton:hover {
@@ -216,7 +216,7 @@
 }
 
 .activateButton {
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: #065f46;
 }
 
@@ -235,7 +235,7 @@
 }
 
 .deleteButton:hover {
-  background: #fef2f2;
+  background: var(--color-error-bg);
 }
 
 /* Sequence List */
@@ -472,7 +472,7 @@
 }
 
 .required {
-  color: #dc2626;
+  color: var(--color-error-text);
 }
 
 .input,
@@ -494,7 +494,7 @@
 }
 
 .inputError {
-  border-color: #dc2626;
+  border-color: var(--color-error);
 }
 
 .textarea {
@@ -505,7 +505,7 @@
 .errorMessage {
   display: block;
   font-size: 0.75rem;
-  color: #dc2626;
+  color: var(--color-error-text);
   margin-top: 0.25rem;
 }
 
@@ -698,9 +698,9 @@
 }
 
 .deleteStepButton:hover {
-  background: #fef2f2;
-  border-color: #fecaca;
-  color: #dc2626;
+  background: var(--color-error-bg);
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
 }
 
 .stepBody {

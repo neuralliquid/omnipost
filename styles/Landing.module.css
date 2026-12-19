@@ -37,7 +37,7 @@
 }
 
 .gradText {
-  background: linear-gradient(90deg, var(--color-accent-light, #85c1e9), #ffffff);
+  background: linear-gradient(90deg, var(--color-accent-light, #85c1e9), var(--color-bg-card));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

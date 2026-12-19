@@ -52,7 +52,7 @@
 .confirm,
 .danger {
   border: 1px solid transparent;
-  color: #fff;
+  color: var(--color-text-inverse);
 }
 
 .confirm {
