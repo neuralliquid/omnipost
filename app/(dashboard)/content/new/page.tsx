@@ -25,6 +25,7 @@ import {
   queueRemainingPlatforms,
   resolveSubmissionTime,
   SchedulerRejectedError,
+  resolveSubmissionHashtags,
   submissionIdempotencyKey,
   type ContentSubmission,
   type PlatformSubmissionResult,
@@ -465,7 +466,9 @@ export function ContentCreatePage() {
       const result = await queueRemainingPlatforms(submission, enabledPlatforms, async platform => {
         const charLimit = PLATFORM_CHAR_LIMITS[platform.slug] ?? 5000;
         const adaptedText = truncateContent(body, charLimit);
-        const hashtags = [...parseHashtags(platform.hashtags).tags];
+        const hashtags = resolveSubmissionHashtags(submission, platform.slug, () => [
+          ...parseHashtags(platform.hashtags).tags,
+        ]);
 
         const jobPayload = {
           type: 'standalone' as JobType,
