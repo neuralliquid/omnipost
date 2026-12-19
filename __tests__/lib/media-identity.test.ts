@@ -28,6 +28,28 @@ function identityConfig(): IdentityMediaStorageConfig {
   };
 }
 
+function streamOf(text: string): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 4));
+      controller.enqueue(bytes.slice(4));
+      controller.close();
+    },
+  });
+}
+
+async function readStream(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 function jpeg(): Buffer<ArrayBuffer> {
   const bytes = Buffer.alloc(64);
   bytes.set([0xff, 0xd8, 0xff, 0xe0]);
@@ -150,7 +172,10 @@ describe('serving media', () => {
         getAccessToken: async () => 'token-1',
         fetchImpl: async (url, init) => {
           calls.push({ url, init });
-          return new Response('0123456789', {
+          // A real web stream, so the test checks that the bytes are streamed
+          // through and not buffered or replaced. (jest.setup.js swaps the global
+          // Response for a stub, but ReadableStream is Node's own.)
+          return new Response(streamOf('0123456789'), {
             status: 206,
             headers: {
               'Content-Type': 'video/mp4',
@@ -164,7 +189,8 @@ describe('serving media', () => {
     );
 
     expect(response.status).toBe(206);
-    expect(response.body).toBe('0123456789');
+    expect(response.body).toBeInstanceOf(ReadableStream);
+    expect(await readStream(response.body as ReadableStream<Uint8Array>)).toBe('0123456789');
     expect(response.headers.get('content-type')).toBe('video/mp4');
     expect(response.headers.get('content-range')).toBe('bytes 0-9/100');
     expect(response.headers.get('x-ms-request-id')).toBeNull();
