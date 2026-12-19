@@ -11,6 +11,7 @@
     "export": "next export",
     "deploy": "pnpm run build && pnpm run export",
     "type-check": "tsc --noEmit",
+    "lint:colors": "node scripts/check-hex-colors.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\"",
@@ -27,7 +28,7 @@
     "db:studio": "prisma studio",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "check-all": "pnpm run marketing:validate && pnpm run type-check && pnpm run lint && pnpm run format:check && pnpm run test",
+    "check-all": "pnpm run marketing:validate && pnpm run type-check && pnpm run lint && pnpm run lint:colors && pnpm run format:check && pnpm run test",
     "prepare": "husky",
     "lint-staged": "lint-staged"
   },

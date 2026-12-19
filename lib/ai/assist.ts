@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { gatewayText, isGatewayEnabled } from '@/lib/clients/sluice-gateway';
 import { parseHashtags } from '@/lib/content/hashtags';
+import { sha256 } from '@/lib/ai/usage';
 
 export const AI_ASSIST_OPERATIONS = [
   'improve-draft',
@@ -40,9 +41,22 @@ export interface AiAssistResult {
   model: string;
 }
 
+/** What the audit trail keeps about a suggestion: hashes, never the text. */
+export interface AiAssistEvidence {
+  operation: AiAssistOperation;
+  model: string;
+  inputHash: string;
+  outputHash: string;
+}
+
+export interface AiAssistRun {
+  result: AiAssistResult;
+  evidence: AiAssistEvidence;
+}
+
 export class AiAssistError extends Error {
   constructor(
-    readonly code: 'AI_UNAVAILABLE' | 'AI_FAILED',
+    readonly code: 'AI_UNAVAILABLE' | 'AI_FAILED' | 'AI_BUDGET_EXCEEDED' | 'AI_BUSY',
     message: string
   ) {
     super(message);
@@ -88,29 +102,47 @@ export function isAiAssistAvailable(): boolean {
   return isGatewayEnabled() && Boolean((process.env.SLUICE_API_KEY ?? '').trim());
 }
 
-export async function runAiAssist(request: AiAssistRequest): Promise<AiAssistResult> {
+export async function runAiAssist(request: AiAssistRequest): Promise<AiAssistRun> {
   if (!isAiAssistAvailable()) {
     throw new AiAssistError('AI_UNAVAILABLE', 'AI assistance is not set up yet');
   }
   const model = assistModel();
+  const input = `<text>\n${request.text}\n</text>`;
   const response = await gatewayText(
-    {
-      instructions: INSTRUCTIONS[request.operation](request),
-      input: `<text>\n${request.text}\n</text>`,
-    },
+    { instructions: INSTRUCTIONS[request.operation](request), input },
     { model, timeoutMs: 45_000, operation: `assist-${request.operation}` }
   );
   if (!response.success || !response.data) {
+    if (response.reason === 'budget_exceeded') {
+      throw new AiAssistError(
+        'AI_BUDGET_EXCEEDED',
+        'The shared AI budget for this period is used up. It resets automatically, so try again later or ask an administrator to raise it.'
+      );
+    }
+    if (response.reason === 'rate_limited') {
+      throw new AiAssistError('AI_BUSY', 'The AI service is busy. Try again in a minute.');
+    }
     throw new AiAssistError(
       response.statusCode === 503 ? 'AI_UNAVAILABLE' : 'AI_FAILED',
       'The AI gateway could not help with this right now'
     );
   }
 
-  const suggestion = response.data.trim();
+  const text = response.data.trim();
+  let result: AiAssistResult;
   if (request.operation === 'suggest-hashtags') {
-    const hashtags = [...parseHashtags(suggestion).tags];
-    return { operation: request.operation, suggestion: hashtags.join(' '), hashtags, model };
+    const hashtags = [...parseHashtags(text).tags];
+    result = { operation: request.operation, suggestion: hashtags.join(' '), hashtags, model };
+  } else {
+    result = { operation: request.operation, suggestion: text, model };
   }
-  return { operation: request.operation, suggestion, model };
+  return {
+    result,
+    evidence: {
+      operation: request.operation,
+      model,
+      inputHash: sha256(input),
+      outputHash: sha256(result.suggestion),
+    },
+  };
 }

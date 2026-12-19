@@ -7,7 +7,7 @@ import axios from 'axios';
 import featureFlags from '@/lib/featureFlags';
 import {
   isGatewayEnabled,
-  gatewayPost,
+  gatewayText,
   shouldFallbackToDirectCalls,
 } from '@/lib/clients/sluice-gateway';
 
@@ -143,17 +143,23 @@ export async function parseText(rawInput: string): Promise<ParseServiceResult> {
 
   // Try Sluice gateway first if enabled
   if (isGatewayEnabled()) {
-    const gatewayResult = await gatewayPost(
-      '/v1/responses',
+    const gatewayResult = await gatewayText(
       {
-        model: implementation,
-        messages: [{ role: 'user', content: JSON.stringify(parsedData) }],
+        instructions:
+          'Extract the structured content from the following parsed input. Reply with a JSON object only.',
+        input: JSON.stringify(parsedData),
       },
-      { operation: 'parse_text' }
+      { model: 'cheap-fast', operation: 'parse_text' }
     );
 
-    if (gatewayResult.success) {
-      return { success: true, data: gatewayResult.data };
+    if (gatewayResult.success && gatewayResult.data) {
+      // The direct parser's response contract is undocumented, so hand back parsed JSON when the
+      // model produced it and the raw text otherwise, rather than guessing a shape.
+      try {
+        return { success: true, data: JSON.parse(gatewayResult.data) as unknown };
+      } catch {
+        return { success: true, data: { text: gatewayResult.data } };
+      }
     }
 
     // Fall back to direct calls if configured
