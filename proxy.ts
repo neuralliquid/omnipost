@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import jwt from 'jsonwebtoken';
+import { loginUrlFor } from '@/lib/auth/post-login-redirect';
 
 // JWT_SECRET is optional at startup to allow health checks and deployment verification
 // Authentication will fail gracefully if JWT_SECRET is missing when needed
@@ -31,6 +32,30 @@ const authenticationExemptPaths = [
   '/api/platforms/tiktok/callback',
   '/api/scheduler/process',
 ];
+
+// Pages under app/(dashboard). They already check the session in the browser; checking it here as
+// well sends a signed-out visitor to /login before any of the page ships, and keeps where they
+// were going. Keep in step with `config.matcher` below, which must be literal.
+const dashboardPagePrefixes = [
+  '/automation',
+  '/campaigns',
+  '/content',
+  '/content-adaptation',
+  '/dashboard',
+  '/platform-analysis',
+  '/review',
+  '/series',
+  '/settings',
+  '/setup',
+  '/tasks',
+  '/workflow',
+];
+
+function isDashboardPage(pathname: string): boolean {
+  return dashboardPagePrefixes.some(
+    prefix => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 // Define paths that require admin authentication
 const adminPaths = ['/api/feature-flags', '/api/audit'];
@@ -152,12 +177,37 @@ function nextWithoutIdentityHeaders(request: NextRequest): NextResponse {
   });
 }
 
+/**
+ * Redirects a signed-out visitor away from a dashboard page. Everything else passes through.
+ *
+ * It deliberately lets two cases through to the browser-side check in the dashboard layout:
+ * - JWT_SECRET is not configured, so a session cannot be verified and gating here would lock
+ *   everyone out.
+ * - The navigation is cross-site (a link from an email, the OAuth redirect chain). The auth cookie
+ *   is SameSite=Strict, so the browser withholds it there even for a signed-in user; redirecting
+ *   would bounce them through /login for nothing.
+ */
+function guardDashboardPage(request: NextRequest): NextResponse {
+  const { pathname, search } = request.nextUrl;
+  if (!isDashboardPage(pathname) || !JWT_SECRET) {
+    return NextResponse.next();
+  }
+  if (request.headers.get('sec-fetch-site') === 'cross-site') {
+    return NextResponse.next();
+  }
+
+  const token = getToken(request);
+  if (token && verifyToken(token)) {
+    return NextResponse.next();
+  }
+  return NextResponse.redirect(new URL(loginUrlFor(pathname, search), request.url));
+}
+
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Skip proxy for non-API routes
   if (!pathname.startsWith('/api')) {
-    return NextResponse.next();
+    return guardDashboardPage(request);
   }
 
   const { auth: requiresAuth, admin: requiresAdmin } = requiresAuthentication(pathname);
@@ -191,7 +241,22 @@ export default function proxy(request: NextRequest) {
   return decoded ? nextWithIdentityHeaders(request, decoded) : nextWithoutIdentityHeaders(request);
 }
 
-// Configure the proxy to run only on API routes
+// API routes get the token and role checks; dashboard pages get the sign-in redirect. Next reads
+// this statically, so the page list repeats `dashboardPagePrefixes` instead of reusing it.
 export const config = {
-  matcher: '/api/:path*',
+  matcher: [
+    '/api/:path*',
+    '/automation/:path*',
+    '/campaigns/:path*',
+    '/content/:path*',
+    '/content-adaptation/:path*',
+    '/dashboard/:path*',
+    '/platform-analysis/:path*',
+    '/review/:path*',
+    '/series/:path*',
+    '/settings/:path*',
+    '/setup/:path*',
+    '/tasks/:path*',
+    '/workflow/:path*',
+  ],
 };
