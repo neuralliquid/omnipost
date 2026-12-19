@@ -243,13 +243,18 @@ function PricingCard({
       : tier.monthlyPrice;
 
   return (
-    <div className={`${styles.card} ${tier.highlighted ? styles.cardHighlighted : ''}`}>
+    <div
+      className={`${styles.card} ${tier.highlighted ? styles.cardHighlighted : ''}`}
+      data-testid="pricing-tier"
+    >
       {tier.highlighted && <span className={styles.popularBadge}>Most Popular</span>}
       <h3 className={styles.cardName}>{tier.name}</h3>
       <p className={styles.cardTarget}>{tier.target}</p>
 
       <div className={styles.priceWrapper}>
-        <span className={styles.priceAmount}>{isFree ? '$0' : `$${displayPrice}`}</span>
+        <span className={styles.priceAmount} data-testid="price">
+          {isFree ? '$0' : `$${displayPrice}`}
+        </span>
         {!isFree && <span className={styles.pricePeriod}>/mo</span>}
         {!isFree && isAnnual && (
           <span className={styles.priceAnnualNote}>Billed annually (${tier.annualPrice}/yr)</span>
@@ -280,7 +285,7 @@ function FaqAccordionItem({ item }: { readonly item: FaqItem }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className={styles.faqItem}>
+    <div className={styles.faqItem} data-testid="faq-item">
       <button
         className={styles.faqQuestion}
         onClick={() => setIsOpen(prev => !prev)}
@@ -292,7 +297,11 @@ function FaqAccordionItem({ item }: { readonly item: FaqItem }) {
           className={`${styles.faqChevron} ${isOpen ? styles.faqChevronOpen : ''}`}
         />
       </button>
-      {isOpen && <p className={styles.faqAnswer}>{item.answer}</p>}
+      {isOpen && (
+        <p className={styles.faqAnswer} data-testid="faq-answer">
+          {item.answer}
+        </p>
+      )}
     </div>
   );
 }
@@ -492,7 +501,7 @@ export default function PricingPage() {
         </section>
 
         {/* FAQ Section */}
-        <section className={styles.faqSection} aria-labelledby="faq-heading">
+        <section className={styles.faqSection} aria-labelledby="faq-heading" data-testid="faq">
           <h2 id="faq-heading" className={styles.sectionTitle}>
             Frequently Asked Questions
           </h2>

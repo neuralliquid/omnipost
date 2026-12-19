@@ -13,11 +13,11 @@ test.describe('Authentication flow', () => {
 
   test('login with development credentials reaches dashboard', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: /login/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /sign in/i })).toBeVisible();
 
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin');
-    await page.getByRole('button', { name: /login/i }).click();
+    await page.getByRole('button', { name: /sign in/i }).click();
 
     await page.waitForURL('**/dashboard', { timeout: 15_000 });
     await expect(page).toHaveURL(/\/dashboard/);
@@ -29,7 +29,7 @@ test.describe('Authentication flow', () => {
 
     await page.getByLabel('Username').fill('nonexistent');
     await page.getByLabel('Password').fill('WrongPassword!');
-    await page.getByRole('button', { name: /login/i }).click();
+    await page.getByRole('button', { name: /sign in/i }).click();
 
     // Should stay on login page and show an error
     await expect(page).toHaveURL(/\/login/);
