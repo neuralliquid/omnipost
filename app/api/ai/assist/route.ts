@@ -28,6 +28,9 @@ export const GET = withRateLimit(
   RateLimitPresets.GENERAL
 );
 
+/** Suggestions currently being generated, per member, on this instance. */
+const inFlight = new Map<string, number>();
+
 /** Returns a suggestion only. Nothing is saved or published from here. */
 export const POST = withRateLimit(
   withErrorHandling(async request => {
@@ -47,9 +50,13 @@ export const POST = withRateLimit(
 
     // The Sluice key has one shared budget; this keeps a single member from spending all of it.
     // If the count cannot be read the request goes ahead: the gateway budget is the hard stop.
+    // The audit row is written after the call, so overlapping requests would all read the same
+    // count. Requests still in flight on this instance are counted too, which closes that gap for
+    // one instance; across instances the overshoot is bounded by the per-minute IP rate limit.
     const limit = dailyAssistLimit();
     const used = await countAssistsToday(userId);
-    if (used !== null && used >= limit) {
+    const pending = inFlight.get(userId) ?? 0;
+    if (used !== null && used + pending >= limit) {
       return failure(
         `You have used today’s ${limit} AI suggestions. The count starts over at midnight UTC.`,
         'AI_DAILY_LIMIT',
@@ -57,6 +64,7 @@ export const POST = withRateLimit(
       );
     }
 
+    inFlight.set(userId, pending + 1);
     try {
       const { result, evidence } = await runAiAssist({
         ...parsed.data,
@@ -80,6 +88,10 @@ export const POST = withRateLimit(
         return failure(error.message, error.code, status);
       }
       return Errors.internalServerError();
+    } finally {
+      const left = (inFlight.get(userId) ?? 1) - 1;
+      if (left > 0) inFlight.set(userId, left);
+      else inFlight.delete(userId);
     }
   }),
   '/api/ai/assist',

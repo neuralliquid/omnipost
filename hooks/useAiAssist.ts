@@ -49,6 +49,8 @@ export function useAiAvailability(): AvailabilityState {
   return state;
 }
 
+const AI_REQUEST_TIMEOUT_MS = 60_000;
+
 /** Runs one AI suggestion at a time and keeps its pending, error and result state together. */
 export function useAiAssist() {
   const [isLoading, setIsLoading] = useState(false);
@@ -60,7 +62,13 @@ export function useAiAssist() {
     setError(null);
     setResult(null);
     try {
-      setResult(await apiClient.post<AiAssistResult>('/api/ai/assist', input));
+      // The server lets the gateway run for 45s; the default 30s client timeout would discard a
+      // slow but successful (and already paid for) reply.
+      setResult(
+        await apiClient.post<AiAssistResult>('/api/ai/assist', input, {
+          timeout: AI_REQUEST_TIMEOUT_MS,
+        })
+      );
     } catch (caught) {
       // These failures are ones the member can act on, and the server's wording says how.
       const api = caught as Partial<ApiError> | undefined;

@@ -21,10 +21,15 @@ const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 function countHex(css) {
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
   let total = 0;
+  // A declaration can span lines (`background: linear-gradient(\n #a,\n #b\n);`), and the colour
+  // stops are on lines that do not start with a property. Stay "inside" from the property line
+  // until its terminating `;` or the block's `}`, so those stops are counted too.
+  let inDeclaration = false;
   for (const line of withoutComments.split(/\r?\n/)) {
-    if (!/^\s*[a-z-]+\s*:/.test(line)) continue;
+    if (!inDeclaration && !/^\s*[a-z-]+\s*:/.test(line)) continue;
     const visible = line.replace(/var\([^)]*\)/g, '');
     total += (visible.match(HEX) ?? []).length;
+    inDeclaration = !/[;}]\s*$/.test(line);
   }
   return total;
 }
