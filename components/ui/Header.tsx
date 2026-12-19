@@ -71,6 +71,12 @@ const Header: React.FC = () => {
     setDismissedDropdown(null);
   }, [pathname]);
 
+  // On narrow screens the per-item toggle is hidden, so reopening the navigation is the only
+  // chance to bring back a submenu that Escape dismissed.
+  useEffect(() => {
+    if (menuOpen) setDismissedDropdown(null);
+  }, [menuOpen]);
+
   // Handle escape key to close menu
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

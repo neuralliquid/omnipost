@@ -26,6 +26,17 @@ describe('safeNextPath', () => {
     }
   );
 
+  test.each(['/login#section', '/a/../login', '/a/../signup?x=1', '/login/'])(
+    'judges the resolved path, so %s does not loop to sign-in',
+    raw => {
+      expect(safeNextPath(raw)).toBe('/dashboard');
+    }
+  );
+
+  test('keeps a path that merely contains login', () => {
+    expect(safeNextPath('/settings/login-history')).toBe('/settings/login-history');
+  });
+
   test('does not loop back to the login or signup pages', () => {
     expect(safeNextPath('/login')).toBe('/dashboard');
     expect(safeNextPath('/signup?next=/x')).toBe('/dashboard');

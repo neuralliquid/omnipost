@@ -20,6 +20,8 @@
 }
 
 .toast {
+  /* Never shrink inside the scrolling container: clipped text and Dismiss would be unreachable. */
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   position: relative;
