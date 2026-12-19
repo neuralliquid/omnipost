@@ -7,7 +7,7 @@ import axios from 'axios';
 import featureFlags from '@/lib/featureFlags';
 import {
   isGatewayEnabled,
-  gatewayPost,
+  gatewayText,
   shouldFallbackToDirectCalls,
 } from '@/lib/clients/sluice-gateway';
 
@@ -43,21 +43,19 @@ export async function summarizeText(rawText: string): Promise<SummarizeServiceRe
 
   // Try Sluice gateway first if enabled
   if (isGatewayEnabled()) {
-    const implementation = featureFlags.summarization?.implementation || 'huggingface';
-    const gatewayResult = await gatewayPost(
-      '/v1/responses',
+    // `implementation` names a direct provider (e.g. huggingface), not a Sluice model alias, so
+    // the gateway picks the model: a cheap one is plenty for summaries.
+    const gatewayResult = await gatewayText(
       {
-        model: implementation,
-        messages: [
-          { role: 'system', content: 'Summarize the following text concisely.' },
-          { role: 'user', content: rawText },
-        ],
+        instructions: 'Summarize the following text concisely.',
+        input: rawText,
       },
-      { operation: 'summarize_text' }
+      { model: 'cheap-fast', operation: 'summarize_text' }
     );
 
     if (gatewayResult.success) {
-      return { success: true, data: gatewayResult.data };
+      // Same shape the direct summarization service returns.
+      return { success: true, data: { summary: gatewayResult.data } };
     }
 
     if (!shouldFallbackToDirectCalls()) {

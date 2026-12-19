@@ -121,6 +121,45 @@ describe('AiAssist', () => {
     expect(onAccept).not.toHaveBeenCalled();
   });
 
+  async function clickAndGetAlert(): Promise<string> {
+    const button = (await screen.findByRole('button', {
+      name: /improve my draft/i,
+    })) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    return (await screen.findByRole('alert')).textContent ?? '';
+  }
+
+  test.each(['AI_DAILY_LIMIT', 'AI_BUDGET_EXCEEDED', 'AI_BUSY'])(
+    'shows the server message for %s',
+    async code => {
+      mockGet.mockResolvedValue({ available: true });
+      mockPost.mockRejectedValue({ message: `Server says ${code}`, status: 429, code });
+      renderAssist();
+      expect(await clickAndGetAlert()).toContain(`Server says ${code}`);
+    }
+  );
+
+  test.each([
+    ['AI_FAILED', 502],
+    ['AI_UNAVAILABLE', 503],
+    [undefined, 500],
+  ])('shows the generic text for code %p', async (code, status) => {
+    mockGet.mockResolvedValue({ available: true });
+    mockPost.mockRejectedValue({ message: 'internal detail', status, code });
+    renderAssist();
+    const text = await clickAndGetAlert();
+    expect(text).toMatch(/could not help/i);
+    expect(text).not.toContain('internal detail');
+  });
+
+  test('an actionable code without a message falls back to the generic text', async () => {
+    mockGet.mockResolvedValue({ available: true });
+    mockPost.mockRejectedValue({ message: '', status: 429, code: 'AI_BUSY' });
+    renderAssist();
+    expect(await clickAndGetAlert()).toMatch(/could not help/i);
+  });
+
   test('availability is requested once for several instances on one page', async () => {
     mockGet.mockResolvedValue({ available: true });
     render(

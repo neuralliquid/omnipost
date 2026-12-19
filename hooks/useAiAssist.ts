@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
+import type { ApiError } from '@/lib/api-client';
 import type { AiAssistOperation, AiAssistResult } from '@/lib/ai/assist';
 
 export interface AiAssistInput {
@@ -68,8 +69,15 @@ export function useAiAssist() {
           timeout: AI_REQUEST_TIMEOUT_MS,
         })
       );
-    } catch {
-      setError('The AI could not help with this right now. Try again in a moment.');
+    } catch (caught) {
+      // These failures are ones the member can act on, and the server's wording says how.
+      const api = caught as Partial<ApiError> | undefined;
+      const actionable = ['AI_DAILY_LIMIT', 'AI_BUDGET_EXCEEDED', 'AI_BUSY'];
+      setError(
+        api?.code && actionable.includes(api.code) && api.message
+          ? api.message
+          : 'The AI could not help with this right now. Try again in a moment.'
+      );
     } finally {
       setIsLoading(false);
     }
