@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { PublishUnconfirmedError } from '@/lib/scheduler/errors';
 import type { ScheduledJob } from '@/lib/scheduler/types';
 import {
+  isBrandedContent,
+  type TikTokCreatorSummary,
+  type TikTokPostSettings,
+} from './post-settings';
+import {
   readTikTokJson,
   TIKTOK_API_BASE_URL,
   TikTokRequestError,
@@ -31,6 +36,7 @@ const creatorInfoSchema = z.object({
   data: z.object({
     creator_username: z.string().optional(),
     creator_nickname: z.string().optional(),
+    creator_avatar_url: z.string().optional(),
     privacy_level_options: z.array(z.string()).default([]),
     comment_disabled: z.boolean().optional(),
     duet_disabled: z.boolean().optional(),
@@ -113,6 +119,64 @@ export function chooseTikTokPrivacyLevel(
     'privacy_level_unavailable',
     'The TikTok account offers no privacy level this app can post with'
   );
+}
+
+/**
+ * The privacy level the person chose on the post screen. It is sent as chosen,
+ * never swapped for another: if the account no longer offers it, or TikTok has
+ * not audited the app and it isn't "Only me", the post is refused instead.
+ */
+export function chosenTikTokPrivacyLevel(
+  options: readonly string[],
+  audited: boolean,
+  settings: TikTokPostSettings
+): TikTokPrivacyLevel {
+  const chosen = settings.privacyLevel;
+  if (!audited && chosen !== 'SELF_ONLY') {
+    throw new TikTokRequestError(
+      400,
+      'privacy_level_unavailable',
+      'Until TikTok audits this app, posts can only be private (Only me). Choose Only me and schedule the post again.'
+    );
+  }
+  if (options.length > 0 && !options.includes(chosen)) {
+    throw new TikTokRequestError(
+      400,
+      'privacy_level_unavailable',
+      'The TikTok account no longer offers the privacy level chosen for this post. Choose another and schedule it again.'
+    );
+  }
+  if (isBrandedContent(settings) && chosen === 'SELF_ONLY') {
+    throw new TikTokRequestError(
+      400,
+      'privacy_level_unavailable',
+      'Branded content can’t be private.'
+    );
+  }
+  return chosen;
+}
+
+/**
+ * Interactions stay off unless the person turned them on, and anything the
+ * creator turned off in TikTok stays off. Without saved choices (jobs scheduled
+ * before the post screen existed) the creator's own settings are used.
+ */
+export function tikTokInteractionFlags(
+  creator: Pick<TikTokCreatorInfo, 'comment_disabled' | 'duet_disabled' | 'stitch_disabled'>,
+  settings: TikTokPostSettings | undefined
+): { disableComment: boolean; disableDuet: boolean; disableStitch: boolean } {
+  if (!settings) {
+    return {
+      disableComment: creator.comment_disabled ?? false,
+      disableDuet: creator.duet_disabled ?? false,
+      disableStitch: creator.stitch_disabled ?? false,
+    };
+  }
+  return {
+    disableComment: !settings.allowComment || (creator.comment_disabled ?? false),
+    disableDuet: !settings.allowDuet || (creator.duet_disabled ?? false),
+    disableStitch: !settings.allowStitch || (creator.stitch_disabled ?? false),
+  };
 }
 
 function normalizeHashtag(tag: string): string | null {
@@ -233,6 +297,46 @@ function extractPublicPostId(raw: string, parsed: Array<number | string> | undef
   return first === undefined ? undefined : String(first);
 }
 
+/**
+ * Reads the connected account's creator info for the post screen: nickname, the
+ * privacy levels it offers, interactions it has turned off and the longest video
+ * it can post. TikTok answers with an error when the creator can't post right now.
+ */
+export async function fetchTikTokCreatorSummary(
+  accessToken: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<TikTokCreatorSummary> {
+  const result = await withTikTokTimeout(async signal => {
+    const response = await fetchImpl(`${TIKTOK_API_BASE_URL}/v2/post/publish/creator_info/query/`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+      },
+      cache: 'no-store',
+      signal,
+    });
+    const read = await readTikTokJson(response);
+    const error = tikTokApiErrorFrom(response.status, read.body);
+    if (error) throw error;
+    return read;
+  });
+  const creator = creatorInfoSchema.parse(result.body).data;
+  return {
+    nickname:
+      creator.creator_nickname?.trim() || creator.creator_username?.trim() || 'your account',
+    ...(creator.creator_username ? { username: creator.creator_username } : {}),
+    ...(creator.creator_avatar_url ? { avatarUrl: creator.creator_avatar_url } : {}),
+    privacyLevelOptions: creator.privacy_level_options.filter(isPrivacyLevel),
+    commentDisabled: creator.comment_disabled ?? false,
+    duetDisabled: creator.duet_disabled ?? false,
+    stitchDisabled: creator.stitch_disabled ?? false,
+    ...(creator.max_video_post_duration_sec
+      ? { maxVideoPostDurationSec: creator.max_video_post_duration_sec }
+      : {}),
+  };
+}
+
 export async function publishTikTokPost(
   accessToken: string,
   content: ScheduledJob['content'],
@@ -269,11 +373,21 @@ export async function publishTikTokPost(
   const creator = creatorInfoSchema.parse(
     (await call('/v2/post/publish/creator_info/query/')).body
   ).data;
-  const privacy = chooseTikTokPrivacyLevel(
-    creator.privacy_level_options,
-    options.audited,
-    content.tiktokPrivacyLevel
-  );
+  const settings = content.tiktok;
+  const privacy = settings
+    ? chosenTikTokPrivacyLevel(creator.privacy_level_options, options.audited, settings)
+    : chooseTikTokPrivacyLevel(
+        creator.privacy_level_options,
+        options.audited,
+        content.tiktokPrivacyLevel
+      );
+  const interactions = tikTokInteractionFlags(creator, settings);
+  const brand = {
+    brand_content_toggle: settings ? isBrandedContent(settings) : false,
+    brand_organic_toggle: settings
+      ? settings.commercialContent.enabled && settings.commercialContent.yourBrand
+      : false,
+  };
 
   let initResult: { raw: string; body: unknown };
   if (media.kind === 'video') {
@@ -281,11 +395,10 @@ export async function publishTikTokPost(
       post_info: {
         title: caption,
         privacy_level: privacy,
-        disable_comment: creator.comment_disabled ?? false,
-        disable_duet: creator.duet_disabled ?? false,
-        disable_stitch: creator.stitch_disabled ?? false,
-        brand_content_toggle: false,
-        brand_organic_toggle: false,
+        disable_comment: interactions.disableComment,
+        disable_duet: interactions.disableDuet,
+        disable_stitch: interactions.disableStitch,
+        ...brand,
       },
       source_info: { source: 'PULL_FROM_URL', video_url: media.videoUrl },
     });
@@ -297,9 +410,8 @@ export async function publishTikTokPost(
         title: photoTitle(content.text),
         description: caption,
         privacy_level: privacy,
-        disable_comment: creator.comment_disabled ?? false,
-        brand_content_toggle: false,
-        brand_organic_toggle: false,
+        disable_comment: interactions.disableComment,
+        ...brand,
       },
       source_info: {
         source: 'PULL_FROM_URL',

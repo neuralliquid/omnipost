@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui';
 import { MediaUploader } from '@/components/media/MediaUploader';
 import { PendingNotice } from '@/components/setup/PendingNotice';
@@ -17,7 +17,16 @@ import {
   MEDIA_LIMITS,
   PLATFORM_LIMITS,
 } from '@/lib/campaigns/post-warnings';
+import {
+  EMPTY_TIKTOK_POST_DRAFT,
+  tikTokDraftProblem,
+  tikTokDraftToSettings,
+  tikTokMediaKind,
+  type TikTokCreatorSummary,
+  type TikTokPostDraft,
+} from '@/lib/platforms/tiktok/post-settings';
 import type { SetupFeature } from '@/lib/setup/steps';
+import { TikTokPostSettings } from './TikTokPostSettings';
 import type { Campaign, CampaignContent, PlatformAdaptation } from '@/types/campaign';
 import styles from '@/styles/Campaign.module.css';
 
@@ -92,6 +101,54 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return payload;
 }
 
+type TikTokCreatorState =
+  | { state: 'loading' }
+  | { state: 'ready'; creator: TikTokCreatorSummary; audited: boolean }
+  | { state: 'error'; message: string };
+
+/** Reads the connected TikTok account's posting options for the post screen. */
+function useTikTokCreator(enabled: boolean): TikTokCreatorState | null {
+  const [creatorState, setCreatorState] = useState<TikTokCreatorState | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    setCreatorState({ state: 'loading' });
+    void (async () => {
+      try {
+        const response = await fetch('/api/platforms/tiktok/creator-info', { cache: 'no-store' });
+        const payload = (await response.json().catch(() => null)) as
+          | ({ creator?: TikTokCreatorSummary; audited?: boolean } & ApiErrorBody)
+          | null;
+        if (cancelled) return;
+        if (!response.ok || !payload?.creator) {
+          setCreatorState({
+            state: 'error',
+            message:
+              payload?.message ?? 'OmniPost couldn’t read your TikTok account. Try again later.',
+          });
+          return;
+        }
+        setCreatorState({
+          state: 'ready',
+          creator: payload.creator,
+          audited: payload.audited === true,
+        });
+      } catch {
+        if (!cancelled) {
+          setCreatorState({
+            state: 'error',
+            message: 'OmniPost couldn’t read your TikTok account. Try again later.',
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+  return enabled ? creatorState : null;
+}
+
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
@@ -139,6 +196,23 @@ function AdaptationRow({
   const warnings = adaptationWarnings(campaign, adaptation);
   const isLocked = adaptation.status === 'scheduled' || adaptation.status === 'published';
   const feature = SETUP_FEATURE_BY_PLATFORM[adaptation.platformId];
+  const isTikTok = adaptation.platformId === 'tiktok';
+  const tiktok = useTikTokCreator(isTikTok && !isLocked);
+  const [tiktokDraft, setTikTokDraft] = useState<TikTokPostDraft>(EMPTY_TIKTOK_POST_DRAFT);
+  const [videoDurationSec, setVideoDurationSec] = useState<number | undefined>(undefined);
+  const mediaKind = tikTokMediaKind(adaptation.mediaUrls);
+  const tiktokProblem = !isTikTok
+    ? null
+    : tiktok?.state === 'ready'
+      ? tikTokDraftProblem(tiktokDraft, {
+          creator: tiktok.creator,
+          audited: tiktok.audited,
+          mediaKind,
+          videoDurationSec,
+        })
+      : tiktok?.state === 'error'
+        ? tiktok.message
+        : 'Loading your TikTok account…';
 
   const update = (updates: Partial<PlatformAdaptation>) => {
     setError(null);
@@ -161,6 +235,14 @@ function AdaptationRow({
       setError('Fix the points above before scheduling.');
       return;
     }
+    if (tiktokProblem) {
+      setError(tiktokProblem);
+      return;
+    }
+    const tiktokSettings =
+      isTikTok && tiktok?.state === 'ready'
+        ? tikTokDraftToSettings(tiktokDraft, { creator: tiktok.creator, mediaKind })
+        : undefined;
     setIsBusy(true);
     try {
       const envelope = await loadSavedVersion(campaign.id, content, adaptation);
@@ -184,6 +266,7 @@ function AdaptationRow({
           text: adaptation.content,
           ...(adaptation.mediaUrls?.length ? { mediaUrls: adaptation.mediaUrls } : {}),
           ...(adaptation.hashtags?.length ? { hashtags: adaptation.hashtags } : {}),
+          ...(tiktokSettings ? { tiktok: tiktokSettings } : {}),
         },
         scheduledTime: adaptation.scheduledTime,
         timezone: campaign.schedule.timezone,
@@ -236,6 +319,28 @@ function AdaptationRow({
         disabled={isLocked || isBusy}
         onChange={event => update({ scheduledTime: fromLocalInputValue(event.target.value) })}
       />
+      {isTikTok && !isLocked && tiktok?.state === 'ready' ? (
+        <TikTokPostSettings
+          id={`${id}-tiktok`}
+          creator={tiktok.creator}
+          audited={tiktok.audited}
+          draft={tiktokDraft}
+          onChange={draft => {
+            setError(null);
+            setTikTokDraft(draft);
+          }}
+          mediaKind={mediaKind}
+          mediaUrls={adaptation.mediaUrls ?? []}
+          caption={adaptation.content}
+          disabled={isBusy}
+          onVideoDuration={setVideoDurationSec}
+        />
+      ) : null}
+      {isTikTok && !isLocked && tiktok?.state === 'error' ? (
+        <span className={styles.inputError} role="alert">
+          {tiktok.message}
+        </span>
+      ) : null}
       {warnings.map(warning => (
         <span key={warning} className={styles.inputError}>
           {warning}
@@ -249,9 +354,17 @@ function AdaptationRow({
       {notice ? <span role="status">{notice}</span> : null}
       {isLocked ? null : (
         <div className={styles.formActions}>
-          <Button variant="primary" onClick={() => void approveAndSchedule()} loading={isBusy}>
-            Approve and schedule
-          </Button>
+          <span title={tiktokProblem ?? undefined}>
+            <Button
+              variant="primary"
+              onClick={() => void approveAndSchedule()}
+              loading={isBusy}
+              disabled={Boolean(tiktokProblem)}
+            >
+              Approve and schedule
+            </Button>
+          </span>
+          {tiktokProblem && tiktok?.state === 'ready' ? <span>{tiktokProblem}</span> : null}
         </div>
       )}
     </div>

@@ -16,6 +16,8 @@ import { sanitizeText, validateAndSanitize } from '@/app/api/_utils/sanitize';
 import { getPublishReadiness } from '@/lib/platforms/readiness';
 import { assertApprovedForQueue } from '@/lib/campaigns/repository';
 import { campaignErrorResponse } from '@/app/api/campaigns/_errors';
+import { tikTokPostSettingsSchema } from '@/lib/platforms/tiktok/post-settings';
+import { TIKTOK_PLATFORM_ID } from '@/lib/platforms/tiktok/config';
 
 // ── Zod Schemas ──────────────────────────────────────────────────────────
 
@@ -59,6 +61,8 @@ const jobContentSchema = z.object({
       })
     )
     .optional(),
+  /** What the person chose on the TikTok post screen; required for TikTok posts. */
+  tiktok: tikTokPostSettingsSchema.optional(),
 });
 
 const createJobSchema = z
@@ -82,6 +86,13 @@ const createJobSchema = z
     idempotencyKey: z.string().min(8).max(200).optional(),
   })
   .superRefine((value, context) => {
+    if (value.platformId === TIKTOK_PLATFORM_ID && !value.content.tiktok) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content', 'tiktok'],
+        message: 'Choose who can see the TikTok post and confirm the TikTok declaration first',
+      });
+    }
     if (value.type !== 'campaign_post') return;
     for (const field of ['campaignId', 'campaignVersion', 'contentHash', 'variantId'] as const) {
       if (value[field] === undefined) {
@@ -245,7 +256,14 @@ export const POST = withRateLimit(
         targetAccountId: readiness.accountId,
         campaignVersionId: approvalBinding?.versionId,
         approvedContentHash: approvalBinding?.contentHash,
-        content: approvalBinding?.content ?? data.content,
+        // The approved version carries the post's words and media; the TikTok
+        // choices are made on the post screen at scheduling time, so they ride along.
+        content: approvalBinding
+          ? {
+              ...approvalBinding.content,
+              ...(data.content.tiktok ? { tiktok: data.content.tiktok } : {}),
+            }
+          : data.content,
       };
       scheduled = approvalBinding
         ? await scheduler.scheduleCampaignWithAudit(scheduleInput, {

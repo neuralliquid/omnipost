@@ -3,6 +3,8 @@
  * Type definitions for the content scheduling system
  */
 
+import type { TikTokPostSettings } from '@/lib/platforms/tiktok/post-settings';
+
 /**
  * Job status in the scheduling pipeline
  */
@@ -48,6 +50,8 @@ export interface ScheduledJob {
     hashtags?: string[];
     mentions?: string[];
     tiktokPrivacyLevel?: string;
+    /** Choices made on the TikTok post screen; required for new TikTok posts. */
+    tiktok?: TikTokPostSettings;
     isThread?: boolean;
     threadParts?: { order: number; text: string; mediaUrls?: string[] }[];
   };
