@@ -473,8 +473,18 @@ describe('TikTok publishing', () => {
       publishTikTokPost('token', content, { audited: true, fetch: fetchMock, sleep: noSleep })
     ).rejects.toMatchObject({ code: 'privacy_level_unavailable' });
 
-    // Nothing was sent to TikTok beyond the two creator info reads.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // An empty list offers nothing, so a saved choice is refused there too.
+    fetchMock.mockResolvedValueOnce(creatorInfo([]));
+    await expect(
+      publishTikTokPost(
+        'token',
+        { ...content, tiktok: { ...tiktok, privacyLevel: 'SELF_ONLY' } },
+        { audited: true, fetch: fetchMock, sleep: noSleep }
+      )
+    ).rejects.toMatchObject({ code: 'privacy_level_unavailable' });
+
+    // Nothing was sent to TikTok beyond the creator info reads.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test('reads the creator summary for the post screen', async () => {
@@ -664,6 +674,35 @@ describe('TikTok publisher', () => {
     });
     expect(String(result.notice)).toContain('private');
     expect(publisher.TIKTOK_MAX_LENGTH).toBe(2200);
+  });
+
+  test('posts only when the token belongs to the account the job was scheduled for', async () => {
+    const publish = jest.fn<typeof publishTikTokPost>(async () => ({
+      platformPostId: 'v_pub_url~1',
+      publishId: 'v_pub_url~1',
+      privacy: 'SELF_ONLY',
+      mediaType: 'VIDEO',
+      status: 'PUBLISH_COMPLETE',
+      url: 'https://www.tiktok.com/',
+    }));
+    const getIdentity = jest.fn(async () => ({ id: 'open-id-2', name: 'Someone else' }));
+    const failure = publisher.publishToTikTok(
+      'user-1',
+      content,
+      { getAccessToken: async () => 'token', getIdentity, publish, isAudited: () => false },
+      'open-id-1'
+    );
+    await expect(failure).rejects.toMatchObject({ response: { status: 409 } });
+    expect(publish).not.toHaveBeenCalled();
+
+    getIdentity.mockResolvedValueOnce({ id: 'open-id-1', name: 'Yolandi' });
+    await publisher.publishToTikTok(
+      'user-1',
+      content,
+      { getAccessToken: async () => 'token', getIdentity, publish, isAudited: () => false },
+      'open-id-1'
+    );
+    expect(publish).toHaveBeenCalledTimes(1);
   });
 
   test.each([

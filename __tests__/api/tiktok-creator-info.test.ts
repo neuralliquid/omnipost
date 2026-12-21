@@ -5,6 +5,7 @@ import '../setup';
 const mockAccountId = jest.fn<(userId: string, platform: string) => Promise<string | null>>();
 const mockToken = jest.fn<(userId: string) => Promise<string>>();
 const mockSummary = jest.fn<(token: string) => Promise<unknown>>();
+const mockIdentity = jest.fn<(token: string) => Promise<{ id: string; name: string }>>();
 
 jest.mock('../../app/api/_utils/auth', () => ({
   isAuthenticated: jest.fn(() => Promise.resolve(true)),
@@ -15,6 +16,12 @@ jest.mock('../../lib/platforms/account-status', () => ({
 }));
 jest.mock('../../lib/platforms/tiktok/repository', () => ({
   getValidTikTokAccessToken: mockToken,
+}));
+jest.mock('../../lib/platforms/tiktok/oauth', () => ({
+  ...jest.requireActual<typeof import('../../lib/platforms/tiktok/oauth')>(
+    '../../lib/platforms/tiktok/oauth'
+  ),
+  fetchTikTokIdentity: mockIdentity,
 }));
 jest.mock('../../lib/platforms/tiktok/publish', () => ({
   fetchTikTokCreatorSummary: mockSummary,
@@ -50,6 +57,7 @@ describe('GET /api/platforms/tiktok/creator-info', () => {
     jest.clearAllMocks();
     mockToken.mockResolvedValue('token');
     mockSummary.mockResolvedValue(summary);
+    mockIdentity.mockResolvedValue({ id: 'open-id-1', name: 'Yolandi' });
   });
 
   test('returns the account it read, with its id and the audit flag', async () => {
@@ -63,8 +71,10 @@ describe('GET /api/platforms/tiktok/creator-info', () => {
     });
   });
 
-  test('asks for a retry when the account changed while reading it', async () => {
-    mockAccountId.mockResolvedValueOnce('open-id-1').mockResolvedValueOnce('open-id-2');
+  test('asks for a retry when the token belongs to another account than the stored one', async () => {
+    // An A→B→A reconnect can leave a token for B while the stored id reads A.
+    mockAccountId.mockResolvedValue('open-id-1');
+    mockIdentity.mockResolvedValueOnce({ id: 'open-id-2', name: 'Someone else' });
     const response = await callRoute();
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toMatchObject({ error: 'tiktok_account_changed' });

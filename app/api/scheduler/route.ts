@@ -220,6 +220,15 @@ export const POST = withRateLimit(
       try {
         const replay = await scheduler.findIdempotentReplay(requestScheduleInput);
         if (replay) {
+          if (
+            data.expectedAccountId &&
+            replay.job.targetAccountId &&
+            replay.job.targetAccountId !== data.expectedAccountId
+          ) {
+            return Errors.conflict(
+              'This post was already scheduled for a different account. Reload the page to see which account is connected.'
+            );
+          }
           return NextResponse.json({ job: replay.job }, { status: 200 });
         }
       } catch (error) {

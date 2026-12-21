@@ -195,13 +195,13 @@ export function tikTokDraftProblem(
       : 'Until TikTok approves OmniPost, posts can only be private (Only me).';
   }
   const max = context.creator.maxVideoPostDurationSec;
-  if (context.mediaKind === 'video' && max !== undefined) {
+  if (context.mediaKind === 'video') {
     // The length has to be known before the post can go, so an over-long video is caught here.
     if (context.videoDurationSec === undefined) return 'Checking the video’s length…';
     if (context.videoDurationSec === null) {
       return 'OmniPost couldn’t read this video’s length. Upload it again as an MP4, MOV or WebM file.';
     }
-    if (context.videoDurationSec > max) {
+    if (max !== undefined && context.videoDurationSec > max) {
       return `This video is ${Math.ceil(context.videoDurationSec)} seconds long, and your TikTok account can post videos up to ${max} seconds.`;
     }
   }

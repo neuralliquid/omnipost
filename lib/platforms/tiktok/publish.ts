@@ -141,7 +141,7 @@ export function chosenTikTokPrivacyLevel(
       'Until TikTok audits this app, posts can only be private (Only me). Choose Only me and schedule the post again.'
     );
   }
-  if (options.length > 0 && !options.includes(chosen)) {
+  if (!options.includes(chosen)) {
     throw new TikTokRequestError(
       400,
       'privacy_level_unavailable',

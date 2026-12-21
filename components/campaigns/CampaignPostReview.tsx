@@ -38,6 +38,9 @@ const SETUP_FEATURE_BY_PLATFORM: Record<string, SetupFeature> = {
   tiktok: 'tiktok',
 };
 
+/** The tracked-link placeholder, which approval replaces with the campaign's link. */
+const TRACKED_LINK_PREVIEW_TOKEN = '{{tracked_link}}';
+
 /** How long to wait for the page's background save to reach the server. */
 const SYNC_RETRY_DELAYS_MS = [0, 750, 1500, 3000, 5000];
 
@@ -358,7 +361,8 @@ function AdaptationRow({
           mediaKind={mediaKind}
           mediaUrls={adaptation.mediaUrls ?? []}
           caption={buildTikTokCaption({
-            text: adaptation.content,
+            // OmniPost puts the campaign's tracked link here when the post is approved.
+            text: adaptation.content.split(TRACKED_LINK_PREVIEW_TOKEN).join('[your tracked link]'),
             hashtags: adaptation.hashtags,
           })}
           disabled={isBusy}

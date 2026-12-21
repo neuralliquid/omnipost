@@ -109,6 +109,17 @@ describe('TikTok post settings', () => {
         mediaKind: 'photo',
       })
     ).toBeNull();
+    // The length is still read when TikTok gives no limit.
+    const noLimit = { ...context, creator: { ...creator, maxVideoPostDurationSec: undefined } };
+    expect(tikTokDraftProblem(draft({ privacyLevel: 'PUBLIC_TO_EVERYONE' }), noLimit)).toBe(
+      'Checking the video’s length…'
+    );
+    expect(
+      tikTokDraftProblem(draft({ privacyLevel: 'PUBLIC_TO_EVERYONE' }), {
+        ...noLimit,
+        videoDurationSec: 900,
+      })
+    ).toBeNull();
   });
 
   test('sends interactions the account turned off, or photo posts lack, as off', () => {

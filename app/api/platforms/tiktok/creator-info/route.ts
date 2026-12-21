@@ -4,7 +4,7 @@ import { Errors, withErrorHandling } from '@/app/api/_utils/errors';
 import { RateLimitPresets, withRateLimit } from '@/app/api/_utils/rateLimit';
 import { getConnectedProviderAccountId } from '@/lib/platforms/account-status';
 import { isTikTokAppAudited, TIKTOK_PLATFORM_ID } from '@/lib/platforms/tiktok/config';
-import { TikTokRequestError } from '@/lib/platforms/tiktok/oauth';
+import { fetchTikTokIdentity, TikTokRequestError } from '@/lib/platforms/tiktok/oauth';
 import { fetchTikTokCreatorSummary } from '@/lib/platforms/tiktok/publish';
 import { getValidTikTokAccessToken } from '@/lib/platforms/tiktok/repository';
 
@@ -13,8 +13,9 @@ import { getValidTikTokAccessToken } from '@/lib/platforms/tiktok/repository';
  * What the TikTok post screen needs about the connected account: its nickname,
  * the privacy levels it offers, interactions it has turned off, its longest
  * video, and whether TikTok has audited this app (unaudited apps post privately).
- * The account id is sent back when scheduling, so a post can't go to an account
- * that was connected after the person saw this one.
+ * The account id is read from TikTok with the same token as the creator details,
+ * so it is the account those details belong to. It is sent back when scheduling,
+ * so a post can't go to an account that was connected after the person saw this one.
  */
 export const GET = withRateLimit(
   withErrorHandling(async () => {
@@ -22,7 +23,6 @@ export const GET = withRateLimit(
     const userId = await getCurrentUserId();
     if (!userId) return Errors.unauthorized();
 
-    const accountId = await getConnectedProviderAccountId(userId, TIKTOK_PLATFORM_ID);
     let accessToken: string;
     try {
       accessToken = await getValidTikTokAccessToken(userId);
@@ -32,9 +32,14 @@ export const GET = withRateLimit(
     }
 
     try {
-      const creator = await fetchTikTokCreatorSummary(accessToken);
-      const accountAfter = await getConnectedProviderAccountId(userId, TIKTOK_PLATFORM_ID);
-      if (!accountId || accountAfter !== accountId) {
+      const [identity, creator] = await Promise.all([
+        fetchTikTokIdentity(accessToken),
+        fetchTikTokCreatorSummary(accessToken),
+      ]);
+      const accountId = identity.id;
+      // The stored connection must still be the account the token belongs to.
+      const connected = await getConnectedProviderAccountId(userId, TIKTOK_PLATFORM_ID);
+      if (connected !== accountId) {
         return NextResponse.json(
           {
             error: 'tiktok_account_changed',

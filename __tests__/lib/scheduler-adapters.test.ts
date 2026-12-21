@@ -96,11 +96,15 @@ describe('Scheduler platform adapters', () => {
       new InstagramAdapter(publishInstagram).publish(content, { userId: 'user-1' })
     ).resolves.toBe(result);
     await expect(
-      new TikTokAdapter(publishTikTok).publish(content, { userId: 'user-1' })
+      new TikTokAdapter(publishTikTok).publish(content, {
+        userId: 'user-1',
+        targetAccountId: 'open-id-1',
+      })
     ).resolves.toBe(result);
     expect(publishFacebook).toHaveBeenCalledWith('user-1', content);
     expect(publishInstagram).toHaveBeenCalledWith('user-1', content);
-    expect(publishTikTok).toHaveBeenCalledWith('user-1', content);
+    // TikTok checks the token's account against the account the job was scheduled for.
+    expect(publishTikTok).toHaveBeenCalledWith('user-1', content, {}, 'open-id-1');
   });
 
   test('Instagram and TikTok validate media before scheduling', () => {

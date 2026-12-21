@@ -1,7 +1,7 @@
 import { PlatformHttpError } from '@/lib/scheduler/errors';
 import type { PlatformPublishResult, ScheduledJob } from '@/lib/scheduler/types';
 import { isTikTokAppAudited } from './config';
-import { TikTokRequestError } from './oauth';
+import { fetchTikTokIdentity, TikTokRequestError } from './oauth';
 import { publishTikTokPost, TIKTOK_CAPTION_MAX_LENGTH } from './publish';
 import { getValidTikTokAccessToken } from './repository';
 
@@ -9,12 +9,14 @@ export const TIKTOK_MAX_LENGTH = TIKTOK_CAPTION_MAX_LENGTH;
 
 export interface TikTokPublisherDependencies {
   getAccessToken: typeof getValidTikTokAccessToken;
+  getIdentity: typeof fetchTikTokIdentity;
   publish: typeof publishTikTokPost;
   isAudited: () => boolean;
 }
 
 const defaultDependencies: TikTokPublisherDependencies = {
   getAccessToken: getValidTikTokAccessToken,
+  getIdentity: fetchTikTokIdentity,
   publish: publishTikTokPost,
   isAudited: isTikTokAppAudited,
 };
@@ -37,11 +39,24 @@ export function toTikTokPlatformError(error: TikTokRequestError): PlatformHttpEr
 export async function publishToTikTok(
   userId: string,
   content: ScheduledJob['content'],
-  dependencies: Partial<TikTokPublisherDependencies> = {}
+  dependencies: Partial<TikTokPublisherDependencies> = {},
+  targetAccountId?: string
 ): Promise<PlatformPublishResult> {
   const deps = { ...defaultDependencies, ...dependencies };
   try {
     const accessToken = await deps.getAccessToken(userId);
+    if (targetAccountId) {
+      // The job was approved for one TikTok account; check the token belongs to it
+      // right before posting, so a reconnect to another account can't receive it.
+      const identity = await deps.getIdentity(accessToken);
+      if (identity.id !== targetAccountId) {
+        throw new TikTokRequestError(
+          409,
+          'account_changed',
+          'The connected TikTok account is not the one this post was scheduled for. Schedule it again.'
+        );
+      }
+    }
     const outcome = await deps.publish(accessToken, content, { audited: deps.isAudited() });
     const isPrivate = outcome.privacy === 'SELF_ONLY';
     const notices: string[] = [];
