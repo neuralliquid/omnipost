@@ -29,7 +29,8 @@ export interface TikTokPostSettingsProps {
   readonly mediaUrls: readonly string[];
   readonly caption: string;
   readonly disabled?: boolean;
-  readonly onVideoDuration?: (seconds: number) => void;
+  /** The video's length in seconds, or null when the browser can't read it. */
+  readonly onVideoDuration?: (url: string, seconds: number | null) => void;
 }
 
 const greyed = { opacity: 0.5 } as const;
@@ -209,8 +210,9 @@ export function TikTokPostSettings({
           style={{ maxWidth: '240px', maxHeight: '420px' }}
           onLoadedMetadata={event => {
             const seconds = event.currentTarget.duration;
-            if (Number.isFinite(seconds)) onVideoDuration?.(seconds);
+            onVideoDuration?.(videoUrl, Number.isFinite(seconds) ? seconds : null);
           }}
+          onError={() => onVideoDuration?.(videoUrl, null)}
         />
       ) : null}
       {photoUrl ? (

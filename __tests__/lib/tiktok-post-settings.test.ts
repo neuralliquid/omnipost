@@ -94,6 +94,21 @@ describe('TikTok post settings', () => {
         videoDurationSec: 59,
       })
     ).toBeNull();
+    expect(tikTokDraftProblem(draft({ privacyLevel: 'PUBLIC_TO_EVERYONE' }), context)).toBe(
+      'Checking the video’s length…'
+    );
+    expect(
+      tikTokDraftProblem(draft({ privacyLevel: 'PUBLIC_TO_EVERYONE' }), {
+        ...context,
+        videoDurationSec: null,
+      })
+    ).toContain('couldn’t read this video’s length');
+    expect(
+      tikTokDraftProblem(draft({ privacyLevel: 'PUBLIC_TO_EVERYONE' }), {
+        ...context,
+        mediaKind: 'photo',
+      })
+    ).toBeNull();
   });
 
   test('sends interactions the account turned off, or photo posts lack, as off', () => {

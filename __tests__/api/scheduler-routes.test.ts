@@ -51,7 +51,7 @@ const mockGetPublishReadiness = jest.fn<
     userId: string,
     platformSlug: string
   ) => Promise<
-    | { canPublish: true; platform: 'twitter' }
+    | { canPublish: true; platform: string; accountId?: string }
     | {
         canPublish: false;
         platform: string;
@@ -323,6 +323,11 @@ describe('Scheduler API Routes', () => {
     });
 
     test('keeps the TikTok post settings with the approved campaign content', async () => {
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-1',
+      });
       const contentHash = `sha256:${'a'.repeat(64)}`;
       const tiktok = {
         privacyLevel: 'SELF_ONLY',
@@ -343,6 +348,7 @@ describe('Scheduler API Routes', () => {
           platformId: 'tiktok',
           content: { text: 'Request text', tiktok },
           scheduledTime: '2026-04-01T12:00:00Z',
+          expectedAccountId: 'open-id-1',
         })
       );
 
@@ -353,6 +359,39 @@ describe('Scheduler API Routes', () => {
         }),
         expect.anything()
       );
+    });
+
+    test('refuses a TikTok post when the connected account changed', async () => {
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-2',
+      });
+      const response = await POST(
+        createRequest('POST', {
+          type: 'standalone',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: {
+            text: 'Clip',
+            tiktok: {
+              privacyLevel: 'SELF_ONLY',
+              allowComment: false,
+              allowDuet: false,
+              allowStitch: false,
+              commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+              consented: true,
+            },
+          },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          expectedAccountId: 'open-id-1',
+        })
+      );
+      const data = await response.json();
+
+      expect(response.status).toBe(409);
+      expect(data.message).toContain('connected account changed');
+      expect(mockSchedule).not.toHaveBeenCalled();
     });
 
     test('refuses a TikTok post without the post settings', async () => {

@@ -84,6 +84,8 @@ const createJobSchema = z
     timezone: z.string().optional(),
     maxAttempts: z.number().int().min(1).max(20).optional(),
     idempotencyKey: z.string().min(8).max(200).optional(),
+    /** The platform account the person saw when scheduling; the job is refused if it changed. */
+    expectedAccountId: z.string().min(1).max(200).optional(),
   })
   .superRefine((value, context) => {
     if (value.platformId === TIKTOK_PLATFORM_ID && !value.content.tiktok) {
@@ -91,6 +93,13 @@ const createJobSchema = z
         code: z.ZodIssueCode.custom,
         path: ['content', 'tiktok'],
         message: 'Choose who can see the TikTok post and confirm the TikTok declaration first',
+      });
+    }
+    if (value.platformId === TIKTOK_PLATFORM_ID && !value.expectedAccountId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expectedAccountId'],
+        message: 'Reload the page so OmniPost can show which TikTok account the post goes to',
       });
     }
     if (value.type !== 'campaign_post') return;
@@ -224,6 +233,11 @@ export const POST = withRateLimit(
     const readiness = await getPublishReadiness(currentUserId, data.platformId);
     if (!readiness.canPublish) {
       return Errors.badRequest(readiness.message);
+    }
+    if (data.expectedAccountId && readiness.accountId !== data.expectedAccountId) {
+      return Errors.conflict(
+        'The connected account changed since this page loaded. Reload the page to see which account the post will go to.'
+      );
     }
 
     let approvalBinding: Awaited<ReturnType<typeof assertApprovedForQueue>> | undefined;

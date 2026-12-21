@@ -165,8 +165,11 @@ export interface TikTokDraftContext {
   creator: TikTokCreatorSummary;
   audited: boolean;
   mediaKind: 'video' | 'photo' | null;
-  /** Length of the attached video in seconds, once the browser has read it. */
-  videoDurationSec?: number;
+  /**
+   * Length of the attached video in seconds once the browser has read it, null
+   * when the browser couldn't read it, undefined while it is still reading.
+   */
+  videoDurationSec?: number | null;
 }
 
 /**
@@ -192,13 +195,15 @@ export function tikTokDraftProblem(
       : 'Until TikTok approves OmniPost, posts can only be private (Only me).';
   }
   const max = context.creator.maxVideoPostDurationSec;
-  if (
-    context.mediaKind === 'video' &&
-    max !== undefined &&
-    context.videoDurationSec !== undefined &&
-    context.videoDurationSec > max
-  ) {
-    return `This video is ${Math.ceil(context.videoDurationSec)} seconds long, and your TikTok account can post videos up to ${max} seconds.`;
+  if (context.mediaKind === 'video' && max !== undefined) {
+    // The length has to be known before the post can go, so an over-long video is caught here.
+    if (context.videoDurationSec === undefined) return 'Checking the video’s length…';
+    if (context.videoDurationSec === null) {
+      return 'OmniPost couldn’t read this video’s length. Upload it again as an MP4, MOV or WebM file.';
+    }
+    if (context.videoDurationSec > max) {
+      return `This video is ${Math.ceil(context.videoDurationSec)} seconds long, and your TikTok account can post videos up to ${max} seconds.`;
+    }
   }
   return null;
 }

@@ -25,6 +25,7 @@ import {
   type TikTokCreatorSummary,
   type TikTokPostDraft,
 } from '@/lib/platforms/tiktok/post-settings';
+import { buildTikTokCaption } from '@/lib/platforms/tiktok/caption';
 import type { SetupFeature } from '@/lib/setup/steps';
 import { TikTokPostSettings } from './TikTokPostSettings';
 import type { Campaign, CampaignContent, PlatformAdaptation } from '@/types/campaign';
@@ -103,12 +104,19 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 
 type TikTokCreatorState =
   | { state: 'loading' }
-  | { state: 'ready'; creator: TikTokCreatorSummary; audited: boolean }
+  | { state: 'ready'; creator: TikTokCreatorSummary; accountId: string; audited: boolean }
   | { state: 'error'; message: string };
 
-/** Reads the connected TikTok account's posting options for the post screen. */
-function useTikTokCreator(enabled: boolean): TikTokCreatorState | null {
+/**
+ * Reads the connected TikTok account's posting options once for the whole review,
+ * shared by every TikTok post on it. `retry` reads them again.
+ */
+function useTikTokCreator(enabled: boolean): {
+  tiktok: TikTokCreatorState | null;
+  retry: () => void;
+} {
   const [creatorState, setCreatorState] = useState<TikTokCreatorState | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
@@ -117,10 +125,14 @@ function useTikTokCreator(enabled: boolean): TikTokCreatorState | null {
       try {
         const response = await fetch('/api/platforms/tiktok/creator-info', { cache: 'no-store' });
         const payload = (await response.json().catch(() => null)) as
-          | ({ creator?: TikTokCreatorSummary; audited?: boolean } & ApiErrorBody)
+          | ({
+              creator?: TikTokCreatorSummary;
+              accountId?: string;
+              audited?: boolean;
+            } & ApiErrorBody)
           | null;
         if (cancelled) return;
-        if (!response.ok || !payload?.creator) {
+        if (!response.ok || !payload?.creator || !payload.accountId) {
           setCreatorState({
             state: 'error',
             message:
@@ -131,6 +143,7 @@ function useTikTokCreator(enabled: boolean): TikTokCreatorState | null {
         setCreatorState({
           state: 'ready',
           creator: payload.creator,
+          accountId: payload.accountId,
           audited: payload.audited === true,
         });
       } catch {
@@ -145,8 +158,11 @@ function useTikTokCreator(enabled: boolean): TikTokCreatorState | null {
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
-  return enabled ? creatorState : null;
+  }, [enabled, attempt]);
+  return {
+    tiktok: enabled ? creatorState : null,
+    retry: () => setAttempt(value => value + 1),
+  };
 }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -183,11 +199,15 @@ function AdaptationRow({
   content,
   adaptation,
   onUpdateAdaptation,
+  tiktokAccount,
+  onRetryTikTok,
 }: Readonly<{
   campaign: Campaign;
   content: CampaignContent;
   adaptation: PlatformAdaptation;
   onUpdateAdaptation: CampaignPostReviewProps['onUpdateAdaptation'];
+  tiktokAccount: TikTokCreatorState | null;
+  onRetryTikTok: () => void;
 }>) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,10 +217,15 @@ function AdaptationRow({
   const isLocked = adaptation.status === 'scheduled' || adaptation.status === 'published';
   const feature = SETUP_FEATURE_BY_PLATFORM[adaptation.platformId];
   const isTikTok = adaptation.platformId === 'tiktok';
-  const tiktok = useTikTokCreator(isTikTok && !isLocked);
+  const tiktok = isTikTok && !isLocked ? tiktokAccount : null;
   const [tiktokDraft, setTikTokDraft] = useState<TikTokPostDraft>(EMPTY_TIKTOK_POST_DRAFT);
-  const [videoDurationSec, setVideoDurationSec] = useState<number | undefined>(undefined);
+  // Keyed by the video it was read from, so a new upload is measured again.
+  const [videoDuration, setVideoDuration] = useState<{ url: string; seconds: number | null }>();
   const mediaKind = tikTokMediaKind(adaptation.mediaUrls);
+  const videoDurationSec =
+    mediaKind === 'video' && videoDuration && videoDuration.url === adaptation.mediaUrls?.[0]
+      ? videoDuration.seconds
+      : undefined;
   const tiktokProblem = !isTikTok
     ? null
     : tiktok?.state === 'ready'
@@ -271,6 +296,7 @@ function AdaptationRow({
         scheduledTime: adaptation.scheduledTime,
         timezone: campaign.schedule.timezone,
         idempotencyKey: `campaign-post:${campaign.id}:${adaptation.variantId}:${contentHash}`,
+        ...(isTikTok && tiktok?.state === 'ready' ? { expectedAccountId: tiktok.accountId } : {}),
       });
       onUpdateAdaptation(content.id, adaptation.platformId, { status: 'scheduled' });
       setNotice('Approved and scheduled.');
@@ -331,14 +357,20 @@ function AdaptationRow({
           }}
           mediaKind={mediaKind}
           mediaUrls={adaptation.mediaUrls ?? []}
-          caption={adaptation.content}
+          caption={buildTikTokCaption({
+            text: adaptation.content,
+            hashtags: adaptation.hashtags,
+          })}
           disabled={isBusy}
-          onVideoDuration={setVideoDurationSec}
+          onVideoDuration={(url, seconds) => setVideoDuration({ url, seconds })}
         />
       ) : null}
       {isTikTok && !isLocked && tiktok?.state === 'error' ? (
         <span className={styles.inputError} role="alert">
-          {tiktok.message}
+          {tiktok.message}{' '}
+          <Button variant="secondary" size="sm" onClick={onRetryTikTok}>
+            Try again
+          </Button>
         </span>
       ) : null}
       {warnings.map(warning => (
@@ -374,6 +406,15 @@ function AdaptationRow({
 /** Lists every platform post in the campaign with its review and scheduling controls. */
 export function CampaignPostReview({ campaign, onUpdateAdaptation }: CampaignPostReviewProps) {
   const itemsWithPosts = campaign.contentItems.filter(item => item.adaptations.length > 0);
+  const needsTikTok = itemsWithPosts.some(item =>
+    item.adaptations.some(
+      adaptation =>
+        adaptation.platformId === 'tiktok' &&
+        adaptation.status !== 'scheduled' &&
+        adaptation.status !== 'published'
+    )
+  );
+  const { tiktok, retry } = useTikTokCreator(needsTikTok);
   if (itemsWithPosts.length === 0) return null;
 
   return (
@@ -393,6 +434,8 @@ export function CampaignPostReview({ campaign, onUpdateAdaptation }: CampaignPos
               content={item}
               adaptation={adaptation}
               onUpdateAdaptation={onUpdateAdaptation}
+              tiktokAccount={tiktok}
+              onRetryTikTok={retry}
             />
           ))}
         </div>
