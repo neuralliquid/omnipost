@@ -55,12 +55,14 @@ export async function getVaultPublishingAccount(
     where: { userId_platform: { userId, platform } },
   });
   if (!row || row.status === 'revoked' || !isVaultHeld(row) || !row.vaultConnectionId) return null;
+  const connectionId = row.vaultConnectionId;
   return {
     accountId: row.providerAccountId,
     fetchImpl: createVaultFetch({
       userId,
-      connectionId: row.vaultConnectionId,
+      connectionId,
       label: LABELS[platform],
+      onConnectionEnded: () => markVaultConnectionExpired(userId, connectionId),
       ...(row.vaultTargetId ? { targetId: row.vaultTargetId } : {}),
       ...(platform === 'facebook' ? { targetKind: 'facebook_page' as const } : {}),
       ...(platform === 'instagram' ? { targetKind: 'instagram_account' as const } : {}),
@@ -264,13 +266,10 @@ export async function disconnectVaultAccounts(
   return cleared > 0;
 }
 
-/** Marks a vault connection the platform no longer accepts, so Settings offers Reconnect. */
-export async function markVaultAccountExpired(
-  userId: string,
-  platform: StoredPlatform
-): Promise<void> {
+/** Marks a connection the vault can no longer use, so Settings offers Reconnect. */
+async function markVaultConnectionExpired(userId: string, connectionId: string): Promise<void> {
   await getClient().platformAccount.updateMany({
-    where: { userId, platform, status: 'connected', encryptedAccessToken: '' },
+    where: { userId, vaultConnectionId: connectionId, status: 'connected' },
     data: { status: 'expired' },
   });
 }

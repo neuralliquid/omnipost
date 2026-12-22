@@ -28,11 +28,7 @@ import {
   getLinkedInPublishingAccount,
   markLinkedInAuthorizationRejected,
 } from '@/lib/platforms/linkedin/repository';
-import {
-  getVaultPublishingAccount,
-  markVaultAccountExpired,
-  type VaultPublishingAccount,
-} from '@/lib/vault/accounts';
+import { getVaultPublishingAccount, type VaultPublishingAccount } from '@/lib/vault/accounts';
 import { VAULT_HELD_ACCOUNT, VAULT_HELD_TOKEN } from '@/lib/vault/held-token';
 import { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { generatePlatformPostId } from '@/lib/utils/id';
@@ -373,7 +369,7 @@ export class LinkedInAdapter extends BasePlatformAdapter {
       if (!context?.userId) throw new Error('LinkedIn account owner is required');
       const vault = await this.resolveVaultAccount(context.userId, 'linkedin');
       if (vault) {
-        return this.publishThroughVault(content, context.userId, vault, context.targetAccountId);
+        return this.publishThroughVault(content, vault, context.targetAccountId);
       }
       const account = await this.resolveAccount(context.userId);
       if (context.targetAccountId && account.memberId !== context.targetAccountId) {
@@ -406,7 +402,6 @@ export class LinkedInAdapter extends BasePlatformAdapter {
 
   private async publishThroughVault(
     content: ScheduledJob['content'],
-    userId: string,
     vault: VaultPublishingAccount,
     targetAccountId?: string
   ): Promise<PlatformPublishResult> {
@@ -424,13 +419,6 @@ export class LinkedInAdapter extends BasePlatformAdapter {
       return { id: post.id, url: post.url, platformData: { id: post.id } };
     } catch (error) {
       if (!(error instanceof LinkedInRequestError)) throw error;
-      if (error.status === 401) {
-        await markVaultAccountExpired(userId, 'linkedin').catch(markError => {
-          console.warn('[LinkedIn] Could not mark the rejected authorization', {
-            error: markError instanceof Error ? markError.message : 'Unknown error',
-          });
-        });
-      }
       throw new PlatformHttpError('LinkedIn', error.status, error.providerMessage);
     }
   }

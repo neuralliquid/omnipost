@@ -22,7 +22,12 @@ export interface VaultRoute {
   targetKind?: 'facebook_page' | 'instagram_account';
   /** The platform's name in messages. */
   label: string;
+  /** Runs when the vault can no longer use the connection, so Settings can offer Reconnect. */
+  onConnectionEnded?: () => Promise<unknown>;
 }
+
+/** The vault's codes for a connection that works again only after a reconnect. */
+const ENDED_CODES = new Set(['connection_not_active', 'needs_reauth', 'not_found']);
 
 /** Operations that put something in front of people, so a lost answer must not be retried. */
 const PUBLISHES = new Set([
@@ -119,7 +124,7 @@ function failure(error: unknown, call: VaultCall, label: string): unknown {
   }
   if (!(error instanceof VaultRequestError)) return error;
 
-  if (error.code === 'connection_not_active' || error.code === 'needs_reauth') {
+  if (ENDED_CODES.has(error.code)) {
     return new PlatformHttpError(label, 401, `Reconnect ${label} in Settings`);
   }
   if (error.code === 'person_not_verified') {
@@ -130,6 +135,16 @@ function failure(error: unknown, call: VaultCall, label: string): unknown {
     return unconfirmed;
   }
   return new PlatformHttpError(label, error.status, `phoenix-vault: ${error.code}`);
+}
+
+async function reportEnded(route: VaultRoute): Promise<void> {
+  try {
+    await route.onConnectionEnded?.();
+  } catch (error) {
+    console.warn(`[Vault] Could not mark the ended ${route.label} connection`, {
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
 }
 
 function toResponse(result: VaultCallResult): Response {
@@ -151,8 +166,14 @@ export function createVaultFetch(
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const call = vaultCallFor((init?.method ?? 'GET').toUpperCase(), url, init?.body, route);
     try {
-      return toResponse(await callVault(route.userId, route.connectionId, call));
+      const result = await callVault(route.userId, route.connectionId, call);
+      // The platform refused the token, which ends the connection at the vault too.
+      if (result.status === 401) await reportEnded(route);
+      return toResponse(result);
     } catch (error) {
+      if (error instanceof VaultRequestError && ENDED_CODES.has(error.code)) {
+        await reportEnded(route);
+      }
       throw failure(error, call, route.label);
     }
   };

@@ -186,6 +186,28 @@ describe('publishing through phoenix-vault', () => {
   });
 
   test.each([
+    ['the vault ended the connection', new VaultRequestError(409, 'needs_reauth'), 1],
+    ['the vault no longer has it', new VaultRequestError(404, 'not_found'), 1],
+    ['only the person has to sign in', new VaultRequestError(401, 'person_not_verified'), 0],
+    ['the vault is unreachable', new VaultUnreachableError(false), 0],
+  ])('marks the connection ended only when it is: %s', async (_name, error, times) => {
+    const ended = jest.fn<() => Promise<unknown>>().mockResolvedValue(undefined);
+    mockCall.mockRejectedValueOnce(error);
+    await expect(tweet(vaultFetch(route({ onConnectionEnded: ended })))).rejects.toBeInstanceOf(
+      PlatformHttpError
+    );
+    expect(ended).toHaveBeenCalledTimes(times);
+  });
+
+  test('a token the platform refused marks the connection ended and keeps the answer', async () => {
+    const ended = jest.fn<() => Promise<unknown>>().mockRejectedValue(new Error('database down'));
+    mockCall.mockResolvedValueOnce(answer({ title: 'Unauthorized' }, 401));
+    const response = await tweet(vaultFetch(route({ onConnectionEnded: ended })));
+    expect(response.status).toBe(401);
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
     ['GET', 'https://api.x.com/2/tweets'],
     ['POST', 'https://api.x.com/2/dm_conversations'],
     ['DELETE', 'https://graph.facebook.com/v24.0/123'],
