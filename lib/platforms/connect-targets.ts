@@ -61,51 +61,11 @@ export const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
   },
 };
 
-/** Outcome messages, keyed by the value a callback puts in its outcome parameter. */
-export const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
-  denied: label => `${label} authorization was cancelled.`,
-  invalid: label => `The ${label} authorization request expired or could not be verified.`,
-  failed: label => `${label} could not be connected. Please try again.`,
-  error: label => `${label} could not be connected. Please try again.`,
-  moved: label => `OmniPost has moved to this address. Choose Connect again to link ${label}.`,
-  dialog_failed: () =>
-    "Facebook's login stopped with an error before returning to OmniPost. Please try again.",
-  token_failed: () =>
-    "Facebook accepted the login, but OmniPost couldn't exchange it for access. Please try again.",
-  pages_failed: () =>
-    "Facebook accepted the login, but OmniPost couldn't read your Pages and permissions. Please try again.",
-  save_failed: () =>
-    "Facebook accepted the login, but OmniPost couldn't save the connection. Please try again.",
-  permissions: () =>
-    'Facebook did not give OmniPost permission to post to your Page. Choose Connect again and allow every permission it asks for.',
-  no_page: () =>
-    'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
-};
-
-/**
- * The message for a callback outcome, or null for success and unknown values.
- * Only own keys count, so a query value such as `__proto__` can't reach Object's prototype.
- */
-export function outcomeErrorMessage(
-  outcome: string,
-  label: string,
-  providerCode?: string | null
-): string | null {
-  if (!Object.prototype.hasOwnProperty.call(OUTCOME_ERRORS, outcome)) return null;
-  const message = OUTCOME_ERRORS[outcome](label);
-  // A provider's numeric code helps support trace the failure; nothing else is shown.
-  return providerCode && /^\d{1,6}$/.test(providerCode)
-    ? `${message} (${label} error code ${providerCode})`
-    : message;
-}
-
-/** One entry per outcome parameter, since Facebook and Instagram share one. */
-export const OUTCOME_TARGETS: { label: string; outcomeParam: string; codeParam?: string }[] = [
-  { label: 'X', outcomeParam: 'xConnection' },
-  { label: 'LinkedIn', outcomeParam: 'linkedinConnection' },
-  { label: 'Meta', outcomeParam: 'metaConnection', codeParam: 'metaCode' },
-  { label: 'TikTok', outcomeParam: 'tiktokConnection' },
-];
+export {
+  OUTCOME_ERRORS,
+  OUTCOME_TARGETS,
+  outcomeErrorMessage,
+} from '@/lib/platforms/connect-outcomes';
 
 export function isConnectable(slug: string): slug is ConnectablePlatform {
   return Object.prototype.hasOwnProperty.call(CONNECTABLE, slug);
