@@ -466,6 +466,40 @@ describe('Scheduler API Routes', () => {
       expect(mockSchedule).not.toHaveBeenCalled();
     });
 
+    test('refuses a standalone replay saved for another account', async () => {
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-2',
+      });
+      mockSchedule.mockResolvedValueOnce({
+        job: { ...sampleJob, platformId: 'tiktok', targetAccountId: 'open-id-1' },
+        created: false,
+      });
+      const response = await POST(
+        createRequest('POST', {
+          type: 'standalone',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: {
+            text: 'Clip',
+            tiktok: {
+              privacyLevel: 'SELF_ONLY',
+              allowComment: false,
+              allowDuet: false,
+              allowStitch: false,
+              commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+              consented: true,
+            },
+          },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          idempotencyKey: 'standalone-tiktok-key',
+          expectedAccountId: 'open-id-2',
+        })
+      );
+      expect(response.status).toBe(409);
+    });
+
     test('refuses an idempotent replay when the account changed', async () => {
       mockFindIdempotentReplay.mockResolvedValueOnce({
         job: { ...sampleJob, platformId: 'tiktok', targetAccountId: 'open-id-1' },
