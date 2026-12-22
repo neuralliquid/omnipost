@@ -1,7 +1,14 @@
 /** Where OmniPost remembers which vault connection posts to which platform. */
 import type { PrismaClient } from '@prisma/client';
 import prisma from '@/lib/db/prisma';
-import { deleteVaultConnection, type VaultConnection, type VaultTarget } from './client';
+import { revokeDisplacedXAuthorization } from '@/lib/platforms/x/repository';
+import {
+  deleteVaultConnection,
+  listVaultConnections,
+  type VaultConnection,
+  type VaultTarget,
+  VaultUnreachableError,
+} from './client';
 import { getVaultConfig, type VaultProvider } from './config';
 import { createVaultFetch } from './fetch';
 
@@ -130,9 +137,45 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /**
+ * The provider's live connections besides the ones named. OmniPost keeps one per
+ * provider, so these are earlier ones that couldn't be ended when they were
+ * replaced. Reading the vault's own list catches them on the next change.
+ */
+async function leftoverConnections(
+  userId: string,
+  provider: VaultProvider,
+  known: ReadonlySet<string>
+): Promise<string[]> {
+  try {
+    const live = await listVaultConnections(userId);
+    return live.filter(row => row.provider === provider && !known.has(row.id)).map(row => row.id);
+  } catch (error) {
+    warnLeftover(error);
+    return [];
+  }
+}
+
+async function endLeftovers(userId: string, ids: readonly string[]): Promise<void> {
+  for (const id of ids) {
+    try {
+      await deleteVaultConnection(userId, id);
+    } catch (error) {
+      warnLeftover(error);
+    }
+  }
+}
+
+function warnLeftover(error: unknown): void {
+  console.warn('[Vault] An earlier connection could not be ended yet', {
+    error: error instanceof Error ? error.message : 'Unknown error',
+  });
+}
+
+/**
  * Remembers a connection the vault just made and forgets any token OmniPost held
- * for the same platform. The old token isn't revoked at the platform: several
- * platforms end the whole authorization then, including the new one.
+ * for the same platform. X ends one token at a time, so its old token is revoked
+ * first. The others aren't: revoking at Meta, for one, ends the whole
+ * authorization, including the new one.
  *
  * Nothing is written when a Disconnect or another Connect changed the accounts
  * since this Connect started.
@@ -165,6 +208,9 @@ export async function saveVaultAccounts(
     where: { userId, platform: { in: platforms } },
   });
   if (revisionOf(before) !== baseline) throw new VaultAccountConflictError();
+  const directX = before.find(row => row.platform === 'twitter' && !isVaultHeld(row));
+  if (directX) await revokeDisplacedXAuthorization(directX);
+
   const now = new Date();
   const connected = (entry: { name: string; targetId: string | null }) => ({
     providerAccountId: accountIdFor(connection.id, entry.targetId),
@@ -213,22 +259,9 @@ export async function saveVaultAccounts(
     throw error;
   }
 
-  // A different account now takes this platform's place, so end the earlier connection.
-  const replaced = new Set(
-    before
-      .filter(isVaultHeld)
-      .map(row => row.vaultConnectionId)
-      .filter((id): id is string => id !== null && id !== connection.id)
-  );
-  for (const id of replaced) {
-    try {
-      await deleteVaultConnection(userId, id);
-    } catch (error) {
-      console.warn('[Vault] The replaced connection could not be ended', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
-  }
+  // Another account may have been connected before, so end that connection.
+  const inUse = new Set([connection.id]);
+  await endLeftovers(userId, await leftoverConnections(userId, connection.provider, inUse));
   return 'connected';
 }
 
@@ -240,16 +273,24 @@ export async function disconnectVaultAccounts(
   userId: string,
   provider: VaultProvider
 ): Promise<boolean | null> {
-  if (!getVaultConfig()) return null;
   const client = getClient();
   const rows = await client.platformAccount.findMany({
     where: { userId, platform: { in: [...PLATFORMS[provider]] }, status: { not: 'revoked' } },
   });
   const held = rows.filter(isVaultHeld);
   if (held.length === 0) return null;
+  // Without the vault's settings its token can't be ended, so don't say it was.
+  if (!getVaultConfig()) throw new VaultUnreachableError(false);
+
+  // A Connect that started earlier must not finish while the vault is ending this.
+  await client.platformAccount.updateMany({
+    where: { id: { in: held.map(row => row.id) } },
+    data: { updatedAt: new Date() },
+  });
+  const ids = new Set(held.flatMap(row => row.vaultConnectionId ?? []));
+  const leftovers = await leftoverConnections(userId, provider, ids);
   let cleared = 0;
-  for (const id of new Set(held.map(row => row.vaultConnectionId))) {
-    if (!id) continue;
+  for (const id of ids) {
     await deleteVaultConnection(userId, id);
     // Match on the connection that ended, so one made meanwhile is left alone.
     const update = await client.platformAccount.updateMany({
@@ -263,6 +304,7 @@ export async function disconnectVaultAccounts(
     });
     cleared += update.count;
   }
+  await endLeftovers(userId, leftovers);
   return cleared > 0;
 }
 

@@ -51,7 +51,11 @@ export function isVaultProvider(provider: VaultProvider): boolean {
     .some(name => name.trim().toLowerCase() === provider);
 }
 
-/** Whether any provider uses the vault, so sign-in must ask for a vault-bound token. */
+/**
+ * Whether the vault may hold accounts, so sign-ins must be bound to it and kept.
+ * This doesn't depend on the provider list: emptying that stops new connections,
+ * while accounts already in the vault keep posting.
+ */
 export function isVaultInUse(): boolean {
-  return VAULT_PROVIDERS.some(isVaultProvider);
+  return getVaultConfig() !== null;
 }

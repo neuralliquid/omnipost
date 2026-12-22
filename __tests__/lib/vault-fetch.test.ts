@@ -199,6 +199,18 @@ describe('publishing through phoenix-vault', () => {
     expect(ended).toHaveBeenCalledTimes(times);
   });
 
+  test('a sign-in problem before the vault is called can be retried, even after the timer ends', async () => {
+    mockCall.mockRejectedValueOnce(new Error('The Identity sign-in is still being renewed'));
+    await expect(
+      publishLinkedInMemberPost({
+        accessToken: VAULT_HELD_TOKEN,
+        memberId: VAULT_HELD_ACCOUNT,
+        text: 'Hello',
+        fetchImpl: vaultFetch(route({ label: 'LinkedIn' })),
+      })
+    ).rejects.toMatchObject({ name: 'PlatformHttpError', response: { status: 503 } });
+  });
+
   test('a token the platform refused marks the connection ended and keeps the answer', async () => {
     const ended = jest.fn<() => Promise<unknown>>().mockRejectedValue(new Error('database down'));
     mockCall.mockResolvedValueOnce(answer({ title: 'Unauthorized' }, 401));

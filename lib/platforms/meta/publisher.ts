@@ -1,4 +1,4 @@
-import { PlatformHttpError } from '@/lib/scheduler/errors';
+import { AccountChangedError, PlatformHttpError } from '@/lib/scheduler/errors';
 import type { PlatformPublishResult } from '@/lib/scheduler/types';
 import { META_INSTAGRAM_PLATFORM_ID, META_PLATFORM_ID } from './config';
 import { MetaRequestError } from './oauth';
@@ -67,11 +67,16 @@ async function publishWith(
   }
 }
 
-/** The account to post with: through the vault when it holds the token, else OmniPost's own. */
+/**
+ * The account to post with: through the vault when it holds the token, else
+ * OmniPost's own. It must still be the account the job was scheduled for, since a
+ * reconnect can land after the scheduler's own check.
+ */
 async function resolveTarget(
   userId: string,
   platform: MetaPlatformId,
-  dependencies: MetaPublisherDependencies
+  dependencies: MetaPublisherDependencies,
+  targetAccountId?: string
 ): Promise<{ account: MetaPublishTarget; dependencies: MetaPublishDependencies }> {
   const {
     resolveAccount = getMetaPublishingAccount,
@@ -79,9 +84,14 @@ async function resolveTarget(
     ...publishDependencies
   } = dependencies;
   const vault = await resolveVaultAccount(userId, platform);
+  const direct = vault ? null : await resolveAccount(userId, platform);
+  const accountId = vault?.accountId ?? direct?.accountId;
+  if (targetAccountId && accountId !== targetAccountId) {
+    throw new AccountChangedError(platform === META_PLATFORM_ID ? 'Facebook' : 'Instagram');
+  }
   if (!vault) {
     return {
-      account: await resolveAccount(userId, platform),
+      account: direct as MetaPublishTarget,
       dependencies: publishDependencies,
     };
   }
@@ -94,9 +104,10 @@ async function resolveTarget(
 export async function publishToFacebook(
   userId: string,
   content: MetaPublishContent,
-  dependencies: MetaPublisherDependencies = {}
+  dependencies: MetaPublisherDependencies = {},
+  targetAccountId?: string
 ): Promise<PlatformPublishResult> {
-  const target = await resolveTarget(userId, META_PLATFORM_ID, dependencies);
+  const target = await resolveTarget(userId, META_PLATFORM_ID, dependencies, targetAccountId);
   return publishWith('Facebook', target.account, () =>
     publishFacebookPagePost(target.account, content, target.dependencies)
   );
@@ -105,9 +116,15 @@ export async function publishToFacebook(
 export async function publishToInstagram(
   userId: string,
   content: MetaPublishContent,
-  dependencies: MetaPublisherDependencies = {}
+  dependencies: MetaPublisherDependencies = {},
+  targetAccountId?: string
 ): Promise<PlatformPublishResult> {
-  const target = await resolveTarget(userId, META_INSTAGRAM_PLATFORM_ID, dependencies);
+  const target = await resolveTarget(
+    userId,
+    META_INSTAGRAM_PLATFORM_ID,
+    dependencies,
+    targetAccountId
+  );
   return publishWith('Instagram', target.account, () =>
     publishInstagramMedia(target.account, content, target.dependencies)
   );

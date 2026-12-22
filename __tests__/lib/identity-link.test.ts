@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { ExternalIdentityMismatchError, linkExternalUser } from '../../lib/auth/external-user';
 import { openIdentityLink, sealIdentityLink } from '../../lib/auth/identity-link';
 import { encryptSecret } from '../../lib/platforms/x/crypto';
@@ -66,6 +66,15 @@ describe('adding a Mystira sign-in to the account in use', () => {
       id: 'user-1',
     });
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test('a different sign-in linked at the same moment wins', async () => {
+    mockCreate.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('taken', { code: 'P2002', clientVersion: 'test' })
+    );
+    await expect(linkExternalUser(client, 'user-1', identity)).rejects.toThrow(
+      ExternalIdentityMismatchError
+    );
   });
 
   test("someone else's sign-in, or a second one, is refused", async () => {

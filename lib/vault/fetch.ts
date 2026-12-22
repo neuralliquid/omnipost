@@ -122,7 +122,13 @@ function failure(error: unknown, call: VaultCall, label: string): unknown {
       ? unconfirmed
       : new PlatformHttpError(label, 503, 'phoenix-vault could not be reached');
   }
-  if (!(error instanceof VaultRequestError)) return error;
+  if (!(error instanceof VaultRequestError)) {
+    // Only the sign-ins made before the vault is called fail in other ways.
+    console.warn(`[Vault] A ${label} call could not be prepared`, {
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+    return new PlatformHttpError(label, 503, 'phoenix-vault could not be called just now');
+  }
 
   if (ENDED_CODES.has(error.code)) {
     return new PlatformHttpError(label, 401, `Reconnect ${label} in Settings`);

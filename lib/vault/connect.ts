@@ -232,6 +232,7 @@ export async function vaultDisconnectResponse(
       return NextResponse.json(
         {
           error: 'sign_in_required',
+          code: 'SIGN_IN_REQUIRED',
           message: `Sign in to OmniPost again with Mystira Identity, then disconnect ${label}.`,
         },
         { status: 409 }

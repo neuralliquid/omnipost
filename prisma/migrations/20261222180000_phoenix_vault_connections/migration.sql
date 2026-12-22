@@ -26,3 +26,8 @@ ALTER TABLE "IdentitySession"
     ADD CONSTRAINT "IdentitySession_userId_fkey"
     FOREIGN KEY ("userId") REFERENCES "User"("id")
     ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- phoenix-vault ties connections to one Identity person, so an account keeps one
+-- sign-in per provider. Until now a sign-in was only ever added with a new account.
+CREATE UNIQUE INDEX "ExternalIdentity_userId_provider_key"
+    ON "ExternalIdentity"("userId", "provider");

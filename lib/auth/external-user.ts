@@ -161,8 +161,10 @@ export async function linkExternalUser(
     return own(created.user);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      // Someone linked this sign-in, or this account linked another one, meanwhile.
       const winner = await findIdentity(client, provider, externalId);
       if (winner) return own(winner.user);
+      throw new ExternalIdentityMismatchError();
     }
     throw error;
   }

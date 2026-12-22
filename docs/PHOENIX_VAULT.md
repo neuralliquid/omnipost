@@ -29,3 +29,10 @@ None of these is a secret.
 1. Set the three variables and deploy. Accounts that are already connected keep working with OmniPost's own tokens.
 2. Each person signs in again and presses Connect for each platform.
 3. Schedule again any post that was scheduled before the reconnect. Scheduled posts are bound to the account they were approved for, and the vault gives that account a new id.
+
+## Switching it off
+
+- **Stop new connections:** empty the provider list and deploy, keeping the address and audience. Accounts already in the vault keep posting, and people can still disconnect them.
+- **Leave the vault:** have each person disconnect first, then clear the address and audience. While they are cleared, a vault-held account can't post, and Disconnect says it couldn't be done. Going back to an OmniPost version from before the vault needs the same, because that version would call such an account disconnected without telling the vault.
+
+Set the address and audience only once Mystira Identity accepts the vault as a resource. From then on every sign-in asks for it.

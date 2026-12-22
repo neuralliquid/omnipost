@@ -22,6 +22,12 @@ describe('phoenix-vault settings', () => {
     expect(isVaultProvider('meta')).toBe(false);
   });
 
+  test('an empty provider list stops new connections but keeps sign-ins for held accounts', () => {
+    process.env.PHOENIX_VAULT_PROVIDERS = '';
+    expect(isVaultProvider('x')).toBe(false);
+    expect(isVaultInUse()).toBe(true);
+  });
+
   test('nothing uses the vault until its address and audience are set', () => {
     delete process.env.PHOENIX_VAULT_AUDIENCE;
     expect(getVaultConfig()).toBeNull();

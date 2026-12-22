@@ -430,7 +430,11 @@ jobs:
           fi
 
           # The same user-assigned identity calls phoenix-vault. appsettings set keeps
-          # keys it isn't given, so the provider list is always written, empty when off.
+          # keys it isn't given, so the vault's settings are always written, empty when off.
+          if [ -n "${VAULT_PROVIDERS:-}" ] && ! has_secret MYSTIRA-IDENTITY-CLIENT-SECRET; then
+            echo "::error::CELLADORE_PHOENIX_VAULT_PROVIDERS is set, but MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault. Connecting through the vault needs Mystira Identity sign-in."
+            exit 1
+          fi
           settings+=("PHOENIX_VAULT_PROVIDERS=${VAULT_PROVIDERS:-}")
           if [ -n "${VAULT_URL:-}" ] && [ -n "${VAULT_AUDIENCE:-}" ] \
             && [ -n "$media_identity_client_id" ] && [ "$media_identity_client_id" != "None" ]; then
@@ -440,6 +444,8 @@ jobs:
           elif [ -n "${VAULT_PROVIDERS:-}" ]; then
             echo "::error::CELLADORE_PHOENIX_VAULT_PROVIDERS is set, but the vault's URL, audience or the web app's identity is missing."
             exit 1
+          else
+            settings+=("PHOENIX_VAULT_URL=" "PHOENIX_VAULT_AUDIENCE=")
           fi
 
           if [ ${#settings[@]} -gt 0 ]; then

@@ -1,4 +1,4 @@
-import { PublishUnconfirmedError } from '@/lib/scheduler/errors';
+import { PlatformHttpError, PublishUnconfirmedError } from '@/lib/scheduler/errors';
 import { LinkedInRequestError, withLinkedInTimeout } from './oauth';
 
 /** LinkedIn Posts API version (YYYYMM). LinkedIn supports each version for about a year. */
@@ -89,6 +89,10 @@ export async function publishLinkedInMemberPost(input: {
         signal,
       });
     } catch (error) {
+      // The vault's fetch says itself whether a post may have gone out.
+      if (error instanceof PlatformHttpError || error instanceof PublishUnconfirmedError) {
+        throw error;
+      }
       // A request that timed out was already sent, so LinkedIn may have published it.
       if (signal.aborted) {
         throw new PublishUnconfirmedError(

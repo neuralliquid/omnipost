@@ -151,6 +151,12 @@ export function callVaultConnection(
 }
 
 /** Ends a connection at the vault. One that is already gone counts as ended. */
+/** The person's live connections, whichever ones OmniPost still knows about. */
+export async function listVaultConnections(userId: string): Promise<VaultConnection[]> {
+  const schema = z.object({ connections: z.array(connectionSchema) });
+  return (await vaultRequest(userId, 'GET', '/v1/connections', schema)).connections;
+}
+
 export async function deleteVaultConnection(userId: string, connectionId: string): Promise<void> {
   try {
     const path = `/v1/connections/${encodeURIComponent(connectionId)}`;

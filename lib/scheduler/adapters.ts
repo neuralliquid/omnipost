@@ -165,6 +165,9 @@ export class TwitterAdapter extends BasePlatformAdapter {
       if (!context?.userId) throw new Error('X account owner is required');
       const vault = await this.resolveVaultAccount(context.userId, 'twitter');
       if (vault) {
+        if (context.targetAccountId && vault.accountId !== context.targetAccountId) {
+          throw new AccountChangedError('X');
+        }
         return this.publishToTwitter(content, {
           apiUrl: 'https://api.x.com/2/tweets',
           apiKey: VAULT_HELD_TOKEN,
@@ -467,7 +470,7 @@ export class FacebookAdapter extends BasePlatformAdapter {
   ): Promise<PlatformPublishResult> {
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('Facebook account owner is required');
-      return this.publishPost(context.userId, content);
+      return this.publishPost(context.userId, content, {}, context.targetAccountId);
     }
     return this.simulatePublish(content, 'Facebook');
   }
@@ -498,7 +501,7 @@ export class InstagramAdapter extends BasePlatformAdapter {
   ): Promise<PlatformPublishResult> {
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('Instagram account owner is required');
-      return this.publishPost(context.userId, content);
+      return this.publishPost(context.userId, content, {}, context.targetAccountId);
     }
     return this.simulatePublish(content, 'Instagram');
   }

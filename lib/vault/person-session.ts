@@ -18,6 +18,7 @@ const ACCESS_TOKEN_PURPOSE = 'identity-access-token';
 const EXPIRY_MARGIN_MS = 60_000;
 /** A renewal claim older than this was abandoned by a worker that died. */
 const CLAIM_TTL_MS = 60_000;
+const SAVE_ATTEMPTS = 4;
 const WAIT_ATTEMPTS = 60;
 const WAIT_DELAY_MS = 250;
 /** Identity ends a sign-in after seven idle days; renewing daily keeps scheduled posts working. */
@@ -132,8 +133,17 @@ async function renew(
     if (ended) throw new PersonSignInRequiredError();
     throw error;
   }
-  await client.identitySession.updateMany({ where: claimed, data: sealed(tokens) });
-  return tokens.accessToken;
+  // The old refresh token is spent, so losing the new one ends the sign-in.
+  const data = sealed(tokens);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await client.identitySession.updateMany({ where: claimed, data });
+      return tokens.accessToken;
+    } catch (error) {
+      if (attempt >= SAVE_ATTEMPTS) throw error;
+      await wait(WAIT_DELAY_MS * attempt);
+    }
+  }
 }
 
 /**

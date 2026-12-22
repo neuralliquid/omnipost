@@ -95,6 +95,21 @@ describe('the kept Identity sign-in', () => {
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
+  test('new tokens are saved again after a database hiccup, without using the old one twice', async () => {
+    mockFindUnique.mockResolvedValueOnce(session({ accessExpiresAt: new Date(0) }));
+    mockRefresh.mockResolvedValueOnce({
+      accessToken: 'access-2',
+      refreshToken: 'refresh-2',
+      expiresIn: 900,
+    });
+    mockUpdateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockRejectedValueOnce(new Error('connection reset'));
+    await expect(sessions.getPersonToken('user-1')).resolves.toBe('access-2');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(mockUpdateMany).toHaveBeenCalledTimes(3);
+  });
+
   test('a sign-in that Identity ended asks the person to sign in again', async () => {
     mockFindUnique.mockResolvedValueOnce(session({ accessExpiresAt: new Date(0) }));
     mockRefresh.mockRejectedValueOnce(new IdentityRefreshError(true));

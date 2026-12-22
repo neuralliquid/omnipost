@@ -6,6 +6,7 @@ import { getConnectedProviderAccountId } from '@/lib/platforms/account-status';
 import { isTikTokAppAudited, TIKTOK_PLATFORM_ID } from '@/lib/platforms/tiktok/config';
 import { fetchTikTokIdentity, TikTokRequestError } from '@/lib/platforms/tiktok/oauth';
 import { fetchTikTokCreatorSummary } from '@/lib/platforms/tiktok/publish';
+import { toTikTokPlatformError } from '@/lib/platforms/tiktok/publisher';
 import { getValidTikTokAccessToken } from '@/lib/platforms/tiktok/repository';
 import { getVaultPublishingAccount } from '@/lib/vault/accounts';
 import { VAULT_HELD_TOKEN } from '@/lib/vault/held-token';
@@ -64,6 +65,12 @@ export const GET = withRateLimit(
         );
       }
       if (error instanceof TikTokRequestError) {
+        if (toTikTokPlatformError(error).response.status === 401) {
+          return NextResponse.json(
+            { error: 'tiktok_not_connected', message: 'Reconnect TikTok in Settings.' },
+            { status: 409 }
+          );
+        }
         // TikTok refuses creator info when the account can't post right now,
         // for example after too many posts in a day.
         return NextResponse.json(
