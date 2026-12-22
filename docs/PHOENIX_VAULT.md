@@ -18,7 +18,7 @@ None of these is a secret.
 
 ## How it works
 
-- **Sign-in:** while any platform uses the vault, Mystira Identity sign-in also asks for a token bound to the vault and a refresh token. Both are stored encrypted (`IdentitySession`). People who sign in with an OmniPost password can't connect a platform through the vault; Connect sends them to Identity first.
+- **Sign-in:** while any platform uses the vault, Mystira Identity sign-in also asks for a token bound to the vault and a refresh token. Both are stored encrypted (`IdentitySession`). Someone who signs in with an OmniPost password is sent to Identity the first time they press Connect, and that sign-in is added to the account they are using. One account keeps one Identity sign-in.
 - **Connect:** the vault makes the platform's login address and checks the result. The callback addresses stay the same, so the developer apps need no change.
 - **Posting:** `lib/vault/fetch.ts` turns each platform request into one of the vault's named operations. The publishing code is the same either way.
 - **Scheduled posts:** Identity's refresh tokens last seven days, so the scheduler renews idle sign-ins daily. If Identity ends a sign-in, the post fails with a message asking the person to sign in again.

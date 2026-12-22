@@ -2,11 +2,17 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { sealIdentityLink } from '@/lib/auth/identity-link';
 import { connectRestartUrl } from '@/lib/platforms/connect-host';
 import { callbackParams } from '@/lib/platforms/connect-outcomes';
 import { createOAuthCallback } from '@/lib/platforms/oauth-callback';
 import { decryptSecret, encryptSecret } from '@/lib/platforms/x/crypto';
-import { disconnectVaultAccounts, saveVaultAccounts } from './accounts';
+import {
+  disconnectVaultAccounts,
+  getVaultConnectionBaseline,
+  isVaultConnectionKept,
+  saveVaultAccounts,
+} from './accounts';
 import {
   completeVaultConnection,
   deleteVaultConnection,
@@ -45,6 +51,8 @@ const flowSchema = z.object({
   state: z.string().min(32).max(500),
   binding: z.string().min(32).max(200),
   userId: z.string().min(1),
+  /** The stored accounts' revision when Connect started. */
+  baseline: z.string().max(500),
   expiresAt: z.number().int().positive(),
 });
 type VaultFlow = z.infer<typeof flowSchema>;
@@ -73,12 +81,18 @@ function redirectUri(provider: VaultProvider): string {
   return new URL(callbackPath(provider), siteUrl).toString();
 }
 
-/** Signs the person in again, then returns to Platform Connections to choose Connect. */
-function signInUrl(provider: VaultProvider): string {
+/**
+ * Signs the person in to Mystira Identity, then returns to Platform Connections to
+ * choose Connect. The link keeps them in the OmniPost account they are using, also
+ * when they signed in to it with a password.
+ */
+function signInUrl(provider: VaultProvider, userId: string): string {
   const identityProvider = process.env.MYSTIRA_IDENTITY_PROVIDER_ID || 'mystira';
   const { outcomeParam } = callbackParams(PROVIDERS[provider].key);
   const url = new URL(`/api/auth/callback/${identityProvider}`, redirectUri(provider));
-  url.searchParams.set('redirect', `/settings/platforms?${outcomeParam}=signed_in`);
+  const returnTo = (outcome: string) => `/settings/platforms?${outcomeParam}=${outcome}`;
+  url.searchParams.set('redirect', returnTo('signed_in'));
+  url.searchParams.set('link', sealIdentityLink(userId, returnTo('identity_mismatch')));
   return url.toString();
 }
 
@@ -96,8 +110,9 @@ export async function startVaultConnect(
   const { outcomeParam } = callbackParams(PROVIDERS[provider].key);
   const restartUrl = connectRestartUrl(request, redirectUri(provider), outcomeParam);
   if (restartUrl) return { restartUrl };
-  if (!(await hasPersonSession(userId))) return { restartUrl: signInUrl(provider) };
+  if (!(await hasPersonSession(userId))) return { restartUrl: signInUrl(provider, userId) };
 
+  const baseline = await getVaultConnectionBaseline(userId, provider);
   const binding = randomBytes(32).toString('base64url');
   const bindingHash = createHash('sha256').update(binding).digest('base64url');
   let authorizeUrl: string;
@@ -107,7 +122,7 @@ export async function startVaultConnect(
     const signedOut =
       error instanceof PersonSignInRequiredError ||
       (error instanceof VaultRequestError && error.code === 'person_not_verified');
-    if (signedOut) return { restartUrl: signInUrl(provider) };
+    if (signedOut) return { restartUrl: signInUrl(provider, userId) };
     throw error;
   }
   const state = new URL(authorizeUrl).searchParams.get('state');
@@ -117,6 +132,7 @@ export async function startVaultConnect(
         state,
         binding,
         userId,
+        baseline,
         expiresAt: Date.now() + FLOW_MAX_AGE_SECONDS * 1000,
       })
     ),
@@ -162,7 +178,7 @@ function vaultCallback(provider: VaultProvider) {
     openFlow,
     // The vault's short codes, such as account_in_use, are safe to show.
     isProviderError: error => error instanceof VaultRequestError,
-    connect: async (flow, code, { step }) => {
+    connect: async (flow, code, { step, onFailure }) => {
       let connection;
       try {
         connection = await completeVaultConnection(flow.userId, {
@@ -177,7 +193,13 @@ function vaultCallback(provider: VaultProvider) {
         throw error;
       }
       step('save');
-      const outcome = await saveVaultAccounts(flow.userId, connection);
+      // The vault gives a reconnected account its earlier id, so end the connection
+      // only when no stored account uses it.
+      onFailure(async () => {
+        if (await isVaultConnectionKept(flow.userId, connection.id)) return;
+        await deleteVaultConnection(flow.userId, connection.id);
+      });
+      const outcome = await saveVaultAccounts(flow.userId, connection, flow.baseline);
       if (outcome === 'no_page') {
         // Nothing can be posted with it, so the vault shouldn't keep the token.
         await deleteVaultConnection(flow.userId, connection.id);
@@ -210,7 +232,7 @@ export async function vaultDisconnectResponse(
       return NextResponse.json(
         {
           error: 'sign_in_required',
-          message: `Sign in to OmniPost again, then disconnect ${label}.`,
+          message: `Sign in to OmniPost again with Mystira Identity, then disconnect ${label}.`,
         },
         { status: 409 }
       );

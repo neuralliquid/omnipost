@@ -24,6 +24,8 @@ export const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
   error: label => `${label} could not be connected. Please try again.`,
   moved: label => `OmniPost has moved to this address. Choose Connect again to link ${label}.`,
   signed_in: label => `You're signed in again. Choose Connect to link ${label}.`,
+  identity_mismatch: label =>
+    `That Mystira sign-in isn't the one for this OmniPost account. Sign out of Mystira Identity, then choose Connect again to link ${label}.`,
   dialog_failed: label =>
     `${label}'s login stopped with an error before returning to OmniPost. Please try again.`,
   token_failed: label =>

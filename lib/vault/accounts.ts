@@ -83,14 +83,62 @@ export function chooseVaultPage(
   return page ? { page, instagram: instagramFor(page) } : null;
 }
 
+/** The stored accounts changed while a new connection was being made. */
+export class VaultAccountConflictError extends Error {
+  constructor() {
+    super('The account changed while connecting; try connecting again');
+    this.name = 'VaultAccountConflictError';
+  }
+}
+
+function revisionOf(rows: readonly { platform: string; updatedAt: Date }[]): string {
+  return rows
+    .map(row => `${row.platform}@${row.updatedAt.toISOString()}`)
+    .sort()
+    .join(',');
+}
+
+/** The revision of the provider's stored accounts, captured when Connect starts. */
+export async function getVaultConnectionBaseline(
+  userId: string,
+  provider: VaultProvider
+): Promise<string> {
+  const rows = await getClient().platformAccount.findMany({
+    where: { userId, platform: { in: [...PLATFORMS[provider]] } },
+    select: { platform: true, updatedAt: true },
+  });
+  return revisionOf(rows);
+}
+
+/** Whether a stored account still posts through this vault connection. */
+export async function isVaultConnectionKept(
+  userId: string,
+  connectionId: string
+): Promise<boolean> {
+  const rows = await getClient().platformAccount.count({
+    where: { userId, vaultConnectionId: connectionId },
+  });
+  return rows > 0;
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002'
+  );
+}
+
 /**
  * Remembers a connection the vault just made and forgets any token OmniPost held
  * for the same platform. The old token isn't revoked at the platform: several
  * platforms end the whole authorization then, including the new one.
+ *
+ * Nothing is written when a Disconnect or another Connect changed the accounts
+ * since this Connect started.
  */
 export async function saveVaultAccounts(
   userId: string,
-  connection: VaultConnection
+  connection: VaultConnection,
+  baseline: string
 ): Promise<'connected' | 'no_page'> {
   const client = getClient();
   const chosen: { platform: StoredPlatform; name: string; targetId: string | null }[] = [];
@@ -114,44 +162,63 @@ export async function saveVaultAccounts(
   const before = await client.platformAccount.findMany({
     where: { userId, platform: { in: platforms } },
   });
+  if (revisionOf(before) !== baseline) throw new VaultAccountConflictError();
   const now = new Date();
-  const dropped = platforms.filter(platform => !chosen.some(entry => entry.platform === platform));
 
-  await client.$transaction([
-    ...chosen.map(entry => {
-      const data = {
-        providerAccountId: accountIdFor(connection.id, entry.targetId),
-        providerUsername: entry.name,
-        encryptedAccessToken: '',
-        encryptedRefreshToken: null,
-        tokenType: 'vault',
-        scopes: connection.scopes.join(' '),
-        expiresAt: null,
-        status: 'connected',
-        connectedAt: now,
-        refreshedAt: null,
-        revokedAt: null,
-        vaultConnectionId: connection.id,
-        vaultTargetId: entry.targetId,
-      };
-      return client.platformAccount.upsert({
-        where: { userId_platform: { userId, platform: entry.platform } },
-        create: { userId, platform: entry.platform, ...data },
-        update: data,
-      });
-    }),
-    client.platformAccount.updateMany({
-      where: { userId, platform: { in: dropped }, status: { not: 'revoked' } },
-      data: {
-        encryptedAccessToken: '',
-        encryptedRefreshToken: null,
-        status: 'revoked',
-        revokedAt: now,
-        vaultConnectionId: null,
-        vaultTargetId: null,
-      },
-    }),
-  ]);
+  try {
+    await client.$transaction(async transaction => {
+      for (const platform of platforms) {
+        const row = before.find(entry => entry.platform === platform);
+        const entry = chosen.find(candidate => candidate.platform === platform);
+        if (!entry && (!row || row.status === 'revoked')) continue;
+        const data = entry
+          ? {
+              providerAccountId: accountIdFor(connection.id, entry.targetId),
+              providerUsername: entry.name,
+              encryptedAccessToken: '',
+              encryptedRefreshToken: null,
+              tokenType: 'vault',
+              scopes: connection.scopes.join(' '),
+              expiresAt: null,
+              status: 'connected',
+              connectedAt: now,
+              refreshedAt: null,
+              revokedAt: null,
+              vaultConnectionId: connection.id,
+              vaultTargetId: entry.targetId,
+            }
+          : {
+              encryptedAccessToken: '',
+              encryptedRefreshToken: null,
+              status: 'revoked',
+              revokedAt: now,
+              vaultConnectionId: null,
+              vaultTargetId: null,
+            };
+        if (row) {
+          const update = await transaction.platformAccount.updateMany({
+            where: { id: row.id, updatedAt: row.updatedAt },
+            data,
+          });
+          if (update.count !== 1) throw new VaultAccountConflictError();
+        } else if (entry) {
+          await transaction.platformAccount.create({
+            data: {
+              userId,
+              platform,
+              providerAccountId: accountIdFor(connection.id, entry.targetId),
+              encryptedAccessToken: '',
+              scopes: connection.scopes.join(' '),
+              ...data,
+            },
+          });
+        }
+      }
+    });
+  } catch (error) {
+    if (isUniqueConstraintError(error)) throw new VaultAccountConflictError();
+    throw error;
+  }
 
   // A different account now takes this platform's place, so end the earlier connection.
   const replaced = new Set(
@@ -187,19 +254,23 @@ export async function disconnectVaultAccounts(
   });
   const held = rows.filter(isVaultHeld);
   if (held.length === 0) return null;
+  let cleared = 0;
   for (const id of new Set(held.map(row => row.vaultConnectionId))) {
-    if (id) await deleteVaultConnection(userId, id);
+    if (!id) continue;
+    await deleteVaultConnection(userId, id);
+    // Match on the connection that ended, so one made meanwhile is left alone.
+    const update = await client.platformAccount.updateMany({
+      where: { userId, vaultConnectionId: id },
+      data: {
+        status: 'revoked',
+        revokedAt: new Date(),
+        vaultConnectionId: null,
+        vaultTargetId: null,
+      },
+    });
+    cleared += update.count;
   }
-  const update = await client.platformAccount.updateMany({
-    where: { id: { in: held.map(row => row.id) } },
-    data: {
-      status: 'revoked',
-      revokedAt: new Date(),
-      vaultConnectionId: null,
-      vaultTargetId: null,
-    },
-  });
-  return update.count > 0;
+  return cleared > 0;
 }
 
 /** Marks a vault connection the platform no longer accepts, so Settings offers Reconnect. */

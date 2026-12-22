@@ -8,13 +8,17 @@ import { createHash, randomBytes } from 'crypto';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { createLogEntry, logToAuditTrail } from '../../../_utils/audit';
+import { getVerifiedCurrentUserId } from '../../../_utils/auth';
 import { Errors, withErrorHandling } from '../../../_utils/errors';
 import { withRateLimit, RateLimitPresets } from '../../../_utils/rateLimit';
 import { authService } from '../../../../../lib/auth/auth-service';
 import {
   ExternalIdentityEmailConflictError,
+  ExternalIdentityMismatchError,
+  linkExternalUser,
   resolveExternalUser,
 } from '../../../../../lib/auth/external-user';
+import { openIdentityLink } from '../../../../../lib/auth/identity-link';
 import {
   handleAuthCallback,
   initiateExternalAuth,
@@ -26,6 +30,8 @@ import { savePersonSession } from '../../../../../lib/vault/person-session';
 
 const OAUTH_STATE_COOKIE_PREFIX = 'oauth-state-';
 const MAX_CAMPAIGN_TOKEN_LENGTH = 128;
+const MAX_LINK_LENGTH = 2000;
+const PLATFORM_CONNECTIONS_PATH = '/settings/platforms';
 
 function isValidCampaignToken(value: unknown): value is string {
   return (
@@ -40,6 +46,8 @@ interface StoredOAuthState {
   redirect: string;
   codeVerifier: string;
   campaignToken?: string;
+  /** Sealed request to add this sign-in to the account that is already signed in. */
+  link?: string;
 }
 
 function getPublicOrigin(request: Request, fallbackUrl: URL): string {
@@ -81,10 +89,28 @@ function parseStoredOAuthState(value: string | undefined): StoredOAuthState | nu
       redirect: parsed.redirect,
       codeVerifier: parsed.codeVerifier,
       campaignToken: isValidCampaignToken(parsed.campaignToken) ? parsed.campaignToken : undefined,
+      link: typeof parsed.link === 'string' ? parsed.link : undefined,
     };
   } catch {
     return null;
   }
+}
+
+/** The link, only when the account that asked for it is the one signed in now. */
+async function openLinkAtStart(value: string) {
+  const link = value.length <= MAX_LINK_LENGTH ? openIdentityLink(value) : null;
+  return link && link.userId === (await getVerifiedCurrentUserId()) ? link : null;
+}
+
+/**
+ * The link on the way back from Identity. A password sign-in's cookie is
+ * SameSite=Strict, so the browser withholds it on that redirect; the account was
+ * checked at the start. Someone else being signed in by now still stops it.
+ */
+async function openLinkOnReturn(value: string) {
+  const link = openIdentityLink(value);
+  const currentUserId = await getVerifiedCurrentUserId();
+  return link && (currentUserId === null || currentUserId === link.userId) ? link : null;
 }
 
 function createCodeChallenge(verifier: string): string {
@@ -120,6 +146,10 @@ async function handleCallback(
     const campaignToken = isValidCampaignToken(requestedCampaignToken)
       ? requestedCampaignToken
       : undefined;
+    const link = url.searchParams.get('link') ?? undefined;
+    if (link !== undefined && !(await openLinkAtStart(link))) {
+      return NextResponse.redirect(new URL(PLATFORM_CONNECTIONS_PATH, publicOrigin));
+    }
     const redirect = await initiateExternalAuth(provider, callbackUrl, state, codeChallenge);
 
     if (!redirect) {
@@ -135,6 +165,7 @@ async function handleCallback(
         redirect: parseSafeRedirect(requestedRedirect, publicOrigin),
         codeVerifier,
         campaignToken,
+        link,
       }),
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -176,10 +207,24 @@ async function handleCallback(
     return Errors.internalServerError('Database is not available');
   }
 
+  // An account that is adding this sign-in keeps its own user. If the link has
+  // expired or the browser changed accounts, stop rather than switch users.
+  const link = storedState.link === undefined ? null : await openLinkOnReturn(storedState.link);
+  if (storedState.link !== undefined && !link) {
+    return NextResponse.redirect(new URL(PLATFORM_CONNECTIONS_PATH, publicOrigin));
+  }
+
   let localUser;
   try {
-    localUser = await resolveExternalUser(prisma, { provider, externalId, email, name });
+    localUser = link
+      ? await linkExternalUser(prisma, link.userId, { provider, externalId })
+      : await resolveExternalUser(prisma, { provider, externalId, email, name });
   } catch (error) {
+    if (link && error instanceof ExternalIdentityMismatchError) {
+      return NextResponse.redirect(
+        new URL(parseSafeRedirect(link.mismatchPath, publicOrigin), publicOrigin)
+      );
+    }
     if (error instanceof ExternalIdentityEmailConflictError) {
       const loginUrl = new URL('/login', publicOrigin);
       loginUrl.searchParams.set('error', error.message);
@@ -244,6 +289,7 @@ async function handleCallback(
       userId,
       username,
       isNewUser,
+      linked: Boolean(link),
     })
   );
 
