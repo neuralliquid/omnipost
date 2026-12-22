@@ -200,15 +200,44 @@ describe('publishing through phoenix-vault', () => {
   });
 
   test('a sign-in problem before the vault is called can be retried, even after the timer ends', async () => {
-    mockCall.mockRejectedValueOnce(new Error('The Identity sign-in is still being renewed'));
+    jest.useFakeTimers();
+    let signal: AbortSignal | null | undefined;
+    const throughVault = vaultFetch(route({ label: 'LinkedIn' }));
+    try {
+      mockCall.mockImplementationOnce(async () => {
+        jest.advanceTimersByTime(10 * 60_000);
+        throw new Error('The Identity sign-in is still being renewed');
+      });
+      await expect(
+        publishLinkedInMemberPost({
+          accessToken: VAULT_HELD_TOKEN,
+          memberId: VAULT_HELD_ACCOUNT,
+          text: 'Hello',
+          fetchImpl: (input, init) => {
+            signal = init?.signal;
+            return throughVault(input, init);
+          },
+        })
+      ).rejects.toMatchObject({ name: 'PlatformHttpError', response: { status: 503 } });
+      expect(signal?.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // JSON cannot hold a BigInt, so this answer always fails to convert.
+  test('an unreadable answer after a post was sent is never retried', async () => {
+    mockCall.mockResolvedValueOnce(answer({ id: BigInt(1) }, 201));
+    await expect(tweet(vaultFetch(route()))).rejects.toBeInstanceOf(PublishUnconfirmedError);
+  });
+
+  test('an unreadable answer to a read can be tried again', async () => {
+    mockCall.mockResolvedValueOnce(answer({ id: BigInt(1) }));
     await expect(
-      publishLinkedInMemberPost({
-        accessToken: VAULT_HELD_TOKEN,
-        memberId: VAULT_HELD_ACCOUNT,
-        text: 'Hello',
-        fetchImpl: vaultFetch(route({ label: 'LinkedIn' })),
-      })
-    ).rejects.toMatchObject({ name: 'PlatformHttpError', response: { status: 503 } });
+      vaultFetch(route({ targetId: PAGE_TARGET, targetKind: 'facebook_page' }))(
+        'https://graph.facebook.com/v24.0/123'
+      )
+    ).rejects.toMatchObject({ name: 'PlatformHttpError', response: { status: 502 } });
   });
 
   test('a token the platform refused marks the connection ended and keeps the answer', async () => {

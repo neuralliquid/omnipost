@@ -107,11 +107,15 @@ export function vaultCallFor(
   return fields && Object.keys(fields).length > 0 ? { ...call, body: fields } : call;
 }
 
-function failure(error: unknown, call: VaultCall, label: string): unknown {
-  const unconfirmed = new PublishUnconfirmedError(
+function unconfirmedPublish(label: string): PublishUnconfirmedError {
+  return new PublishUnconfirmedError(
     'PUBLISH_UNCONFIRMED',
     `${label} may already have the post, but OmniPost could not confirm it. Check the account before scheduling it again.`
   );
+}
+
+function failure(error: unknown, call: VaultCall, label: string): unknown {
+  const unconfirmed = unconfirmedPublish(label);
   const publishes = PUBLISHES.has(call.operation);
 
   if (error instanceof PersonSignInRequiredError) {
@@ -171,16 +175,23 @@ export function createVaultFetch(
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const call = vaultCallFor((init?.method ?? 'GET').toUpperCase(), url, init?.body, route);
+    let result: VaultCallResult;
     try {
-      const result = await callVault(route.userId, route.connectionId, call);
-      // The platform refused the token, which ends the connection at the vault too.
-      if (result.status === 401) await reportEnded(route);
-      return toResponse(result);
+      result = await callVault(route.userId, route.connectionId, call);
     } catch (error) {
       if (error instanceof VaultRequestError && ENDED_CODES.has(error.code)) {
         await reportEnded(route);
       }
       throw failure(error, call, route.label);
+    }
+    // The platform refused the token, which ends the connection at the vault too.
+    if (result.status === 401) await reportEnded(route);
+    try {
+      return toResponse(result);
+    } catch {
+      // The platform has answered by now, so a post may be out: never retry it.
+      if (PUBLISHES.has(call.operation)) throw unconfirmedPublish(route.label);
+      throw new PlatformHttpError(route.label, 502, 'phoenix-vault gave an unreadable answer');
     }
   };
 }
