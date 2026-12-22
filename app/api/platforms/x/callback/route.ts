@@ -8,6 +8,7 @@ import {
   getXOAuthConfig,
   revokeXToken,
   X_OAUTH_FLOW_COOKIE,
+  XOAuthTokenRequestError,
 } from '@/lib/platforms/x/oauth';
 import { saveXAccount } from '@/lib/platforms/x/repository';
 
@@ -21,6 +22,7 @@ export const GET = withRateLimit(
       redirectUri: () => getXOAuthConfig().redirectUri,
       cookieName: X_OAUTH_FLOW_COOKIE,
       cookiePath: X_CALLBACK_PATH,
+      isProviderError: error => error instanceof XOAuthTokenRequestError,
       openFlow: openXOAuthFlow,
       deniedErrors: ['access_denied'],
       connectedOutcome: 'success',

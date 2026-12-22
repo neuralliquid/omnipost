@@ -9,6 +9,7 @@ import {
   revokeTikTokToken,
   TIKTOK_CALLBACK_PATH,
   TIKTOK_OAUTH_FLOW_COOKIE,
+  TikTokRequestError,
 } from '@/lib/platforms/tiktok/oauth';
 import { saveTikTokAccount } from '@/lib/platforms/tiktok/repository';
 
@@ -20,6 +21,7 @@ export const GET = withRateLimit(
       redirectUri: () => getTikTokOAuthConfig().redirectUri,
       cookieName: TIKTOK_OAUTH_FLOW_COOKIE,
       cookiePath: TIKTOK_CALLBACK_PATH,
+      isProviderError: error => error instanceof TikTokRequestError,
       openFlow: openTikTokOAuthFlow,
       deniedErrors: ['access_denied'],
       connect: async (flow, code, { step, onFailure }) => {

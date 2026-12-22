@@ -46,6 +46,11 @@ export interface OAuthCallbackOptions<Flow extends OAuthCallbackFlow> {
   deniedErrors: readonly string[];
   /** Query parameter holding the dialog's error code, when it is not `error` itself. */
   dialogCodeParam?: string;
+  /**
+   * Whether an error came from the platform itself. Only those errors' codes are
+   * shown, so a database failure isn't labelled as the platform's.
+   */
+  isProviderError: (error: unknown) => boolean;
   /** Outcome for a completed connection; older platforms say "success". */
   connectedOutcome?: string;
   /** Runs the platform's steps from the token step on, returning the outcome to show. */
@@ -62,8 +67,12 @@ function stateMatches(expected: string | undefined, returned: string | null): bo
   );
 }
 
-function errorDetails(error: unknown) {
-  const fields = (error ?? {}) as { status?: unknown; code?: unknown; oauthError?: unknown };
+function errorDetails(error: unknown, fromProvider: boolean) {
+  const fields = (fromProvider ? error : {}) as {
+    status?: unknown;
+    code?: unknown;
+    oauthError?: unknown;
+  };
   return {
     status: typeof fields.status === 'number' ? fields.status : undefined,
     code: safeProviderCode(fields.code ?? fields.oauthError),
@@ -147,11 +156,11 @@ export function createOAuthCallback<Flow extends OAuthCallbackFlow>(
           await cleanup();
         } catch (cleanupError) {
           console.error(`${logPrefix} Callback clean-up failed`, {
-            error: errorDetails(cleanupError).message,
+            error: errorDetails(cleanupError, false).message,
           });
         }
       }
-      const details = errorDetails(error);
+      const details = errorDetails(error, options.isProviderError(error));
       console.error(`${logPrefix} Callback failed`, {
         step,
         status: details.status,

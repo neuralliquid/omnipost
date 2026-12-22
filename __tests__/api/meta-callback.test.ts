@@ -126,8 +126,8 @@ describe('GET /api/platforms/meta/callback', () => {
     expect(outcome()).toEqual({ outcome: 'pages_failed', code: '200' });
   });
 
-  test('names the save step when storing the connection fails', async () => {
-    mockSave.mockRejectedValue(new Error('database unavailable'));
+  test('names the save step without a code when storing the connection fails', async () => {
+    mockSave.mockRejectedValue(Object.assign(new Error('database unavailable'), { code: 'P1001' }));
     await GET(callback(`code=abc&state=${state}`));
     expect(outcome()).toEqual({ outcome: 'save_failed', code: null });
   });

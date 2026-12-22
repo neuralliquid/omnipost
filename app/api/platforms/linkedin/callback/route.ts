@@ -9,6 +9,7 @@ import {
   LINKEDIN_CALLBACK_PATH,
   LINKEDIN_OAUTH_FLOW_COOKIE,
   revokeLinkedInToken,
+  LinkedInRequestError,
 } from '@/lib/platforms/linkedin/oauth';
 import { saveLinkedInAccount } from '@/lib/platforms/linkedin/repository';
 
@@ -20,6 +21,7 @@ export const GET = withRateLimit(
       redirectUri: () => getLinkedInOAuthConfig().redirectUri,
       cookieName: LINKEDIN_OAUTH_FLOW_COOKIE,
       cookiePath: LINKEDIN_CALLBACK_PATH,
+      isProviderError: error => error instanceof LinkedInRequestError,
       openFlow: openLinkedInOAuthFlow,
       deniedErrors: ['user_cancelled_login', 'user_cancelled_authorize'],
       connectedOutcome: 'success',

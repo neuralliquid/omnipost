@@ -10,6 +10,7 @@ import {
   getMetaOAuthConfig,
   META_CALLBACK_PATH,
   META_OAUTH_FLOW_COOKIE,
+  MetaRequestError,
 } from '@/lib/platforms/meta/oauth';
 import { chooseMetaPage, saveMetaAccounts } from '@/lib/platforms/meta/repository';
 
@@ -28,6 +29,7 @@ export const GET = withRateLimit(
       redirectUri: () => getMetaOAuthConfig().redirectUri,
       cookieName: META_OAUTH_FLOW_COOKIE,
       cookiePath: META_CALLBACK_PATH,
+      isProviderError: error => error instanceof MetaRequestError,
       openFlow: openMetaOAuthFlow,
       // Meta marks a refusal with error_reason=user_denied, which the shared callback checks.
       deniedErrors: [],
