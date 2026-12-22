@@ -1,8 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
-import { shownPostCounts } from '../../lib/campaigns/post-counts';
+import { countCampaignPosts } from '../../lib/campaigns/post-counts';
 import {
   type CampaignContent,
-  createEmptyMetrics,
   type PlatformAdaptation,
   type PostStatus,
 } from '../../types/campaign';
@@ -27,18 +26,14 @@ function item(...statuses: PostStatus[]): CampaignContent {
   };
 }
 
-describe('shownPostCounts', () => {
-  test('counts the posts by status even when the saved metrics say zero', () => {
-    expect(
-      shownPostCounts({
-        contentItems: [item('pending', 'scheduled', 'published'), item('failed')],
-        metrics: createEmptyMetrics(),
-      })
-    ).toEqual({ totalPosts: 4, publishedPosts: 1, scheduledPosts: 1, failedPosts: 1 });
+describe('countCampaignPosts', () => {
+  test('counts every platform version by status', () => {
+    expect(countCampaignPosts([item('pending', 'scheduled', 'published'), item('failed')])).toEqual(
+      { totalPosts: 4, publishedPosts: 1, scheduledPosts: 1, failedPosts: 1 }
+    );
   });
 
-  test('keeps the saved numbers for a campaign with no posts in it', () => {
-    const metrics = { ...createEmptyMetrics(), totalPosts: 90 };
-    expect(shownPostCounts({ contentItems: [item()], metrics }).totalPosts).toBe(90);
+  test('is zero once the last post is gone, with only texts like outreach left', () => {
+    expect(countCampaignPosts([item()]).totalPosts).toBe(0);
   });
 });

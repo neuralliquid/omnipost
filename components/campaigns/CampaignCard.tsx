@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { Campaign, CampaignStatus } from '@/types/campaign';
 import { Button, StatusBadge } from '@/components/ui';
 import { useConfirm } from '@/components/ui/useConfirm';
-import { shownPostCounts } from '@/lib/campaigns/post-counts';
+import { countCampaignPosts } from '@/lib/campaigns/post-counts';
 import styles from '@/styles/Campaign.module.css';
 
 // Map campaign status to StatusBadge status
@@ -36,7 +36,7 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
   onDelete,
   onDuplicate,
 }) => {
-  const postCounts = shownPostCounts(campaign);
+  const postCounts = countCampaignPosts(campaign.contentItems);
   const enabledPlatforms = campaign.platforms.filter(p => p.enabled);
   const formattedDate = new Date(campaign.updatedAt).toLocaleDateString('en-US', {
     month: 'short',

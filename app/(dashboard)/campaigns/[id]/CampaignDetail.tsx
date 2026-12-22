@@ -23,7 +23,7 @@ import { useConfirm } from '@/components/ui/useConfirm';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { shownPostCounts } from '@/lib/campaigns/post-counts';
+import { countCampaignPosts } from '@/lib/campaigns/post-counts';
 import { Campaign, CampaignContentType, UpdateCampaignInput } from '@/types/campaign';
 import styles from '@/styles/Campaign.module.css';
 
@@ -128,7 +128,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     );
   }
 
-  const postCounts = shownPostCounts(campaign);
+  const postCounts = countCampaignPosts(campaign.contentItems);
   const linkedSeries = series.filter(s => campaign.seriesIds.includes(s.id));
 
   const handleUpdateCampaign = (data: UpdateCampaignInput) => {

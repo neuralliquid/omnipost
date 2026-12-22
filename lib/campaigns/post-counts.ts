@@ -1,11 +1,14 @@
-import type { Campaign, CampaignContent, CampaignMetrics } from '@/types/campaign';
+import type { CampaignContent, CampaignMetrics } from '@/types/campaign';
 
 export type CampaignPostCounts = Pick<
   CampaignMetrics,
   'totalPosts' | 'publishedPosts' | 'scheduledPosts' | 'failedPosts'
 >;
 
-/** Counts a campaign's platform posts by status. Each platform version is one post. */
+/**
+ * Counts a campaign's platform posts by status. Each platform version is one post.
+ * Pages count with this because the saved metrics are not updated as posts change.
+ */
 export function countCampaignPosts(contentItems: readonly CampaignContent[]): CampaignPostCounts {
   const counts: CampaignPostCounts = {
     totalPosts: 0,
@@ -20,15 +23,4 @@ export function countCampaignPosts(contentItems: readonly CampaignContent[]): Ca
     if (status === 'failed') counts.failedPosts += 1;
   }
   return counts;
-}
-
-/**
- * The counts to show for a campaign. The saved metrics are not updated when posts
- * are added or scheduled, so they count only for a campaign that has no posts here.
- */
-export function shownPostCounts(
-  campaign: Pick<Campaign, 'contentItems' | 'metrics'>
-): CampaignPostCounts {
-  const counts = countCampaignPosts(campaign.contentItems);
-  return counts.totalPosts > 0 ? counts : campaign.metrics;
 }
