@@ -164,53 +164,44 @@ export async function saveVaultAccounts(
   });
   if (revisionOf(before) !== baseline) throw new VaultAccountConflictError();
   const now = new Date();
+  const connected = (entry: { name: string; targetId: string | null }) => ({
+    providerAccountId: accountIdFor(connection.id, entry.targetId),
+    providerUsername: entry.name,
+    encryptedAccessToken: '',
+    encryptedRefreshToken: null,
+    tokenType: 'vault',
+    scopes: connection.scopes.join(' '),
+    expiresAt: null,
+    status: 'connected',
+    connectedAt: now,
+    refreshedAt: null,
+    revokedAt: null,
+    vaultConnectionId: connection.id,
+    vaultTargetId: entry.targetId,
+  });
+  const revoked = {
+    encryptedAccessToken: '',
+    encryptedRefreshToken: null,
+    status: 'revoked',
+    revokedAt: now,
+    vaultConnectionId: null,
+    vaultTargetId: null,
+  };
 
   try {
     await client.$transaction(async transaction => {
       for (const platform of platforms) {
         const row = before.find(entry => entry.platform === platform);
         const entry = chosen.find(candidate => candidate.platform === platform);
-        if (!entry && (!row || row.status === 'revoked')) continue;
-        const data = entry
-          ? {
-              providerAccountId: accountIdFor(connection.id, entry.targetId),
-              providerUsername: entry.name,
-              encryptedAccessToken: '',
-              encryptedRefreshToken: null,
-              tokenType: 'vault',
-              scopes: connection.scopes.join(' '),
-              expiresAt: null,
-              status: 'connected',
-              connectedAt: now,
-              refreshedAt: null,
-              revokedAt: null,
-              vaultConnectionId: connection.id,
-              vaultTargetId: entry.targetId,
-            }
-          : {
-              encryptedAccessToken: '',
-              encryptedRefreshToken: null,
-              status: 'revoked',
-              revokedAt: now,
-              vaultConnectionId: null,
-              vaultTargetId: null,
-            };
-        if (row) {
+        if (row && (entry || row.status !== 'revoked')) {
           const update = await transaction.platformAccount.updateMany({
             where: { id: row.id, updatedAt: row.updatedAt },
-            data,
+            data: entry ? connected(entry) : revoked,
           });
           if (update.count !== 1) throw new VaultAccountConflictError();
         } else if (entry) {
           await transaction.platformAccount.create({
-            data: {
-              userId,
-              platform,
-              providerAccountId: accountIdFor(connection.id, entry.targetId),
-              encryptedAccessToken: '',
-              scopes: connection.scopes.join(' '),
-              ...data,
-            },
+            data: { userId, platform, ...connected(entry) },
           });
         }
       }
