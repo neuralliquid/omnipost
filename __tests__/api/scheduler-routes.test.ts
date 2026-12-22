@@ -500,6 +500,79 @@ describe('Scheduler API Routes', () => {
       expect(response.status).toBe(409);
     });
 
+    test('replays a standalone job saved for the same account', async () => {
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-1',
+      });
+      const saved = { ...sampleJob, platformId: 'tiktok', targetAccountId: 'open-id-1' };
+      mockSchedule.mockResolvedValueOnce({ job: saved, created: false });
+      const response = await POST(
+        createRequest('POST', {
+          type: 'standalone',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: {
+            text: 'Clip',
+            tiktok: {
+              privacyLevel: 'SELF_ONLY',
+              allowComment: false,
+              allowDuet: false,
+              allowStitch: false,
+              commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+              consented: true,
+            },
+          },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          idempotencyKey: 'standalone-tiktok-key',
+          expectedAccountId: 'open-id-1',
+        })
+      );
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ job: { id: saved.id } });
+    });
+
+    test('refuses a campaign job the scheduler returns for another account', async () => {
+      // The early replay lookup misses, then scheduling finds the job saved for the old account.
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-2',
+      });
+      mockScheduleCampaign.mockResolvedValueOnce({
+        job: { ...sampleJob, platformId: 'tiktok', targetAccountId: 'open-id-1' },
+        created: false,
+      });
+      const response = await POST(
+        createRequest('POST', {
+          type: 'campaign_post',
+          campaignId: 'campaign-1',
+          campaignVersion: 2,
+          contentHash: `sha256:${'a'.repeat(64)}`,
+          variantId: 'variant-1',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: {
+            text: 'Clip',
+            tiktok: {
+              privacyLevel: 'SELF_ONLY',
+              allowComment: false,
+              allowDuet: false,
+              allowStitch: false,
+              commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+              consented: true,
+            },
+          },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          idempotencyKey: 'campaign-post:campaign-1:variant-1:hash',
+          expectedAccountId: 'open-id-2',
+        })
+      );
+      expect(mockScheduleCampaign).toHaveBeenCalled();
+      expect(response.status).toBe(409);
+    });
+
     test('refuses an idempotent replay when the account changed', async () => {
       mockFindIdempotentReplay.mockResolvedValueOnce({
         job: { ...sampleJob, platformId: 'tiktok', targetAccountId: 'open-id-1' },
