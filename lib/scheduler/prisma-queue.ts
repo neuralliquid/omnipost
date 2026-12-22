@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient, SchedulerJob as StoredSchedulerJob } from '@prisma/client';
 import { z } from 'zod';
+import { tikTokPostSettingsSchema } from '@/lib/platforms/tiktok/post-settings';
 import { recordAnalyticsEvents } from '@/lib/analytics/repository';
 import type {
   ClaimedJobUpdate,
@@ -39,6 +40,7 @@ const contentSchema = z.object({
   hashtags: z.array(z.string()).optional(),
   mentions: z.array(z.string()).optional(),
   tiktokPrivacyLevel: z.string().optional(),
+  tiktok: tikTokPostSettingsSchema.optional(),
   isThread: z.boolean().optional(),
   threadParts: z
     .array(

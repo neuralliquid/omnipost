@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui';
 import { MediaUploader } from '@/components/media/MediaUploader';
 import { PendingNotice } from '@/components/setup/PendingNotice';
@@ -17,7 +17,17 @@ import {
   MEDIA_LIMITS,
   PLATFORM_LIMITS,
 } from '@/lib/campaigns/post-warnings';
+import {
+  EMPTY_TIKTOK_POST_DRAFT,
+  tikTokDraftProblem,
+  tikTokDraftToSettings,
+  tikTokMediaKind,
+  type TikTokCreatorSummary,
+  type TikTokPostDraft,
+} from '@/lib/platforms/tiktok/post-settings';
+import { buildTikTokCaption } from '@/lib/platforms/tiktok/caption';
 import type { SetupFeature } from '@/lib/setup/steps';
+import { TikTokPostSettings } from './TikTokPostSettings';
 import type { Campaign, CampaignContent, PlatformAdaptation } from '@/types/campaign';
 import styles from '@/styles/Campaign.module.css';
 
@@ -27,6 +37,9 @@ const SETUP_FEATURE_BY_PLATFORM: Record<string, SetupFeature> = {
   instagram: 'instagram',
   tiktok: 'tiktok',
 };
+
+/** The tracked-link placeholder, which approval replaces with the campaign's link. */
+const TRACKED_LINK_PREVIEW_TOKEN = '{{tracked_link}}';
 
 /** How long to wait for the page's background save to reach the server. */
 const SYNC_RETRY_DELAYS_MS = [0, 750, 1500, 3000, 5000];
@@ -92,6 +105,69 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return payload;
 }
 
+type TikTokCreatorState =
+  | { state: 'loading' }
+  | { state: 'ready'; creator: TikTokCreatorSummary; accountId: string; audited: boolean }
+  | { state: 'error'; message: string };
+
+/**
+ * Reads the connected TikTok account's posting options once for the whole review,
+ * shared by every TikTok post on it. `retry` reads them again.
+ */
+function useTikTokCreator(enabled: boolean): {
+  tiktok: TikTokCreatorState | null;
+  retry: () => void;
+} {
+  const [creatorState, setCreatorState] = useState<TikTokCreatorState | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    setCreatorState({ state: 'loading' });
+    void (async () => {
+      try {
+        const response = await fetch('/api/platforms/tiktok/creator-info', { cache: 'no-store' });
+        const payload = (await response.json().catch(() => null)) as
+          | ({
+              creator?: TikTokCreatorSummary;
+              accountId?: string;
+              audited?: boolean;
+            } & ApiErrorBody)
+          | null;
+        if (cancelled) return;
+        if (!response.ok || !payload?.creator || !payload.accountId) {
+          setCreatorState({
+            state: 'error',
+            message:
+              payload?.message ?? 'OmniPost couldn’t read your TikTok account. Try again later.',
+          });
+          return;
+        }
+        setCreatorState({
+          state: 'ready',
+          creator: payload.creator,
+          accountId: payload.accountId,
+          audited: payload.audited === true,
+        });
+      } catch {
+        if (!cancelled) {
+          setCreatorState({
+            state: 'error',
+            message: 'OmniPost couldn’t read your TikTok account. Try again later.',
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, attempt]);
+  return {
+    tiktok: enabled ? creatorState : null,
+    retry: () => setAttempt(value => value + 1),
+  };
+}
+
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
@@ -126,11 +202,15 @@ function AdaptationRow({
   content,
   adaptation,
   onUpdateAdaptation,
+  tiktokAccount,
+  onRetryTikTok,
 }: Readonly<{
   campaign: Campaign;
   content: CampaignContent;
   adaptation: PlatformAdaptation;
   onUpdateAdaptation: CampaignPostReviewProps['onUpdateAdaptation'];
+  tiktokAccount: TikTokCreatorState | null;
+  onRetryTikTok: () => void;
 }>) {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,6 +219,28 @@ function AdaptationRow({
   const warnings = adaptationWarnings(campaign, adaptation);
   const isLocked = adaptation.status === 'scheduled' || adaptation.status === 'published';
   const feature = SETUP_FEATURE_BY_PLATFORM[adaptation.platformId];
+  const isTikTok = adaptation.platformId === 'tiktok';
+  const tiktok = isTikTok && !isLocked ? tiktokAccount : null;
+  const [tiktokDraft, setTikTokDraft] = useState<TikTokPostDraft>(EMPTY_TIKTOK_POST_DRAFT);
+  // Keyed by the video it was read from, so a new upload is measured again.
+  const [videoDuration, setVideoDuration] = useState<{ url: string; seconds: number | null }>();
+  const mediaKind = tikTokMediaKind(adaptation.mediaUrls);
+  const videoDurationSec =
+    mediaKind === 'video' && videoDuration && videoDuration.url === adaptation.mediaUrls?.[0]
+      ? videoDuration.seconds
+      : undefined;
+  const tiktokProblem = !isTikTok
+    ? null
+    : tiktok?.state === 'ready'
+      ? tikTokDraftProblem(tiktokDraft, {
+          creator: tiktok.creator,
+          audited: tiktok.audited,
+          mediaKind,
+          videoDurationSec,
+        })
+      : tiktok?.state === 'error'
+        ? tiktok.message
+        : 'Loading your TikTok account…';
 
   const update = (updates: Partial<PlatformAdaptation>) => {
     setError(null);
@@ -161,6 +263,14 @@ function AdaptationRow({
       setError('Fix the points above before scheduling.');
       return;
     }
+    if (tiktokProblem) {
+      setError(tiktokProblem);
+      return;
+    }
+    const tiktokSettings =
+      isTikTok && tiktok?.state === 'ready'
+        ? tikTokDraftToSettings(tiktokDraft, { creator: tiktok.creator, mediaKind })
+        : undefined;
     setIsBusy(true);
     try {
       const envelope = await loadSavedVersion(campaign.id, content, adaptation);
@@ -184,10 +294,12 @@ function AdaptationRow({
           text: adaptation.content,
           ...(adaptation.mediaUrls?.length ? { mediaUrls: adaptation.mediaUrls } : {}),
           ...(adaptation.hashtags?.length ? { hashtags: adaptation.hashtags } : {}),
+          ...(tiktokSettings ? { tiktok: tiktokSettings } : {}),
         },
         scheduledTime: adaptation.scheduledTime,
         timezone: campaign.schedule.timezone,
         idempotencyKey: `campaign-post:${campaign.id}:${adaptation.variantId}:${contentHash}`,
+        ...(isTikTok && tiktok?.state === 'ready' ? { expectedAccountId: tiktok.accountId } : {}),
       });
       onUpdateAdaptation(content.id, adaptation.platformId, { status: 'scheduled' });
       setNotice('Approved and scheduled.');
@@ -236,6 +348,35 @@ function AdaptationRow({
         disabled={isLocked || isBusy}
         onChange={event => update({ scheduledTime: fromLocalInputValue(event.target.value) })}
       />
+      {isTikTok && !isLocked && tiktok?.state === 'ready' ? (
+        <TikTokPostSettings
+          id={`${id}-tiktok`}
+          creator={tiktok.creator}
+          audited={tiktok.audited}
+          draft={tiktokDraft}
+          onChange={draft => {
+            setError(null);
+            setTikTokDraft(draft);
+          }}
+          mediaKind={mediaKind}
+          mediaUrls={adaptation.mediaUrls ?? []}
+          caption={buildTikTokCaption({
+            // OmniPost puts the campaign's tracked link here when the post is approved.
+            text: adaptation.content.split(TRACKED_LINK_PREVIEW_TOKEN).join('[your tracked link]'),
+            hashtags: adaptation.hashtags,
+          })}
+          disabled={isBusy}
+          onVideoDuration={(url, seconds) => setVideoDuration({ url, seconds })}
+        />
+      ) : null}
+      {isTikTok && !isLocked && tiktok?.state === 'error' ? (
+        <span className={styles.inputError} role="alert">
+          {tiktok.message}{' '}
+          <Button variant="secondary" size="sm" onClick={onRetryTikTok}>
+            Try again
+          </Button>
+        </span>
+      ) : null}
       {warnings.map(warning => (
         <span key={warning} className={styles.inputError}>
           {warning}
@@ -249,9 +390,17 @@ function AdaptationRow({
       {notice ? <span role="status">{notice}</span> : null}
       {isLocked ? null : (
         <div className={styles.formActions}>
-          <Button variant="primary" onClick={() => void approveAndSchedule()} loading={isBusy}>
-            Approve and schedule
-          </Button>
+          <span title={tiktokProblem ?? undefined}>
+            <Button
+              variant="primary"
+              onClick={() => void approveAndSchedule()}
+              loading={isBusy}
+              disabled={Boolean(tiktokProblem)}
+            >
+              Approve and schedule
+            </Button>
+          </span>
+          {tiktokProblem && tiktok?.state === 'ready' ? <span>{tiktokProblem}</span> : null}
         </div>
       )}
     </div>
@@ -261,6 +410,15 @@ function AdaptationRow({
 /** Lists every platform post in the campaign with its review and scheduling controls. */
 export function CampaignPostReview({ campaign, onUpdateAdaptation }: CampaignPostReviewProps) {
   const itemsWithPosts = campaign.contentItems.filter(item => item.adaptations.length > 0);
+  const needsTikTok = itemsWithPosts.some(item =>
+    item.adaptations.some(
+      adaptation =>
+        adaptation.platformId === 'tiktok' &&
+        adaptation.status !== 'scheduled' &&
+        adaptation.status !== 'published'
+    )
+  );
+  const { tiktok, retry } = useTikTokCreator(needsTikTok);
   if (itemsWithPosts.length === 0) return null;
 
   return (
@@ -280,6 +438,8 @@ export function CampaignPostReview({ campaign, onUpdateAdaptation }: CampaignPos
               content={item}
               adaptation={adaptation}
               onUpdateAdaptation={onUpdateAdaptation}
+              tiktokAccount={tiktok}
+              onRetryTikTok={retry}
             />
           ))}
         </div>

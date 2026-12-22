@@ -51,7 +51,7 @@ const mockGetPublishReadiness = jest.fn<
     userId: string,
     platformSlug: string
   ) => Promise<
-    | { canPublish: true; platform: 'twitter' }
+    | { canPublish: true; platform: string; accountId?: string }
     | {
         canPublish: false;
         platform: string;
@@ -320,6 +320,184 @@ describe('Scheduler API Routes', () => {
           variantId: 'variant-1',
         })
       );
+    });
+
+    test('keeps the TikTok post settings with the approved campaign content', async () => {
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-1',
+      });
+      const contentHash = `sha256:${'a'.repeat(64)}`;
+      const tiktok = {
+        privacyLevel: 'SELF_ONLY',
+        allowComment: true,
+        allowDuet: false,
+        allowStitch: false,
+        commercialContent: { enabled: true, yourBrand: true, brandedContent: false },
+        consented: true,
+      };
+      const response = await POST(
+        createRequest('POST', {
+          type: 'campaign_post',
+          campaignId: 'campaign-1',
+          campaignVersion: 2,
+          contentHash,
+          variantId: 'variant-1',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: { text: 'Request text', tiktok },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          expectedAccountId: 'open-id-1',
+        })
+      );
+
+      expect(response.status).toBe(201);
+      expect(mockScheduleCampaign).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: { text: 'Approved campaign post', hashtags: ['approved'], tiktok },
+        }),
+        expect.anything()
+      );
+    });
+
+    test('refuses a TikTok post when the connected account changed', async () => {
+      mockGetPublishReadiness.mockResolvedValueOnce({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-2',
+      });
+      const response = await POST(
+        createRequest('POST', {
+          type: 'standalone',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: {
+            text: 'Clip',
+            tiktok: {
+              privacyLevel: 'SELF_ONLY',
+              allowComment: false,
+              allowDuet: false,
+              allowStitch: false,
+              commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+              consented: true,
+            },
+          },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          expectedAccountId: 'open-id-1',
+        })
+      );
+      const data = await response.json();
+
+      expect(response.status).toBe(409);
+      expect(data.message).toContain('connected account changed');
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    test('refuses a TikTok post without the post settings', async () => {
+      const response = await POST(
+        createRequest('POST', {
+          type: 'standalone',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: { text: 'Clip' },
+          scheduledTime: '2026-04-01T12:00:00Z',
+        })
+      );
+      const data = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(data)).toContain('Choose who can see the TikTok post');
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    test('refuses TikTok settings without the declaration or with branded private posts', async () => {
+      mockGetPublishReadiness.mockResolvedValue({
+        canPublish: true,
+        platform: 'tiktok',
+        accountId: 'open-id-1',
+      });
+      const valid = {
+        privacyLevel: 'SELF_ONLY',
+        allowComment: false,
+        allowDuet: false,
+        allowStitch: false,
+        commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+        consented: true,
+      };
+      const post = (tiktok: Record<string, unknown>) =>
+        POST(
+          createRequest('POST', {
+            type: 'standalone',
+            contentId: 'content-1',
+            platformId: 'tiktok',
+            content: { text: 'Clip', tiktok },
+            scheduledTime: '2026-04-01T12:00:00Z',
+            expectedAccountId: 'open-id-1',
+          })
+        );
+
+      // The same request with valid settings is accepted, so each refusal below is the settings'.
+      expect((await post(valid)).status).toBe(201);
+      mockSchedule.mockClear();
+
+      const { consented: _consented, ...withoutConsent } = valid;
+      for (const [tiktok, message] of [
+        [withoutConsent, /expected true/i],
+        [
+          {
+            ...valid,
+            commercialContent: { enabled: true, yourBrand: false, brandedContent: true },
+          },
+          /Branded content can’t be private/,
+        ],
+        [
+          {
+            ...valid,
+            commercialContent: { enabled: true, yourBrand: false, brandedContent: false },
+          },
+          /promotes your own brand, a third party, or both/,
+        ],
+      ] as const) {
+        const response = await post(tiktok);
+        expect(response.status).toBe(400);
+        expect(JSON.stringify(await response.json())).toMatch(message);
+      }
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    test('refuses an idempotent replay when the account changed', async () => {
+      mockFindIdempotentReplay.mockResolvedValueOnce({
+        job: { ...sampleJob, platformId: 'tiktok', targetAccountId: 'open-id-1' },
+        created: false,
+      });
+      const response = await POST(
+        createRequest('POST', {
+          type: 'campaign_post',
+          campaignId: 'campaign-1',
+          campaignVersion: 2,
+          contentHash: `sha256:${'a'.repeat(64)}`,
+          variantId: 'variant-1',
+          contentId: 'content-1',
+          platformId: 'tiktok',
+          content: {
+            text: 'Clip',
+            tiktok: {
+              privacyLevel: 'SELF_ONLY',
+              allowComment: false,
+              allowDuet: false,
+              allowStitch: false,
+              commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+              consented: true,
+            },
+          },
+          scheduledTime: '2026-04-01T12:00:00Z',
+          idempotencyKey: 'campaign-post:campaign-1:variant-1:hash',
+          expectedAccountId: 'open-id-2',
+        })
+      );
+      expect(response.status).toBe(409);
+      expect(mockScheduleCampaign).not.toHaveBeenCalled();
     });
 
     test('replays an idempotent campaign request without duplicating its audit attempt', async () => {

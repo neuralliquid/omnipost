@@ -502,7 +502,7 @@ export class TikTokAdapter extends BasePlatformAdapter {
   ): Promise<PlatformPublishResult> {
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('TikTok account owner is required');
-      return this.publishPost(context.userId, content);
+      return this.publishPost(context.userId, content, {}, context.targetAccountId);
     }
     return this.simulatePublish(content, 'TikTok');
   }

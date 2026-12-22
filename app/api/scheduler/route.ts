@@ -16,6 +16,8 @@ import { sanitizeText, validateAndSanitize } from '@/app/api/_utils/sanitize';
 import { getPublishReadiness } from '@/lib/platforms/readiness';
 import { assertApprovedForQueue } from '@/lib/campaigns/repository';
 import { campaignErrorResponse } from '@/app/api/campaigns/_errors';
+import { tikTokPostSettingsSchema } from '@/lib/platforms/tiktok/post-settings';
+import { TIKTOK_PLATFORM_ID } from '@/lib/platforms/tiktok/config';
 
 // ── Zod Schemas ──────────────────────────────────────────────────────────
 
@@ -59,6 +61,8 @@ const jobContentSchema = z.object({
       })
     )
     .optional(),
+  /** What the person chose on the TikTok post screen; required for TikTok posts. */
+  tiktok: tikTokPostSettingsSchema.optional(),
 });
 
 const createJobSchema = z
@@ -80,8 +84,24 @@ const createJobSchema = z
     timezone: z.string().optional(),
     maxAttempts: z.number().int().min(1).max(20).optional(),
     idempotencyKey: z.string().min(8).max(200).optional(),
+    /** The platform account the person saw when scheduling; the job is refused if it changed. */
+    expectedAccountId: z.string().min(1).max(200).optional(),
   })
   .superRefine((value, context) => {
+    if (value.platformId === TIKTOK_PLATFORM_ID && !value.content.tiktok) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content', 'tiktok'],
+        message: 'Choose who can see the TikTok post and confirm the TikTok declaration first',
+      });
+    }
+    if (value.platformId === TIKTOK_PLATFORM_ID && !value.expectedAccountId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expectedAccountId'],
+        message: 'Reload the page so OmniPost can show which TikTok account the post goes to',
+      });
+    }
     if (value.type !== 'campaign_post') return;
     for (const field of ['campaignId', 'campaignVersion', 'contentHash', 'variantId'] as const) {
       if (value[field] === undefined) {
@@ -200,6 +220,15 @@ export const POST = withRateLimit(
       try {
         const replay = await scheduler.findIdempotentReplay(requestScheduleInput);
         if (replay) {
+          if (
+            data.expectedAccountId &&
+            replay.job.targetAccountId &&
+            replay.job.targetAccountId !== data.expectedAccountId
+          ) {
+            return Errors.conflict(
+              'This post was already scheduled for a different account. Reload the page to see which account is connected.'
+            );
+          }
           return NextResponse.json({ job: replay.job }, { status: 200 });
         }
       } catch (error) {
@@ -213,6 +242,11 @@ export const POST = withRateLimit(
     const readiness = await getPublishReadiness(currentUserId, data.platformId);
     if (!readiness.canPublish) {
       return Errors.badRequest(readiness.message);
+    }
+    if (data.expectedAccountId && readiness.accountId !== data.expectedAccountId) {
+      return Errors.conflict(
+        'The connected account changed since this page loaded. Reload the page to see which account the post will go to.'
+      );
     }
 
     let approvalBinding: Awaited<ReturnType<typeof assertApprovedForQueue>> | undefined;
@@ -245,7 +279,14 @@ export const POST = withRateLimit(
         targetAccountId: readiness.accountId,
         campaignVersionId: approvalBinding?.versionId,
         approvedContentHash: approvalBinding?.contentHash,
-        content: approvalBinding?.content ?? data.content,
+        // The approved version carries the post's words and media; the TikTok
+        // choices are made on the post screen at scheduling time, so they ride along.
+        content: approvalBinding
+          ? {
+              ...approvalBinding.content,
+              ...(data.content.tiktok ? { tiktok: data.content.tiktok } : {}),
+            }
+          : data.content,
       };
       scheduled = approvalBinding
         ? await scheduler.scheduleCampaignWithAudit(scheduleInput, {

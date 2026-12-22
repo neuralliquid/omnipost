@@ -12,8 +12,10 @@ import {
   buildTikTokCaption,
   chooseTikTokPrivacyLevel,
   classifyTikTokMedia,
+  fetchTikTokCreatorSummary,
   publishTikTokPost,
 } from '../../lib/platforms/tiktok/publish';
+import type { TikTokPostSettings } from '../../lib/platforms/tiktok/post-settings';
 import { PlatformHttpError, PublishUnconfirmedError } from '../../lib/scheduler/errors';
 
 const mockFindUnique = jest.fn<(args: unknown) => Promise<unknown>>();
@@ -412,6 +414,104 @@ describe('TikTok publishing', () => {
     });
   });
 
+  test('sends exactly what the person chose on the post screen', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        creatorInfo(['PUBLIC_TO_EVERYONE', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], {
+          stitch_disabled: true,
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ data: { publish_id: 'v_pub_url~2' }, error: ok }))
+      .mockResolvedValueOnce(jsonResponse({ data: { status: 'PUBLISH_COMPLETE' }, error: ok }));
+    const tiktok: TikTokPostSettings = {
+      privacyLevel: 'FOLLOWER_OF_CREATOR',
+      allowComment: true,
+      allowDuet: true,
+      allowStitch: true,
+      commercialContent: { enabled: true, yourBrand: true, brandedContent: true },
+      consented: true,
+    };
+
+    const outcome = await publishTikTokPost(
+      'token',
+      { text: 'Launch clip', mediaUrls: ['https://cdn.example/clip.mp4'], tiktok },
+      { audited: true, fetch: fetchMock, sleep: noSleep }
+    );
+
+    expect(requestBody(1)).toMatchObject({
+      post_info: {
+        privacy_level: 'FOLLOWER_OF_CREATOR',
+        disable_comment: false,
+        // The account turned Duet and Stitch off, so they stay off whatever was ticked.
+        disable_duet: true,
+        disable_stitch: true,
+        brand_content_toggle: true,
+        brand_organic_toggle: true,
+      },
+    });
+    expect(outcome.privacy).toBe('FOLLOWER_OF_CREATOR');
+  });
+
+  test('refuses a chosen privacy level the app or the account cannot use', async () => {
+    const tiktok: TikTokPostSettings = {
+      privacyLevel: 'PUBLIC_TO_EVERYONE',
+      allowComment: false,
+      allowDuet: false,
+      allowStitch: false,
+      commercialContent: { enabled: false, yourBrand: false, brandedContent: false },
+      consented: true,
+    };
+    const content = { text: 'Clip', mediaUrls: ['https://cdn.example/clip.mp4'], tiktok };
+
+    fetchMock.mockResolvedValueOnce(creatorInfo(['PUBLIC_TO_EVERYONE', 'SELF_ONLY']));
+    await expect(
+      publishTikTokPost('token', content, { audited: false, fetch: fetchMock, sleep: noSleep })
+    ).rejects.toMatchObject({ code: 'privacy_level_unavailable' });
+
+    fetchMock.mockResolvedValueOnce(creatorInfo(['SELF_ONLY']));
+    await expect(
+      publishTikTokPost('token', content, { audited: true, fetch: fetchMock, sleep: noSleep })
+    ).rejects.toMatchObject({ code: 'privacy_level_unavailable' });
+
+    // An empty list offers nothing, so a saved choice is refused there too.
+    fetchMock.mockResolvedValueOnce(creatorInfo([]));
+    await expect(
+      publishTikTokPost(
+        'token',
+        { ...content, tiktok: { ...tiktok, privacyLevel: 'SELF_ONLY' } },
+        { audited: true, fetch: fetchMock, sleep: noSleep }
+      )
+    ).rejects.toMatchObject({ code: 'privacy_level_unavailable' });
+
+    // Nothing was sent to TikTok beyond the creator info reads.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  test('reads the creator summary for the post screen', async () => {
+    fetchMock.mockResolvedValueOnce(
+      creatorInfo(['PUBLIC_TO_EVERYONE', 'SELF_ONLY', 'UNKNOWN_LEVEL'])
+    );
+    await expect(fetchTikTokCreatorSummary('token', fetchMock)).resolves.toEqual({
+      nickname: 'Example',
+      username: 'example_creator',
+      privacyLevelOptions: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
+      commentDisabled: false,
+      duetDisabled: true,
+      stitchDisabled: false,
+      maxVideoPostDurationSec: 300,
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: {},
+        error: { code: 'spam_risk_too_many_posts', message: 'Too many posts', log_id: 'l' },
+      })
+    );
+    await expect(fetchTikTokCreatorSummary('token', fetchMock)).rejects.toBeInstanceOf(
+      TikTokRequestError
+    );
+  });
+
   test('publishes photos as a private post from an unaudited app', async () => {
     fetchMock
       .mockResolvedValueOnce(creatorInfo(['PUBLIC_TO_EVERYONE', 'SELF_ONLY']))
@@ -574,6 +674,35 @@ describe('TikTok publisher', () => {
     });
     expect(String(result.notice)).toContain('private');
     expect(publisher.TIKTOK_MAX_LENGTH).toBe(2200);
+  });
+
+  test('posts only when the token belongs to the account the job was scheduled for', async () => {
+    const publish = jest.fn<typeof publishTikTokPost>(async () => ({
+      platformPostId: 'v_pub_url~1',
+      publishId: 'v_pub_url~1',
+      privacy: 'SELF_ONLY',
+      mediaType: 'VIDEO',
+      status: 'PUBLISH_COMPLETE',
+      url: 'https://www.tiktok.com/',
+    }));
+    const getIdentity = jest.fn(async () => ({ id: 'open-id-2', name: 'Someone else' }));
+    const failure = publisher.publishToTikTok(
+      'user-1',
+      content,
+      { getAccessToken: async () => 'token', getIdentity, publish, isAudited: () => false },
+      'open-id-1'
+    );
+    await expect(failure).rejects.toMatchObject({ response: { status: 409 } });
+    expect(publish).not.toHaveBeenCalled();
+
+    getIdentity.mockResolvedValueOnce({ id: 'open-id-1', name: 'Yolandi' });
+    await publisher.publishToTikTok(
+      'user-1',
+      content,
+      { getAccessToken: async () => 'token', getIdentity, publish, isAudited: () => false },
+      'open-id-1'
+    );
+    expect(publish).toHaveBeenCalledTimes(1);
   });
 
   test.each([
