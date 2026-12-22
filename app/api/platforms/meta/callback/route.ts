@@ -13,6 +13,7 @@ import {
   getMetaOAuthConfig,
   META_CALLBACK_PATH,
   META_OAUTH_FLOW_COOKIE,
+  MetaRequestError,
 } from '@/lib/platforms/meta/oauth';
 import { chooseMetaPage, saveMetaAccounts } from '@/lib/platforms/meta/repository';
 
@@ -32,12 +33,32 @@ type MetaConnectionOutcome =
   | 'no_page'
   | 'permissions'
   | 'invalid'
+  | 'dialog_failed'
+  | 'token_failed'
+  | 'pages_failed'
+  | 'save_failed'
   | 'error';
 
-function settingsRedirect(outcome: MetaConnectionOutcome) {
+/** The step a failed callback stopped at, so the person sees which part went wrong. */
+type MetaCallbackStep = 'token' | 'pages' | 'save';
+
+const STEP_OUTCOMES: Record<MetaCallbackStep, MetaConnectionOutcome> = {
+  token: 'token_failed',
+  pages: 'pages_failed',
+  save: 'save_failed',
+};
+
+/** Meta's numeric error code, when there is one; never Meta's message, which can echo input. */
+function metaErrorCode(value: unknown): string | null {
+  const code = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
+  return /^\d{1,6}$/.test(code) ? code : null;
+}
+
+function settingsRedirect(outcome: MetaConnectionOutcome, code?: string | null) {
   const publicOrigin = new URL(getMetaOAuthConfig().redirectUri).origin;
   const url = new URL('/settings/platforms', publicOrigin);
   url.searchParams.set('metaConnection', outcome);
+  if (code) url.searchParams.set('metaCode', code);
   return NextResponse.redirect(url);
 }
 
@@ -76,8 +97,10 @@ export const GET = withRateLimit(
           errorCode: url.searchParams.get('error_code')?.slice(0, 20),
         });
       }
+      if (!stateIsValid) return clearFlowCookie(settingsRedirect('invalid'));
+      if (userDenied) return clearFlowCookie(settingsRedirect('denied'));
       return clearFlowCookie(
-        settingsRedirect(!stateIsValid ? 'invalid' : userDenied ? 'denied' : 'error')
+        settingsRedirect('dialog_failed', metaErrorCode(url.searchParams.get('error_code')))
       );
     }
 
@@ -93,9 +116,12 @@ export const GET = withRateLimit(
       return clearFlowCookie(settingsRedirect('invalid'));
     }
 
+    let step: MetaCallbackStep = 'token';
     try {
       const shortLived = await exchangeMetaAuthorizationCode(parsed.data.code);
       const longLived = await exchangeMetaLongLivedToken(shortLived.access_token);
+
+      step = 'pages';
       const granted = await fetchMetaGrantedPermissions(longLived.access_token);
       const missing = REQUIRED_PAGE_PERMISSIONS.filter(permission => !granted.includes(permission));
       if (missing.length > 0) {
@@ -109,6 +135,7 @@ export const GET = withRateLimit(
       const canPublishToInstagram = REQUIRED_INSTAGRAM_PERMISSIONS.every(permission =>
         granted.includes(permission)
       );
+      step = 'save';
       await saveMetaAccounts(
         flow.userId,
         page,
@@ -119,10 +146,14 @@ export const GET = withRateLimit(
     } catch (error) {
       // The user token is not stored, and revoking it would also end any Page token
       // already saved from an earlier connection, so a failed callback leaves it to expire.
+      const code = error instanceof MetaRequestError ? metaErrorCode(error.code) : null;
       console.error('[Meta OAuth] Callback failed', {
+        step,
+        status: error instanceof MetaRequestError ? error.status : undefined,
+        code,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-      return clearFlowCookie(settingsRedirect('error'));
+      return clearFlowCookie(settingsRedirect(STEP_OUTCOMES[step], code));
     }
   }),
   '/api/platforms/meta/callback',

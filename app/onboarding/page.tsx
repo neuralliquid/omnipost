@@ -314,11 +314,11 @@ export default function OnboardingPage() {
   useEffect(() => {
     const params = new URLSearchParams(globalThis.location?.search ?? '');
     let handled = false;
-    for (const { label, outcomeParam } of OUTCOME_TARGETS) {
+    for (const { label, outcomeParam, codeParam } of OUTCOME_TARGETS) {
       const outcome = params.get(outcomeParam);
       if (!outcome) continue;
       handled = true;
-      const message = outcomeErrorMessage(outcome, label);
+      const message = outcomeErrorMessage(outcome, label, codeParam ? params.get(codeParam) : null);
       if (message) setConnectError(message);
     }
     if (handled) router.replace('/onboarding');
