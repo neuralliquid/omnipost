@@ -124,6 +124,20 @@ function isIdempotencyConflict(error: unknown): boolean {
   );
 }
 
+/**
+ * Whether a replayed job was scheduled for another account than the one the
+ * caller saw. The idempotency fingerprint leaves the account out, so a retry
+ * after a reconnect would otherwise get the old account's job back as success.
+ */
+function isReplayForAnotherAccount(
+  job: { targetAccountId?: string },
+  expectedAccountId: string | undefined
+): boolean {
+  return Boolean(
+    expectedAccountId && job.targetAccountId && job.targetAccountId !== expectedAccountId
+  );
+}
+
 // ── Route Handlers ───────────────────────────────────────────────────────
 
 /**
@@ -220,11 +234,7 @@ export const POST = withRateLimit(
       try {
         const replay = await scheduler.findIdempotentReplay(requestScheduleInput);
         if (replay) {
-          if (
-            data.expectedAccountId &&
-            replay.job.targetAccountId &&
-            replay.job.targetAccountId !== data.expectedAccountId
-          ) {
+          if (isReplayForAnotherAccount(replay.job, data.expectedAccountId)) {
             return Errors.conflict(
               'This post was already scheduled for a different account. Reload the page to see which account is connected.'
             );
@@ -304,6 +314,12 @@ export const POST = withRateLimit(
         return Errors.conflict('Idempotency key already identifies another scheduler request');
       }
       throw error;
+    }
+
+    if (!scheduled.created && isReplayForAnotherAccount(scheduled.job, data.expectedAccountId)) {
+      return Errors.conflict(
+        'This post was already scheduled for a different account. Reload the page to see which account is connected.'
+      );
     }
 
     return NextResponse.json({ job: scheduled.job }, { status: scheduled.created ? 201 : 200 });
