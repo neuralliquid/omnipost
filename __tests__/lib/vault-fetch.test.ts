@@ -1,26 +1,20 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { PlatformHttpError, PublishUnconfirmedError } from '../../lib/scheduler/errors';
-import type { VaultCall, VaultCallResult } from '../../lib/vault/client';
 
-const mockCall =
-  jest.fn<(userId: string, connectionId: string, call: VaultCall) => Promise<VaultCallResult>>();
-
-jest.mock('../../lib/vault/client', () => {
-  const actual = jest.requireActual('../../lib/vault/client') as Record<string, unknown>;
-  return {
-    ...actual,
-    callVaultConnection: (userId: string, connectionId: string, call: VaultCall) =>
-      mockCall(userId, connectionId, call),
-  };
-});
-
-import { VaultRequestError, VaultUnreachableError } from '../../lib/vault/client';
+import {
+  type VaultCall,
+  type VaultCallResult,
+  VaultRequestError,
+  VaultUnreachableError,
+} from '../../lib/vault/client';
 import { createVaultFetch, type VaultRoute } from '../../lib/vault/fetch';
 import { publishFacebookPagePost, publishInstagramMedia } from '../../lib/platforms/meta/publish';
 import { publishLinkedInMemberPost } from '../../lib/platforms/linkedin/posts';
 import { publishTikTokPost } from '../../lib/platforms/tiktok/publish';
 import { VAULT_HELD_ACCOUNT, VAULT_HELD_TOKEN } from '../../lib/vault/held-token';
 
+const mockCall =
+  jest.fn<(userId: string, connectionId: string, call: VaultCall) => Promise<VaultCallResult>>();
 const PAGE_TARGET = '11111111-1111-4111-8111-111111111111';
 const route = (extra: Partial<VaultRoute> = {}): VaultRoute => ({
   userId: 'user-1',
@@ -34,6 +28,10 @@ const answer = (body: unknown, status = 200, headers: Record<string, string> = {
   headers,
 });
 const metaAccount = { accessToken: VAULT_HELD_TOKEN, accountId: VAULT_HELD_ACCOUNT };
+
+function vaultFetch(target: VaultRoute): typeof fetch {
+  return createVaultFetch(target, mockCall);
+}
 
 function tweet(fetchImpl: typeof fetch) {
   return fetchImpl('https://api.x.com/2/tweets', {
@@ -51,7 +49,7 @@ describe('publishing through phoenix-vault', () => {
   test('an X post becomes the named operation and keeps the platform answer', async () => {
     mockCall.mockResolvedValueOnce(answer({ data: { id: '42' } }, 201));
 
-    const response = await tweet(createVaultFetch(route()));
+    const response = await tweet(vaultFetch(route()));
 
     expect(mockCall).toHaveBeenCalledWith('user-1', 'connection-1', {
       operation: 'x.tweets.create',
@@ -68,7 +66,7 @@ describe('publishing through phoenix-vault', () => {
       metaAccount,
       { text: 'Hello Page' },
       {
-        fetchImpl: createVaultFetch(
+        fetchImpl: vaultFetch(
           route({ label: 'Facebook', targetId: PAGE_TARGET, targetKind: 'facebook_page' })
         ),
       }
@@ -93,7 +91,7 @@ describe('publishing through phoenix-vault', () => {
       metaAccount,
       { text: 'Photo', mediaUrls: ['https://omnipost.example/media/a.jpg'] },
       {
-        fetchImpl: createVaultFetch(
+        fetchImpl: vaultFetch(
           route({ label: 'Instagram', targetId: PAGE_TARGET, targetKind: 'instagram_account' })
         ),
       }
@@ -119,7 +117,7 @@ describe('publishing through phoenix-vault', () => {
       accessToken: VAULT_HELD_TOKEN,
       memberId: VAULT_HELD_ACCOUNT,
       text: 'Hello',
-      fetchImpl: createVaultFetch(route({ label: 'LinkedIn' })),
+      fetchImpl: vaultFetch(route({ label: 'LinkedIn' })),
     });
 
     expect(mockCall.mock.calls[0][2].operation).toBe('linkedin.posts.create');
@@ -151,7 +149,7 @@ describe('publishing through phoenix-vault', () => {
       { text: 'Photo', mediaUrls: ['https://omnipost.example/media/a.jpg'] },
       {
         audited: true,
-        fetch: createVaultFetch(route({ label: 'TikTok' })),
+        fetch: vaultFetch(route({ label: 'TikTok' })),
         sleep: async () => undefined,
       }
     );
@@ -170,19 +168,19 @@ describe('publishing through phoenix-vault', () => {
     ['an error inside the vault', new VaultRequestError(500, 'internal_error')],
   ])('%s after a post was sent is never retried', async (_name, error) => {
     mockCall.mockRejectedValueOnce(error);
-    await expect(tweet(createVaultFetch(route()))).rejects.toBeInstanceOf(PublishUnconfirmedError);
+    await expect(tweet(vaultFetch(route()))).rejects.toBeInstanceOf(PublishUnconfirmedError);
   });
 
   test('a vault that was never reached can be tried again', async () => {
     mockCall.mockRejectedValueOnce(new VaultUnreachableError(false));
-    await expect(tweet(createVaultFetch(route()))).rejects.toMatchObject({
+    await expect(tweet(vaultFetch(route()))).rejects.toMatchObject({
       response: { status: 503 },
     });
   });
 
   test('a connection that needs a new login asks for a reconnect', async () => {
     mockCall.mockRejectedValueOnce(new VaultRequestError(409, 'connection_not_active'));
-    const failure = tweet(createVaultFetch(route()));
+    const failure = tweet(vaultFetch(route()));
     await expect(failure).rejects.toBeInstanceOf(PlatformHttpError);
     await expect(failure).rejects.toMatchObject({ response: { status: 401 } });
   });
@@ -193,9 +191,9 @@ describe('publishing through phoenix-vault', () => {
     ['DELETE', 'https://graph.facebook.com/v24.0/123'],
     ['POST', 'https://evil.example/2/tweets'],
   ])('%s %s has no operation and is never sent', async (method, url) => {
-    await expect(
-      createVaultFetch(route({ targetId: PAGE_TARGET }))(url, { method })
-    ).rejects.toThrow('no operation');
+    await expect(vaultFetch(route({ targetId: PAGE_TARGET }))(url, { method })).rejects.toThrow(
+      'no operation'
+    );
     expect(mockCall).not.toHaveBeenCalled();
   });
 });

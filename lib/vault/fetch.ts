@@ -140,7 +140,10 @@ function toResponse(result: VaultCallResult): Response {
   });
 }
 
-export function createVaultFetch(route: VaultRoute): typeof fetch {
+export function createVaultFetch(
+  route: VaultRoute,
+  callVault: typeof callVaultConnection = callVaultConnection
+): typeof fetch {
   // The caller's abort signal is left out on purpose. It is set for a direct
   // platform call; the vault has its own limits, and giving up early on a post
   // that did go out would lose the answer.
@@ -148,7 +151,7 @@ export function createVaultFetch(route: VaultRoute): typeof fetch {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const call = vaultCallFor((init?.method ?? 'GET').toUpperCase(), url, init?.body, route);
     try {
-      return toResponse(await callVaultConnection(route.userId, route.connectionId, call));
+      return toResponse(await callVault(route.userId, route.connectionId, call));
     } catch (error) {
       throw failure(error, call, route.label);
     }
