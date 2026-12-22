@@ -126,15 +126,17 @@ export function PlatformSettingsPage() {
     if (outcomeHandled.current) return;
     let handled = false;
     const outcomes = new URLSearchParams();
-    for (const { label, outcomeParam } of OUTCOME_TARGETS) {
+    for (const { label, outcomeParam, codeParam } of OUTCOME_TARGETS) {
       const outcome = searchParams.get(outcomeParam);
       if (!outcome) continue;
       handled = true;
       outcomes.set(outcomeParam, outcome);
+      const code = codeParam ? searchParams.get(codeParam) : null;
+      if (codeParam && code) outcomes.set(codeParam, code);
       if (outcome === 'success' || outcome === 'connected') {
         track('platform_connected', { platformName: label });
       } else {
-        const message = outcomeErrorMessage(outcome, label);
+        const message = outcomeErrorMessage(outcome, label, code);
         if (message) setOperationError(message);
       }
     }
