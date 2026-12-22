@@ -328,6 +328,12 @@ function AdaptationRow({
         disabled={isLocked || isBusy}
         onChange={event => update({ content: event.target.value })}
       />
+      {adaptation.hashtags?.length ? (
+        <p>
+          Hashtags added after the text when it posts, where they fit:{' '}
+          {adaptation.hashtags.map(tag => (tag.startsWith('#') ? tag : `#${tag}`)).join(' ')}
+        </p>
+      ) : null}
       {isLocked ? null : (
         <MediaUploader
           value={adaptation.mediaUrls ?? []}
