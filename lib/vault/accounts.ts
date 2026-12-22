@@ -283,10 +283,14 @@ export async function disconnectVaultAccounts(
   if (!getVaultConfig()) throw new VaultUnreachableError(false);
 
   // A Connect that started earlier must not finish while the vault is ending this.
-  await client.platformAccount.updateMany({
-    where: { id: { in: held.map(row => row.id) } },
-    data: { updatedAt: new Date() },
-  });
+  // One that finished since the rows were read is newer, so it is left alone.
+  for (const row of held) {
+    const claim = await client.platformAccount.updateMany({
+      where: { id: row.id, updatedAt: row.updatedAt },
+      data: { updatedAt: new Date() },
+    });
+    if (claim.count !== 1) return false;
+  }
   const ids = new Set(held.flatMap(row => row.vaultConnectionId ?? []));
   const leftovers = await leftoverConnections(userId, provider, ids);
   let cleared = 0;

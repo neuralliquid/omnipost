@@ -157,6 +157,18 @@ describe('stored vault accounts', () => {
     });
   });
 
+  test('a disconnect leaves an account that was reconnected since it was read', async () => {
+    const stored = row();
+    mockFindMany.mockResolvedValue([stored]);
+    mockUpdateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(accounts.disconnectVaultAccounts('user-1', 'linkedin')).resolves.toBe(false);
+    expect(mockUpdateMany.mock.calls[0][0].where).toEqual({
+      id: 'row-1',
+      updatedAt: stored.updatedAt,
+    });
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
   test('a vault-held account is not called disconnected while the vault is switched off', async () => {
     vaultConfigured = false;
     mockFindMany.mockResolvedValue([row()]);
