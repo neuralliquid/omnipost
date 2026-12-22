@@ -48,8 +48,17 @@ global.Response = class Response {
     this.headers = new Headers(init?.headers);
   }
 
+  get ok() {
+    return this.status >= 200 && this.status < 300;
+  }
+
   json() {
     return Promise.resolve(typeof this.body === 'string' ? JSON.parse(this.body) : this.body);
+  }
+
+  text() {
+    if (this.body === null || this.body === undefined) return Promise.resolve('');
+    return Promise.resolve(typeof this.body === 'string' ? this.body : JSON.stringify(this.body));
   }
 };
 
