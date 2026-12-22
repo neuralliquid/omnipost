@@ -12,6 +12,7 @@
 
 import featureFlags from '../featureFlags';
 import { createHash } from 'crypto';
+import { isVaultInUse, vaultIdentityResource } from '../vault/config';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -63,6 +64,8 @@ export interface ExternalAuthResult {
     provider: string;
   };
   token?: string;
+  /** Identity's own tokens, kept when phoenix-vault needs them to check the person. */
+  session?: { accessToken: string; refreshToken: string; expiresIn: number };
   error?: string;
 }
 
@@ -300,6 +303,13 @@ export async function initiateExternalAuth(
     authUrl.searchParams.set('redirect_uri', redirectUrl);
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', oidcConfig.scope);
+    if (isVaultInUse()) {
+      // The vault accepts only a token bound to it, and scheduled posts need one
+      // while the person is away, hence the refresh token.
+      const scopes = new Set([...oidcConfig.scope.split(/\s+/), 'profile', 'offline_access']);
+      authUrl.searchParams.set('scope', [...scopes].filter(Boolean).join(' '));
+      authUrl.searchParams.set('resource', vaultIdentityResource());
+    }
     if (state) {
       authUrl.searchParams.set('state', state);
     }
@@ -439,6 +449,7 @@ export async function handleAuthCallback(
           provider: providerId,
         },
         token: idToken ?? undefined,
+        ...sessionFrom(tokenData),
       };
     } catch (error) {
       console.error('[IdentityProvider] Error handling Mystira Identity callback:', error);
@@ -541,6 +552,75 @@ export async function linkExternalAccount(
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
+
+function sessionFrom(tokenData: Record<string, unknown>): Pick<ExternalAuthResult, 'session'> {
+  const {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    expires_in: expiresIn,
+  } = tokenData;
+  if (
+    !isVaultInUse() ||
+    typeof accessToken !== 'string' ||
+    typeof refreshToken !== 'string' ||
+    typeof expiresIn !== 'number' ||
+    expiresIn <= 0
+  ) {
+    return {};
+  }
+  return { session: { accessToken, refreshToken, expiresIn } };
+}
+
+/** Mystira Identity did not renew a sign-in. */
+export class IdentityRefreshError extends Error {
+  constructor(
+    /** True when the sign-in has ended and the person must sign in again. */
+    readonly definitive: boolean
+  ) {
+    super(definitive ? 'The Identity sign-in has ended' : 'Mystira Identity could not be reached');
+    this.name = 'IdentityRefreshError';
+  }
+}
+
+/** Swaps a refresh token for new tokens. Identity accepts each refresh token once. */
+export async function refreshIdentityTokens(
+  refreshToken: string
+): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+  const config = getOidcConfig();
+  const discovery = config ? await getOidcDiscovery(config) : null;
+  if (!config || !discovery) throw new IdentityRefreshError(false);
+
+  let status: number;
+  let data: Record<string, unknown>;
+  try {
+    const response = await fetch(discovery.token_endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+      }).toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+    status = response.status;
+    data = ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  } catch {
+    throw new IdentityRefreshError(false);
+  }
+  if (status !== 200) throw new IdentityRefreshError(data.error === 'invalid_grant');
+  const { access_token: accessToken, refresh_token: next, expires_in: expiresIn } = data;
+  if (
+    typeof accessToken !== 'string' ||
+    typeof next !== 'string' ||
+    typeof expiresIn !== 'number'
+  ) {
+    // The old token is spent and no usable one came back.
+    throw new IdentityRefreshError(true);
+  }
+  return { accessToken, refreshToken: next, expiresIn };
+}
 
 function validateProviderType(value: unknown): 'oauth' | 'saml' | 'oidc' {
   if (value === 'oauth' || value === 'saml' || value === 'oidc') {

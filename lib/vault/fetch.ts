@@ -1,0 +1,156 @@
+/**
+ * A `fetch` for the publishing code that runs each platform request through
+ * phoenix-vault. It turns the request into the vault's named operation and
+ * hands back the platform's own status, headers and body, so the publishing
+ * logic is the same whether OmniPost or the vault holds the token.
+ */
+import { PlatformHttpError, PublishUnconfirmedError } from '@/lib/scheduler/errors';
+import {
+  callVaultConnection,
+  type VaultCall,
+  type VaultCallResult,
+  VaultRequestError,
+  VaultUnreachableError,
+} from './client';
+import { PersonSignInRequiredError } from './person-session';
+
+export interface VaultRoute {
+  userId: string;
+  connectionId: string;
+  /** For Facebook and Instagram: the vault's id of the Page or account to post to. */
+  targetId?: string;
+  targetKind?: 'facebook_page' | 'instagram_account';
+  /** The platform's name in messages. */
+  label: string;
+}
+
+/** Operations that put something in front of people, so a lost answer must not be retried. */
+const PUBLISHES = new Set([
+  'linkedin.posts.create',
+  'x.tweets.create',
+  'meta.page.feed.create',
+  'meta.page.photos.create',
+  'meta.page.videos.create',
+  'meta.ig.media_publish.create',
+  'tiktok.video.init',
+  'tiktok.content.init',
+]);
+
+const FIXED_OPERATIONS: Record<string, string> = {
+  'POST api.linkedin.com/rest/posts': 'linkedin.posts.create',
+  'POST api.x.com/2/tweets': 'x.tweets.create',
+  'POST open.tiktokapis.com/v2/post/publish/creator_info/query/': 'tiktok.creator_info.query',
+  'POST open.tiktokapis.com/v2/post/publish/video/init/': 'tiktok.video.init',
+  'POST open.tiktokapis.com/v2/post/publish/content/init/': 'tiktok.content.init',
+  'POST open.tiktokapis.com/v2/post/publish/status/fetch/': 'tiktok.status.fetch',
+};
+
+const META_CREATES: Record<string, string> = {
+  feed: 'meta.page.feed.create',
+  photos: 'meta.page.photos.create',
+  videos: 'meta.page.videos.create',
+  media: 'meta.ig.media.create',
+  media_publish: 'meta.ig.media_publish.create',
+};
+
+function unsupported(): Error {
+  return new Error('phoenix-vault has no operation for this platform request');
+}
+
+function metaCall(method: string, url: URL, route: VaultRoute): VaultCall {
+  if (!route.targetId) throw unsupported();
+  const [, version, object, edge, ...rest] = url.pathname.split('/');
+  if (!version || !object || rest.length > 0) throw unsupported();
+  if (method === 'GET' && !edge) {
+    const fields = url.searchParams.get('fields');
+    return {
+      operation:
+        route.targetKind === 'instagram_account' ? 'meta.ig.object.get' : 'meta.page.object.get',
+      targetId: route.targetId,
+      params: { object: decodeURIComponent(object) },
+      ...(fields ? { query: { fields } } : {}),
+    };
+  }
+  if (method !== 'POST' || !edge || !Object.hasOwn(META_CREATES, edge)) throw unsupported();
+  return { operation: META_CREATES[edge], targetId: route.targetId };
+}
+
+function requestBody(body: RequestInit['body']): Record<string, unknown> | undefined {
+  if (body === undefined || body === null) return undefined;
+  if (body instanceof URLSearchParams) return Object.fromEntries(body);
+  if (typeof body === 'string') return JSON.parse(body) as Record<string, unknown>;
+  throw unsupported();
+}
+
+/** Maps a platform request to the vault operation that makes it. */
+export function vaultCallFor(
+  method: string,
+  url: URL,
+  body: RequestInit['body'],
+  route: VaultRoute
+): VaultCall {
+  const key = `${method} ${url.host}${url.pathname}`;
+  const call: VaultCall =
+    url.host === 'graph.facebook.com'
+      ? metaCall(method, url, route)
+      : Object.hasOwn(FIXED_OPERATIONS, key)
+        ? { operation: FIXED_OPERATIONS[key] }
+        : (() => {
+            throw unsupported();
+          })();
+  const fields = requestBody(body);
+  return fields && Object.keys(fields).length > 0 ? { ...call, body: fields } : call;
+}
+
+function failure(error: unknown, call: VaultCall, label: string): unknown {
+  const unconfirmed = new PublishUnconfirmedError(
+    'PUBLISH_UNCONFIRMED',
+    `${label} may already have the post, but OmniPost could not confirm it. Check the account before scheduling it again.`
+  );
+  const publishes = PUBLISHES.has(call.operation);
+
+  if (error instanceof PersonSignInRequiredError) {
+    return new PlatformHttpError(label, 401, error.message);
+  }
+  if (error instanceof VaultUnreachableError) {
+    return publishes && error.mayHaveArrived
+      ? unconfirmed
+      : new PlatformHttpError(label, 503, 'phoenix-vault could not be reached');
+  }
+  if (!(error instanceof VaultRequestError)) return error;
+
+  if (error.code === 'connection_not_active' || error.code === 'needs_reauth') {
+    return new PlatformHttpError(label, 401, `Reconnect ${label} in Settings`);
+  }
+  if (error.code === 'person_not_verified') {
+    return new PlatformHttpError(label, 401, new PersonSignInRequiredError().message);
+  }
+  // 500 and 502 can follow a platform call; 503 is the vault refusing before one.
+  if (publishes && (error.status === 500 || error.status === 502 || error.status === 504)) {
+    return unconfirmed;
+  }
+  return new PlatformHttpError(label, error.status, `phoenix-vault: ${error.code}`);
+}
+
+function toResponse(result: VaultCallResult): Response {
+  const empty = result.status === 204 || result.body === null || result.body === undefined;
+  return new Response(empty ? null : JSON.stringify(result.body), {
+    status: result.status,
+    headers: { 'Content-Type': 'application/json', ...result.headers },
+  });
+}
+
+export function createVaultFetch(route: VaultRoute): typeof fetch {
+  // The caller's abort signal is left out on purpose. It is set for a direct
+  // platform call; the vault has its own limits, and giving up early on a post
+  // that did go out would lose the answer.
+  return async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    const call = vaultCallFor((init?.method ?? 'GET').toUpperCase(), url, init?.body, route);
+    try {
+      return toResponse(await callVaultConnection(route.userId, route.connectionId, call));
+    } catch (error) {
+      throw failure(error, call, route.label);
+    }
+  };
+}

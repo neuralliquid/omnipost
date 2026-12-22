@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { randomOAuthState } from '@/lib/platforms/x/crypto';
+import { VAULT_HELD_TOKEN } from '@/lib/vault/held-token';
 import { getMetaAppCredentials, metaGraphVersion, metaLoginConfigId } from './config';
 
 /**
@@ -189,12 +190,15 @@ export async function metaGraphRequest<T>(
   request: MetaGraphRequest,
   schema: z.ZodType<T>
 ): Promise<T> {
-  // Publishing needs only the app secret, not the OAuth redirect settings.
-  const credentials = getMetaAppCredentials();
-  if (!credentials) throw new Error('META_APP_ID and META_APP_SECRET are not configured');
   const method = request.method ?? 'GET';
   const params = new URLSearchParams(request.params);
-  params.set('appsecret_proof', metaAppSecretProof(request.accessToken, credentials.appSecret));
+  // The vault signs its own calls, with an app secret OmniPost need not hold.
+  if (request.accessToken !== VAULT_HELD_TOKEN) {
+    // Publishing needs only the app secret, not the OAuth redirect settings.
+    const credentials = getMetaAppCredentials();
+    if (!credentials) throw new Error('META_APP_ID and META_APP_SECRET are not configured');
+    params.set('appsecret_proof', metaAppSecretProof(request.accessToken, credentials.appSecret));
+  }
   const url = new URL(`${META_GRAPH_ORIGIN}/${metaGraphVersion()}${request.path}`);
   if (method !== 'POST') url.search = params.toString();
   const fetchImpl = request.fetchImpl ?? fetch;

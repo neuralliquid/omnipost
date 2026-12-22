@@ -28,6 +28,12 @@ import {
   getLinkedInPublishingAccount,
   markLinkedInAuthorizationRejected,
 } from '@/lib/platforms/linkedin/repository';
+import {
+  getVaultPublishingAccount,
+  markVaultAccountExpired,
+  type VaultPublishingAccount,
+} from '@/lib/vault/accounts';
+import { VAULT_HELD_ACCOUNT, VAULT_HELD_TOKEN } from '@/lib/vault/held-token';
 import { PinterestSandboxClient } from '@/lib/platforms/pinterest/sandbox';
 import { generatePlatformPostId } from '@/lib/utils/id';
 
@@ -139,7 +145,8 @@ export class TwitterAdapter extends BasePlatformAdapter {
   platformId = 'twitter';
 
   constructor(
-    private readonly resolveAccessToken: typeof getValidXAccessToken = getValidXAccessToken
+    private readonly resolveAccessToken: typeof getValidXAccessToken = getValidXAccessToken,
+    private readonly resolveVaultAccount: typeof getVaultPublishingAccount = getVaultPublishingAccount
   ) {
     super();
   }
@@ -160,10 +167,19 @@ export class TwitterAdapter extends BasePlatformAdapter {
 
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('X account owner is required');
+      const vault = await this.resolveVaultAccount(context.userId, 'twitter');
+      if (vault) {
+        return this.publishToTwitter(content, {
+          apiUrl: 'https://api.x.com/2/tweets',
+          apiKey: VAULT_HELD_TOKEN,
+          fetchImpl: vault.fetchImpl,
+        });
+      }
       const accessToken = await this.resolveAccessToken(context.userId);
       return this.publishToTwitter(content, {
         apiUrl: config?.apiUrl ?? 'https://api.x.com/2/tweets',
         apiKey: accessToken,
+        fetchImpl: fetch,
       });
     }
 
@@ -173,7 +189,7 @@ export class TwitterAdapter extends BasePlatformAdapter {
 
   private async publishToTwitter(
     content: ScheduledJob['content'],
-    config: { apiUrl: string; apiKey: string }
+    config: { apiUrl: string; apiKey: string; fetchImpl: typeof fetch }
   ): Promise<PlatformPublishResult> {
     // Handle threads
     if (content.isThread && content.threadParts) {
@@ -181,7 +197,7 @@ export class TwitterAdapter extends BasePlatformAdapter {
     }
 
     // Single tweet
-    const response = await fetch(config.apiUrl, {
+    const response = await config.fetchImpl(config.apiUrl, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
@@ -207,14 +223,14 @@ export class TwitterAdapter extends BasePlatformAdapter {
 
   private async publishThread(
     content: ScheduledJob['content'],
-    config: { apiUrl: string; apiKey: string }
+    config: { apiUrl: string; apiKey: string; fetchImpl: typeof fetch }
   ): Promise<PlatformPublishResult> {
     const tweetIds: string[] = [];
     let replyToId: string | undefined;
 
     try {
       for (const part of content.threadParts!) {
-        const response = await fetch(config.apiUrl, {
+        const response = await config.fetchImpl(config.apiUrl, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${config.apiKey}`,
@@ -312,7 +328,8 @@ export class LinkedInAdapter extends BasePlatformAdapter {
   constructor(
     private readonly resolveAccount: typeof getLinkedInPublishingAccount = getLinkedInPublishingAccount,
     private readonly publishPost: typeof publishLinkedInMemberPost = publishLinkedInMemberPost,
-    private readonly markRejected: typeof markLinkedInAuthorizationRejected = markLinkedInAuthorizationRejected
+    private readonly markRejected: typeof markLinkedInAuthorizationRejected = markLinkedInAuthorizationRejected,
+    private readonly resolveVaultAccount: typeof getVaultPublishingAccount = getVaultPublishingAccount
   ) {
     super();
   }
@@ -354,6 +371,10 @@ export class LinkedInAdapter extends BasePlatformAdapter {
     }
     if (process.env.NODE_ENV === 'production') {
       if (!context?.userId) throw new Error('LinkedIn account owner is required');
+      const vault = await this.resolveVaultAccount(context.userId, 'linkedin');
+      if (vault) {
+        return this.publishThroughVault(content, context.userId, vault, context.targetAccountId);
+      }
       const account = await this.resolveAccount(context.userId);
       if (context.targetAccountId && account.memberId !== context.targetAccountId) {
         throw new AccountChangedError('LinkedIn');
@@ -381,6 +402,37 @@ export class LinkedInAdapter extends BasePlatformAdapter {
     }
 
     return this.simulatePublish(content, 'LinkedIn');
+  }
+
+  private async publishThroughVault(
+    content: ScheduledJob['content'],
+    userId: string,
+    vault: VaultPublishingAccount,
+    targetAccountId?: string
+  ): Promise<PlatformPublishResult> {
+    if (targetAccountId && vault.accountId !== targetAccountId) {
+      throw new AccountChangedError('LinkedIn');
+    }
+    try {
+      const post = await this.publishPost({
+        accessToken: VAULT_HELD_TOKEN,
+        // The vault fills in the author itself, whatever is sent here.
+        memberId: VAULT_HELD_ACCOUNT,
+        text: this.formatContent(content),
+        fetchImpl: vault.fetchImpl,
+      });
+      return { id: post.id, url: post.url, platformData: { id: post.id } };
+    } catch (error) {
+      if (!(error instanceof LinkedInRequestError)) throw error;
+      if (error.status === 401) {
+        await markVaultAccountExpired(userId, 'linkedin').catch(markError => {
+          console.warn('[LinkedIn] Could not mark the rejected authorization', {
+            error: markError instanceof Error ? markError.message : 'Unknown error',
+          });
+        });
+      }
+      throw new PlatformHttpError('LinkedIn', error.status, error.providerMessage);
+    }
   }
 
   formatContent(content: ScheduledJob['content']): string {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ScheduledJob } from '@/lib/scheduler/types';
+import { VAULT_HELD_ACCOUNT } from '@/lib/vault/held-token';
 import { type MetaFetch, metaGraphRequest, MetaRequestError } from './oauth';
 
 export const FACEBOOK_CAPTION_MAX_LENGTH = 63206;
@@ -153,7 +154,11 @@ export async function publishFacebookPagePost(
     );
     return {
       platformPostId: result.id,
-      url: `https://www.facebook.com/${page}/videos/${segment(result.id)}`,
+      // The vault keeps the Page id to itself; Facebook also opens a video by id alone.
+      url:
+        account.accountId === VAULT_HELD_ACCOUNT
+          ? `https://www.facebook.com/watch/?v=${segment(result.id)}`
+          : `https://www.facebook.com/${page}/videos/${segment(result.id)}`,
     };
   }
 

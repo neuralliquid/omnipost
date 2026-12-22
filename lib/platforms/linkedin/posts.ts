@@ -57,7 +57,9 @@ export async function publishLinkedInMemberPost(input: {
   accessToken: string;
   memberId: string;
   text: string;
+  fetchImpl?: typeof fetch;
 }): Promise<LinkedInPostResult> {
+  const fetchImpl = input.fetchImpl ?? fetch;
   const body = {
     author: `urn:li:person:${input.memberId}`,
     commentary: toLinkedInCommentary(input.text),
@@ -74,7 +76,7 @@ export async function publishLinkedInMemberPost(input: {
   return withLinkedInTimeout(async signal => {
     let response: Response;
     try {
-      response = await fetch('https://api.linkedin.com/rest/posts', {
+      response = await fetchImpl('https://api.linkedin.com/rest/posts', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${input.accessToken}`,

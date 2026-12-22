@@ -14,6 +14,8 @@ import {
 } from '@/lib/scheduler/cron-auth';
 import { Errors, withErrorHandling } from '@/app/api/_utils/errors';
 import { withRateLimit, RateLimitPresets } from '@/app/api/_utils/rateLimit';
+import { isVaultInUse } from '@/lib/vault/config';
+import { keepPersonSessionsAlive } from '@/lib/vault/person-session';
 
 /**
  * POST /api/scheduler/process
@@ -54,6 +56,16 @@ export const POST = withRateLimit(
 
     const scheduler = getScheduler();
     const results = await scheduler.processDueJobs();
+    if (isVaultInUse()) {
+      try {
+        await keepPersonSessionsAlive();
+      } catch (error) {
+        // Posts already went out; the next run tries again.
+        console.error('[Scheduler] Idle Identity sign-ins could not be renewed', {
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
 
     const summary = {
       processed: results.length,

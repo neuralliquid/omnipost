@@ -1,8 +1,9 @@
 /**
- * Access tokens for Azure Blob Storage from the app's managed identity.
+ * Access tokens from the app's managed identity, for Azure Blob Storage and for
+ * other services that accept Entra tokens, such as phoenix-vault.
  *
  * App Service exposes IDENTITY_ENDPOINT and IDENTITY_HEADER. Tokens are cached
- * per identity until five minutes before they expire. A token is never logged.
+ * per identity and resource until five minutes before they expire. A token is never logged.
  */
 
 const STORAGE_RESOURCE = 'https://storage.azure.com/';
@@ -34,12 +35,22 @@ function expiryFrom(body: { expires_on?: unknown; expires_in?: unknown }, now: n
   return now + 10 * 60_000;
 }
 
-export async function getStorageAccessToken(
+export function getStorageAccessToken(
   managedIdentityClientId: string,
   options: { fetchImpl?: FetchLike; now?: () => number } = {}
 ): Promise<string> {
+  return getManagedIdentityToken(managedIdentityClientId, STORAGE_RESOURCE, options);
+}
+
+/** A token for any resource the app's managed identity may call. */
+export async function getManagedIdentityToken(
+  managedIdentityClientId: string,
+  resource: string,
+  options: { fetchImpl?: FetchLike; now?: () => number } = {}
+): Promise<string> {
   const now = options.now ?? Date.now;
-  const cached = cache.get(managedIdentityClientId);
+  const cacheKey = `${managedIdentityClientId}\n${resource}`;
+  const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt - REFRESH_MARGIN_MS > now()) return cached.token;
 
   const endpoint = process.env.IDENTITY_ENDPOINT?.trim();
@@ -49,7 +60,7 @@ export async function getStorageAccessToken(
   }
 
   const url = new URL(endpoint);
-  url.searchParams.set('resource', STORAGE_RESOURCE);
+  url.searchParams.set('resource', resource);
   url.searchParams.set('api-version', MANAGED_IDENTITY_API_VERSION);
   if (managedIdentityClientId) url.searchParams.set('client_id', managedIdentityClientId);
 
@@ -79,7 +90,7 @@ export async function getStorageAccessToken(
   if (typeof body.access_token !== 'string' || !body.access_token) {
     throw new StorageTokenError('The managed identity endpoint returned no token');
   }
-  cache.set(managedIdentityClientId, {
+  cache.set(cacheKey, {
     token: body.access_token,
     expiresAt: expiryFrom(body, now()),
   });

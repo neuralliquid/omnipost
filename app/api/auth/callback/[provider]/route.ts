@@ -22,6 +22,7 @@ import {
 import { isAcceptedCampaignToken } from '../../../../../lib/campaigns/token-format';
 import { prisma } from '../../../../../lib/db/prisma';
 import { recordAnalyticsEvents } from '../../../../../lib/analytics/repository';
+import { savePersonSession } from '../../../../../lib/vault/person-session';
 
 const OAUTH_STATE_COOKIE_PREFIX = 'oauth-state-';
 const MAX_CAMPAIGN_TOKEN_LENGTH = 128;
@@ -188,6 +189,17 @@ async function handleCallback(
   }
 
   const { id: userId, username, role, isNew: isNewUser } = localUser;
+
+  if (authResult.session) {
+    try {
+      await savePersonSession(userId, authResult.session);
+    } catch (error) {
+      // Signing in still works; connecting an account will ask for it again.
+      console.error('[Auth] Could not keep the Identity sign-in for phoenix-vault', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
 
   const token = authService.generateToken({ id: userId, username, role });
 

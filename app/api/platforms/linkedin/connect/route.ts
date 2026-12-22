@@ -12,12 +12,16 @@ import {
   LINKEDIN_OAUTH_FLOW_MAX_AGE_SECONDS,
 } from '@/lib/platforms/linkedin/oauth';
 import { getLinkedInConnectionBaseline } from '@/lib/platforms/linkedin/repository';
+import { vaultConnectResponse } from '@/lib/vault/connect';
 
 export const POST = withRateLimit(
   withErrorHandling(async (incoming: Request) => {
     if (!(await isAuthenticated())) return Errors.unauthorized();
     const userId = await getCurrentUserId();
     if (!userId) return Errors.unauthorized();
+
+    const viaVault = await vaultConnectResponse(incoming, 'linkedin', userId);
+    if (viaVault) return viaVault;
 
     const restartUrl = connectRestartUrl(
       incoming,
