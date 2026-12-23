@@ -1,39 +1,33 @@
-import axios from 'axios';
 import { NextResponse } from 'next/server';
 import { createLogEntry, logToAuditTrail } from '../_utils/audit';
 import { isAuthenticated } from '../_utils/auth';
-import { Errors, withErrorHandling } from '../_utils/errors';
+import { createErrorResponse, Errors, withErrorHandling } from '../_utils/errors';
 import { textInputSchema, validateAndSanitize, validateJson } from '../_utils/sanitize';
 import { withRateLimit, RateLimitPresets } from '../_utils/rateLimit';
 
 // Import feature flags
 import featureFlags from '../../../lib/featureFlags';
+import { requestParse } from '../../../lib/services/parse-service';
 
-// Helper function to get API endpoints with fallbacks
-const getApiEndpoints = () => {
-  return {
-    deepseek: process.env.DEEPSEEK_API_ENDPOINT,
-    openai: process.env.OPENAI_API_ENDPOINT,
-    azure: process.env.AZURE_CONTENT_API_ENDPOINT,
-  };
-};
-
-// Validate environment variables
-function validateEnvironmentVariables(): boolean {
-  const requiredVars = [
-    'DEEPSEEK_API_ENDPOINT',
-    'OPENAI_API_ENDPOINT',
-    'AZURE_CONTENT_API_ENDPOINT',
-  ];
-
-  const missingVars = requiredVars.filter(varName => !process.env[varName]);
-
-  if (missingVars.length > 0) {
-    console.error(`Missing required environment variables: ${missingVars.join(', ')}`);
-    return false;
+/** What the member sees when Sluice cannot parse. The gateway's own words stay in the log. */
+function parseFailure(statusCode: number | undefined): NextResponse {
+  if (statusCode === 429) {
+    return createErrorResponse(
+      'The AI service is busy or its budget is used up. Try again later.',
+      429,
+      undefined,
+      'AI_BUSY'
+    );
   }
-
-  return true;
+  if (statusCode === 503) {
+    return createErrorResponse('Text parsing is not set up yet', 503, undefined, 'AI_UNAVAILABLE');
+  }
+  return createErrorResponse(
+    'The AI service could not parse this right now',
+    502,
+    undefined,
+    'AI_FAILED'
+  );
 }
 
 // BUG-07 Fix: Only validate feature flags actually required for text parsing
@@ -61,11 +55,6 @@ export const POST = withRateLimit(
       return Errors.forbidden(featureFlagError);
     }
 
-    // Validate environment variables
-    if (!validateEnvironmentVariables()) {
-      return Errors.internalServerError('Text parser service is not properly configured');
-    }
-
     try {
       const body = await request.json();
 
@@ -87,66 +76,29 @@ export const POST = withRateLimit(
         return Errors.badRequest('Invalid JSON input');
       }
 
-      // Get API endpoints
-      const apiEndpoints = getApiEndpoints();
-
-      // Determine which implementation to use based on feature flags
-      const implementation = featureFlags.textParser.implementation;
-      const endpointMap: Record<'deepseek' | 'openai' | 'azure', string | undefined> = {
-        deepseek: apiEndpoints.deepseek,
-        openai: apiEndpoints.openai,
-        azure: apiEndpoints.azure,
-      };
-
-      const endpoint = endpointMap[implementation as keyof typeof endpointMap];
-      if (!endpoint) {
-        return Errors.badRequest('Invalid text parser implementation');
+      // Sluice only: there is no other provider to fall back to.
+      const result = await requestParse(parsedData);
+      if (!result.success) {
+        console.error('[%s] error:', 'PARSE_TEXT', result.error);
+        await logToAuditTrail(
+          await createLogEntry('PARSE_TEXT_FAILURE', { statusCode: result.statusCode })
+        );
+        return parseFailure(result.statusCode);
       }
-
-      const response = await axios.post(endpoint, { data: parsedData });
 
       // Log successful parsing
-      const successLogEntry = await createLogEntry('PARSE_TEXT_SUCCESS', { implementation });
-      await logToAuditTrail(successLogEntry);
+      await logToAuditTrail(await createLogEntry('PARSE_TEXT_SUCCESS'));
 
       // Return the parsed data
-      return NextResponse.json(response.data);
+      return NextResponse.json(result.data);
     } catch (error) {
-      console.error('Parse error:', error);
-
-      let status = 500;
-      let message = 'Failed to parse text';
-
-      if (axios.isAxiosError(error) && error.response) {
-        status = error.response.status || 500;
-        message = error.response.data?.error || error.response.statusText || message;
-      } else if (axios.isAxiosError(error) && error.request) {
-        message = 'No response received from upstream service';
-      } else if (error instanceof Error) {
-        message = error.message;
-      }
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[%s] error:', 'PARSE_TEXT', message);
 
       // Log parsing failure
-      const errorLogEntry = await createLogEntry('PARSE_TEXT_FAILURE', {
-        error: message,
-        implementation: featureFlags.textParser.implementation,
-      });
-      await logToAuditTrail(errorLogEntry);
+      await logToAuditTrail(await createLogEntry('PARSE_TEXT_FAILURE', { error: message }));
 
-      // Use the appropriate error method based on status code
-      if (status === 400) {
-        return Errors.badRequest(message, { service: featureFlags.textParser.implementation });
-      } else if (status === 401) {
-        return Errors.unauthorized(message, { service: featureFlags.textParser.implementation });
-      } else if (status === 403) {
-        return Errors.forbidden(message, { service: featureFlags.textParser.implementation });
-      } else if (status === 404) {
-        return Errors.notFound(message, { service: featureFlags.textParser.implementation });
-      } else {
-        return Errors.internalServerError(message, {
-          service: featureFlags.textParser.implementation,
-        });
-      }
+      return Errors.internalServerError('Failed to parse text');
     }
   }),
   '/api/parse',

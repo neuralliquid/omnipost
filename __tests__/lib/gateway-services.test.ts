@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockGatewayText = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockPostAxios = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-let mockGatewayOn = true;
-let mockFallback = true;
+const mockFetch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+let mockSummarization: unknown = { enabled: true };
 
 jest.mock('axios', () => ({
   __esModule: true,
@@ -11,13 +11,13 @@ jest.mock('axios', () => ({
 }));
 jest.mock('../../lib/clients/sluice-gateway', () => ({
   gatewayText: (...args: unknown[]) => mockGatewayText(...args),
-  isGatewayEnabled: () => mockGatewayOn,
-  shouldFallbackToDirectCalls: () => mockFallback,
 }));
 jest.mock('../../lib/featureFlags', () => ({
   __esModule: true,
   default: {
-    summarization: { enabled: true },
+    get summarization() {
+      return mockSummarization;
+    },
     textParser: { enabled: true, implementation: 'openai' },
     trigger: { cron: { enabled: true }, rss: { enabled: true } },
     scraping: { enabled: true },
@@ -28,55 +28,63 @@ jest.mock('../../lib/featureFlags', () => ({
 }));
 
 // Required after jest.mock so the services see the mocked gateway, axios and flags.
-const { summarizeText } =
+const { requestSummary, summarizeText } =
   require('../../lib/services/summarize-service') as typeof import('../../lib/services/summarize-service');
-const { parseText } =
+const { parseText, requestParse } =
   require('../../lib/services/parse-service') as typeof import('../../lib/services/parse-service');
 
-describe('gateway path of summarize and parse', () => {
+/** Old settings that used to send text straight to a provider. They must have no effect. */
+const DIRECT_PROVIDER_SETTINGS = {
+  SUMMARIZATION_API_URL: 'https://summaries.test',
+  DEEPSEEK_API_ENDPOINT: 'https://deepseek.test',
+  OPENAI_API_ENDPOINT: 'https://openai.test/parse',
+  AZURE_CONTENT_API_ENDPOINT: 'https://azure.test',
+};
+
+function expectNoDirectCall() {
+  expect(mockPostAxios).not.toHaveBeenCalled();
+  expect(mockFetch).not.toHaveBeenCalled();
+}
+
+describe('summarize and parse go through Sluice only', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGatewayOn = true;
-    mockFallback = true;
-    process.env.DEEPSEEK_API_ENDPOINT = 'https://deepseek.test';
-    process.env.OPENAI_API_ENDPOINT = 'https://openai.test/parse';
-    process.env.AZURE_CONTENT_API_ENDPOINT = 'https://azure.test';
+    mockSummarization = { enabled: true };
+    Object.assign(process.env, DIRECT_PROVIDER_SETTINGS);
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  describe('summarizeText', () => {
+  describe('summaries', () => {
     test('uses gatewayText with the cheap-fast model and returns { summary }', async () => {
       mockGatewayText.mockResolvedValueOnce({ success: true, data: 'Short.' });
       const result = await summarizeText('long text');
       expect(result).toEqual({ success: true, data: { summary: 'Short.' } });
       expect(mockGatewayText).toHaveBeenCalledWith(
         { instructions: expect.any(String), input: 'long text' },
-        { model: 'cheap-fast', operation: 'summarize_text' }
+        { model: 'cheap-fast', operation: 'summarize-text' }
       );
-      expect(mockPostAxios).not.toHaveBeenCalled();
+      expectNoDirectCall();
     });
 
-    test('falls back to the direct service when the gateway fails and fallback is on', async () => {
-      mockGatewayText.mockResolvedValueOnce({ success: false, statusCode: 502 });
-      mockPostAxios.mockResolvedValueOnce({ data: { summary: 'direct' } });
-      expect(await summarizeText('t')).toEqual({ success: true, data: { summary: 'direct' } });
+    test.each([
+      [{ success: false, error: 'nope', statusCode: 429 }, 'nope', 429],
+      [{ success: false, error: 'not configured', statusCode: 503 }, 'not configured', 503],
+      [{ success: false }, 'Gateway request failed', 502],
+    ])('returns the gateway error and calls nobody else: %p', async (reply, error, statusCode) => {
+      mockGatewayText.mockResolvedValueOnce(reply);
+      expect(await requestSummary('t')).toEqual({ success: false, error, statusCode });
+      expectNoDirectCall();
     });
 
-    test('returns the gateway error when fallback is off', async () => {
-      mockFallback = false;
-      mockGatewayText.mockResolvedValueOnce({ success: false, error: 'nope', statusCode: 429 });
-      expect(await summarizeText('t')).toEqual({ success: false, error: 'nope', statusCode: 429 });
-      expect(mockPostAxios).not.toHaveBeenCalled();
-    });
-
-    test('skips the gateway when it is disabled', async () => {
-      mockGatewayOn = false;
-      mockPostAxios.mockResolvedValueOnce({ data: { summary: 'direct' } });
-      await summarizeText('t');
+    test('does not call Sluice when the feature is off', async () => {
+      mockSummarization = { enabled: false };
+      expect(await summarizeText('t')).toMatchObject({ success: false, statusCode: 403 });
       expect(mockGatewayText).not.toHaveBeenCalled();
+      expectNoDirectCall();
     });
   });
 
-  describe('parseText', () => {
+  describe('parsing', () => {
     const input = JSON.stringify({ title: 'Hello' });
 
     test('returns parsed JSON when the reply is JSON', async () => {
@@ -84,51 +92,44 @@ describe('gateway path of summarize and parse', () => {
       const result = await parseText(input);
       expect(result).toEqual({ success: true, data: { title: 'Hello', tags: [] } });
       expect(mockGatewayText).toHaveBeenCalledWith(
-        { instructions: expect.any(String), input: JSON.stringify({ title: 'Hello' }) },
-        { model: 'cheap-fast', operation: 'parse_text' }
+        { instructions: expect.any(String), input },
+        { model: 'cheap-fast', operation: 'parse-text' }
       );
-      expect(mockPostAxios).not.toHaveBeenCalled();
+      expectNoDirectCall();
     });
 
-    test('wraps a non-JSON reply as { text }', async () => {
-      mockGatewayText.mockResolvedValueOnce({ success: true, data: 'plain words' });
-      expect(await parseText(input)).toEqual({ success: true, data: { text: 'plain words' } });
+    test('needs no direct provider address to be set', async () => {
+      for (const name of Object.keys(DIRECT_PROVIDER_SETTINGS)) delete process.env[name];
+      mockGatewayText.mockResolvedValueOnce({ success: true, data: '{"a":1}' });
+      expect(await parseText(input)).toEqual({ success: true, data: { a: 1 } });
     });
 
-    test('wraps a reply that parses to null as { text: "null" }, not data null', async () => {
-      mockGatewayText.mockResolvedValueOnce({ success: true, data: 'null' });
-      expect(await parseText(input)).toEqual({ success: true, data: { text: 'null' } });
-    });
-
-    test.each(['42', '"hello"'])('wraps a scalar reply %s as { text }', async reply => {
-      mockGatewayText.mockResolvedValueOnce({ success: true, data: reply });
-      expect(await parseText(input)).toEqual({ success: true, data: { text: reply } });
-    });
-
-    test('returns a JSON object reply parsed', async () => {
-      mockGatewayText.mockResolvedValueOnce({ success: true, data: '{"a":{"b":1}}' });
-      expect(await parseText(input)).toEqual({ success: true, data: { a: { b: 1 } } });
-    });
+    test.each(['plain words', 'null', '42', '"hello"'])(
+      'wraps a reply that is not extracted content as { text }: %s',
+      async reply => {
+        mockGatewayText.mockResolvedValueOnce({ success: true, data: reply });
+        expect(await parseText(input)).toEqual({ success: true, data: { text: reply } });
+      }
+    );
 
     test('returns a JSON array reply parsed', async () => {
       mockGatewayText.mockResolvedValueOnce({ success: true, data: '[1,2]' });
       expect(await parseText(input)).toEqual({ success: true, data: [1, 2] });
     });
 
-    test('falls back to the direct endpoint when the gateway fails', async () => {
+    test('returns the gateway error and calls nobody else', async () => {
       mockGatewayText.mockResolvedValueOnce({ success: false, statusCode: 502 });
-      mockPostAxios.mockResolvedValueOnce({ data: { ok: 1 } });
-      expect(await parseText(input)).toEqual({ success: true, data: { ok: 1 } });
-    });
-
-    test('returns the gateway error when fallback is off', async () => {
-      mockFallback = false;
-      mockGatewayText.mockResolvedValueOnce({ success: false, statusCode: 429 });
-      expect(await parseText(input)).toEqual({
+      expect(await requestParse({ title: 'Hello' })).toEqual({
         success: false,
         error: 'Gateway request failed',
-        statusCode: 429,
+        statusCode: 502,
       });
+      expectNoDirectCall();
+    });
+
+    test('rejects input that is not JSON without calling Sluice', async () => {
+      expect(await parseText('not json')).toMatchObject({ success: false, statusCode: 400 });
+      expect(mockGatewayText).not.toHaveBeenCalled();
     });
   });
 });

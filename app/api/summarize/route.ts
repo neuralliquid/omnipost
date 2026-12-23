@@ -2,13 +2,14 @@ import axios from 'axios';
 import { NextResponse } from 'next/server';
 import { createLogEntry, logToAuditTrail } from '../_utils/audit';
 import { isAuthenticated } from '../_utils/auth';
-import { Errors, withErrorHandling } from '../_utils/errors';
+import { createErrorResponse, Errors, withErrorHandling } from '../_utils/errors';
 import { summarizeTextSchema, validateAndSanitize, sanitizeText } from '../_utils/sanitize';
 import { withRateLimit, RateLimitPresets } from '../_utils/rateLimit';
 import { z } from 'zod';
 
 // Import feature flags from utils
 import featureFlags from '../../../lib/featureFlags';
+import { requestSummary } from '../../../lib/services/summarize-service';
 
 /**
  * Zod schema for validating approval request input
@@ -22,25 +23,36 @@ const ApprovalRequestSchema = z.object({
 });
 
 /**
- * Retrieves API configuration from environment variables.
- *
- * This function loads the summarization and approval API URLs from environment
- * variables. Both URLs must be configured for the summarization feature to work.
- *
- * @returns Object containing summarizationUrl and approvalUrl
- * @throws {Error} If SUMMARIZATION_API_URL or APPROVAL_API_URL environment variables are not set
+ * Address of the optional approval webhook. There is no default: a summary only leaves the app
+ * for an address the deployment names.
  */
-function getApiConfig(): { summarizationUrl: string; approvalUrl: string } {
-  const summarizationUrl = process.env.SUMMARIZATION_API_URL;
+function getApprovalUrl(): string {
   const approvalUrl = process.env.APPROVAL_API_URL;
+  if (!approvalUrl) {
+    throw new Error('Missing required environment variable: APPROVAL_API_URL');
+  }
+  return approvalUrl;
+}
 
-  if (!summarizationUrl || !approvalUrl) {
-    throw new Error(
-      'Missing required environment variables: SUMMARIZATION_API_URL and APPROVAL_API_URL must be configured'
+/** What the member sees when Sluice cannot summarize. The gateway's own words stay in the log. */
+function summaryFailure(statusCode: number | undefined): NextResponse {
+  if (statusCode === 429) {
+    return createErrorResponse(
+      'The AI service is busy or its budget is used up. Try again later.',
+      429,
+      undefined,
+      'AI_BUSY'
     );
   }
-
-  return { summarizationUrl, approvalUrl };
+  if (statusCode === 503) {
+    return createErrorResponse('Summaries are not set up yet', 503, undefined, 'AI_UNAVAILABLE');
+  }
+  return createErrorResponse(
+    'The AI service could not summarize this right now',
+    502,
+    undefined,
+    'AI_FAILED'
+  );
 }
 
 /**
@@ -93,19 +105,10 @@ async function handleError(error: unknown, action: string, message: string) {
 }
 
 /**
- * Calls the summarization API
- */
-async function callSummarizationApi(rawText: string) {
-  const apiConfig = getApiConfig();
-  return await axios.post(apiConfig.summarizationUrl, { text: rawText });
-}
-
-/**
  * Calls the approval API
  */
 async function callApprovalApi(summary: string) {
-  const apiConfig = getApiConfig();
-  return await axios.post(apiConfig.approvalUrl, { summary });
+  return await axios.post(getApprovalUrl(), { summary });
 }
 
 // Summarize text endpoint with rate limiting
@@ -132,18 +135,25 @@ export const POST = withRateLimit(
       });
       await logToAuditTrail(requestLogEntry);
 
-      // Call the summarization API
-      const response = await callSummarizationApi(rawText);
+      // Sluice only: there is no other provider to fall back to.
+      const result = await requestSummary(rawText);
+      if (!result.success || !result.data) {
+        console.error('[%s] error:', 'SUMMARIZE_TEXT', result.error);
+        await logToAuditTrail(
+          await createLogEntry('SUMMARIZE_TEXT_FAILURE', { statusCode: result.statusCode })
+        );
+        return summaryFailure(result.statusCode);
+      }
 
       // Log successful summarization
       const successLogEntry = await createLogEntry('SUMMARIZE_TEXT_SUCCESS', {
         originalLength: rawText.length,
-        summaryLength: response.data.summary?.length || 0,
+        summaryLength: result.data.summary.length,
       });
       await logToAuditTrail(successLogEntry);
 
       // Return the summary
-      return NextResponse.json(response.data);
+      return NextResponse.json(result.data);
     } catch (error) {
       return handleError(error, 'SUMMARIZE_TEXT', 'generate summary');
     }

@@ -41,13 +41,11 @@ AI agents should check this before suggesting external tool integrations.
 
 ### AI Services
 
-| Tool             | OmniPost Component         | File Path                                         |
-| ---------------- | -------------------------- | ------------------------------------------------- |
-| OpenAI           | Text parsing               | `app/api/parse/`, `lib/services/parse-service.ts` |
-| DeepSeek         | Text parsing (alt)         | `lib/services/parse-service.ts`                   |
-| Azure AI Foundry | Chat, images, embeddings   | `lib/clients/azure-ai-foundry.ts`                 |
-| Hugging Face     | Image gen, summarization   | `lib/clients/huggingface.ts`                      |
-| Sluice Gateway   | AI routing & cost tracking | `lib/clients/sluice-gateway.ts` (planned)         |
+| Tool             | OmniPost Component         | File Path                         |
+| ---------------- | -------------------------- | --------------------------------- |
+| Azure AI Foundry | Chat, images, embeddings   | `lib/clients/azure-ai-foundry.ts` |
+| Hugging Face     | Image gen                  | `lib/clients/huggingface.ts`      |
+| Sluice Gateway   | All text AI, cost tracking | `lib/clients/sluice-gateway.ts`   |
 
 ### Content Management
 
