@@ -23,6 +23,7 @@ import { useConfirm } from '@/components/ui/useConfirm';
 import { useCampaign } from '@/hooks/useCampaign';
 import { useSeries } from '@/hooks/useSeries';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { countCampaignPosts } from '@/lib/campaigns/post-counts';
 import { Campaign, CampaignContentType, UpdateCampaignInput } from '@/types/campaign';
 import styles from '@/styles/Campaign.module.css';
 
@@ -127,6 +128,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
     );
   }
 
+  const postCounts = countCampaignPosts(campaign.contentItems);
   const linkedSeries = series.filter(s => campaign.seriesIds.includes(s.id));
 
   const handleUpdateCampaign = (data: UpdateCampaignInput) => {
@@ -375,19 +377,19 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
               <h3 style={{ marginBottom: '1rem' }}>Campaign Metrics</h3>
               <div className={styles.metricsRow}>
                 <div className={styles.metric}>
-                  <span className={styles.metricValue}>{campaign.metrics.totalPosts}</span>
+                  <span className={styles.metricValue}>{postCounts.totalPosts}</span>
                   <span className={styles.metricLabel}>Total Posts</span>
                 </div>
                 <div className={styles.metric}>
-                  <span className={styles.metricValue}>{campaign.metrics.publishedPosts}</span>
+                  <span className={styles.metricValue}>{postCounts.publishedPosts}</span>
                   <span className={styles.metricLabel}>Published</span>
                 </div>
                 <div className={styles.metric}>
-                  <span className={styles.metricValue}>{campaign.metrics.scheduledPosts}</span>
+                  <span className={styles.metricValue}>{postCounts.scheduledPosts}</span>
                   <span className={styles.metricLabel}>Scheduled</span>
                 </div>
                 <div className={styles.metric}>
-                  <span className={styles.metricValue}>{campaign.metrics.failedPosts}</span>
+                  <span className={styles.metricValue}>{postCounts.failedPosts}</span>
                   <span className={styles.metricLabel}>Failed</span>
                 </div>
                 <div className={styles.metric}>

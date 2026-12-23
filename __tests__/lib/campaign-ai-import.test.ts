@@ -102,6 +102,48 @@ describe('campaign import with AI', () => {
     expect(campaign.platforms.find(p => p.platformId === 'twitter')?.enabled).toBe(false);
   });
 
+  test('counts one post per platform and leaves outreach texts out', () => {
+    const { campaign } = buildCampaignFromDraft(draft());
+    expect(campaign.contentItems.length).toBeGreaterThan(1);
+    expect(campaign.metrics).toMatchObject({
+      totalPosts: 2,
+      publishedPosts: 0,
+      scheduledPosts: 0,
+      failedPosts: 0,
+    });
+  });
+
+  test('points out a post that came back with the same text for two platforms', () => {
+    const [post] = draft().posts;
+    const copied = (platform: 'linkedin' | 'facebook' | 'twitter', text: string) => ({
+      platform,
+      text,
+      hashtags: [],
+      mediaNote: null,
+    });
+    const { warnings } = buildCampaignFromDraft(
+      draft({
+        posts: [
+          {
+            ...post,
+            adaptations: [
+              copied('linkedin', 'Read together tonight.'),
+              copied('facebook', 'Read together  tonight. '),
+              copied('twitter', 'One story, two readers.'),
+            ],
+          },
+        ],
+      })
+    );
+    expect(warnings).toEqual([
+      {
+        postIndex: 0,
+        platform: 'facebook',
+        message: expect.stringContaining('same text as LinkedIn'),
+      },
+    ]);
+  });
+
   test('leaves tracking off unless both the landing page and UTM name are valid', () => {
     const { campaign } = buildCampaignFromDraft(draft({ landingUrl: 'http://insecure.test' }));
     expect(campaign.tracking).toBeUndefined();

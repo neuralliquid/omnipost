@@ -437,6 +437,9 @@
 }
 
 .formTextarea {
+  /* Outside a flex column a textarea keeps the browser's narrow default width. */
+  width: 100%;
+  box-sizing: border-box;
   min-height: 100px;
   resize: vertical;
 }

@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { Campaign, CampaignStatus } from '@/types/campaign';
 import { Button, StatusBadge } from '@/components/ui';
 import { useConfirm } from '@/components/ui/useConfirm';
+import { countCampaignPosts } from '@/lib/campaigns/post-counts';
 import styles from '@/styles/Campaign.module.css';
 
 // Map campaign status to StatusBadge status
@@ -35,6 +36,7 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
   onDelete,
   onDuplicate,
 }) => {
+  const postCounts = countCampaignPosts(campaign.contentItems);
   const enabledPlatforms = campaign.platforms.filter(p => p.enabled);
   const formattedDate = new Date(campaign.updatedAt).toLocaleDateString('en-US', {
     month: 'short',
@@ -149,15 +151,15 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
 
         <div className={styles.metricsRow}>
           <div className={styles.metric}>
-            <span className={styles.metricValue}>{campaign.metrics.totalPosts}</span>
+            <span className={styles.metricValue}>{postCounts.totalPosts}</span>
             <span className={styles.metricLabel}>Total Posts</span>
           </div>
           <div className={styles.metric}>
-            <span className={styles.metricValue}>{campaign.metrics.publishedPosts}</span>
+            <span className={styles.metricValue}>{postCounts.publishedPosts}</span>
             <span className={styles.metricLabel}>Published</span>
           </div>
           <div className={styles.metric}>
-            <span className={styles.metricValue}>{campaign.metrics.scheduledPosts}</span>
+            <span className={styles.metricValue}>{postCounts.scheduledPosts}</span>
             <span className={styles.metricLabel}>Scheduled</span>
           </div>
           <div className={styles.metric}>

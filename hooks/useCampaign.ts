@@ -17,6 +17,7 @@ import {
   DEFAULT_PLATFORM_CONFIGS,
   CampaignStatus,
 } from '@/types/campaign';
+import { countCampaignPosts } from '@/lib/campaigns/post-counts';
 import { platforms as availablePlatforms } from '@/lib/config/platforms';
 import { generateCampaignId, generateContentId, generatePostId } from '@/lib/utils/id';
 
@@ -215,36 +216,6 @@ function updateAdaptationByPlatformId(
 ): PlatformAdaptation {
   if (adaptation.platformId !== platformId) return adaptation;
   return { ...adaptation, ...updates };
-}
-
-/**
- * Metrics result type for calculateCampaignMetrics
- */
-interface CampaignMetricsResult {
-  totalPosts: number;
-  publishedPosts: number;
-  scheduledPosts: number;
-  failedPosts: number;
-}
-
-/**
- * Helper to calculate campaign metrics from content items
- */
-function calculateCampaignMetrics(contentItems: CampaignContent[]): CampaignMetricsResult {
-  let totalPosts = 0;
-  let publishedPosts = 0;
-  let scheduledPosts = 0;
-  let failedPosts = 0;
-
-  const allAdaptations = contentItems.flatMap(item => item.adaptations);
-  for (const adaptation of allAdaptations) {
-    totalPosts++;
-    if (adaptation.status === 'published') publishedPosts++;
-    if (adaptation.status === 'scheduled') scheduledPosts++;
-    if (adaptation.status === 'failed') failedPosts++;
-  }
-
-  return { totalPosts, publishedPosts, scheduledPosts, failedPosts };
 }
 
 /**
@@ -1109,7 +1080,7 @@ export function useCampaign(): UseCampaignReturn {
     setCampaigns(prev =>
       prev.map(c => {
         if (c.id === campaignId) {
-          const metricsData = calculateCampaignMetrics(c.contentItems);
+          const metricsData = countCampaignPosts(c.contentItems);
           updated = {
             ...c,
             metrics: {
