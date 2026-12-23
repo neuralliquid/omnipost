@@ -10,12 +10,16 @@ import {
   X_OAUTH_FLOW_COOKIE,
   X_OAUTH_FLOW_MAX_AGE_SECONDS,
 } from '@/lib/platforms/x/oauth';
+import { vaultConnectResponse } from '@/lib/vault/connect';
 
 export const POST = withRateLimit(
   withErrorHandling(async (incoming: Request) => {
     if (!(await isAuthenticated())) return Errors.unauthorized();
     const userId = await getCurrentUserId();
     if (!userId) return Errors.unauthorized();
+
+    const viaVault = await vaultConnectResponse(incoming, 'x', userId);
+    if (viaVault) return viaVault;
 
     const restartUrl = connectRestartUrl(incoming, getXOAuthConfig().redirectUri, 'xConnection');
     if (restartUrl) return NextResponse.json({ authorizationUrl: null, restartUrl });

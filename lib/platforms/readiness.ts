@@ -10,6 +10,7 @@ import {
 } from '@/lib/platforms/account-status';
 import { isMetaOAuthClientConfigured } from '@/lib/platforms/meta/oauth';
 import { isTikTokOAuthClientConfigured } from '@/lib/platforms/tiktok/oauth';
+import { isVaultProvider } from '@/lib/vault/config';
 
 export type LivePublishingPlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
 
@@ -37,27 +38,27 @@ const LIVE_PLATFORMS: Record<
 > = {
   twitter: {
     label: 'X',
-    isConfigured: isXOAuthClientConfigured,
+    isConfigured: () => isVaultProvider('x') || isXOAuthClientConfigured(),
     isConnected: async userId => (await getXConnectionStatus(userId)).connected,
   },
   linkedin: {
     label: 'LinkedIn',
-    isConfigured: isLinkedInOAuthClientConfigured,
+    isConfigured: () => isVaultProvider('linkedin') || isLinkedInOAuthClientConfigured(),
     isConnected: async userId => (await getLinkedInConnectionStatus(userId)).connected,
   },
   facebook: {
     label: 'Facebook',
-    isConfigured: isMetaOAuthClientConfigured,
+    isConfigured: () => isVaultProvider('meta') || isMetaOAuthClientConfigured(),
     isConnected: async userId => (await getStoredPlatformConnection(userId, 'facebook')).connected,
   },
   instagram: {
     label: 'Instagram',
-    isConfigured: isMetaOAuthClientConfigured,
+    isConfigured: () => isVaultProvider('meta') || isMetaOAuthClientConfigured(),
     isConnected: async userId => (await getStoredPlatformConnection(userId, 'instagram')).connected,
   },
   tiktok: {
     label: 'TikTok',
-    isConfigured: isTikTokOAuthClientConfigured,
+    isConfigured: () => isVaultProvider('tiktok') || isTikTokOAuthClientConfigured(),
     isConnected: async userId => (await getStoredPlatformConnection(userId, 'tiktok')).connected,
   },
 };

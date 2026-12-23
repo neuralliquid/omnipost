@@ -13,7 +13,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { platforms, platformConfigurations } from '@/lib/config/platforms';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, type ApiError } from '@/lib/api-client';
 import type { PlatformCapacitySignals } from '@/lib/platforms/capacity';
 import { platformOperationalProfiles } from '@/lib/platforms/operational-profiles';
 import { useAnalytics } from '@/hooks/useAnalytics';
@@ -176,10 +176,15 @@ export function PlatformSettingsPage() {
         }
         track('platform_disconnected', { platformName: target.label, totalPlatforms: 0 });
         setNotice(`${target.label} was disconnected.`);
-      } catch {
+      } catch (error) {
         // Close the dialog so the error banner behind it is visible and not inert.
         setModal(null);
-        setOperationError(`${target.label} could not be disconnected. Please try again.`);
+        const { code, message } = error as Partial<ApiError>;
+        setOperationError(
+          code === 'SIGN_IN_REQUIRED' && message
+            ? message
+            : `${target.label} could not be disconnected. Please try again.`
+        );
       } finally {
         setDisconnecting(false);
       }

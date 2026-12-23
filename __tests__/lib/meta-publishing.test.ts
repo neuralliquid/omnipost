@@ -547,6 +547,30 @@ describe('Meta publisher', () => {
     expect(publisher.INSTAGRAM_MAX_LENGTH).toBe(2200);
   });
 
+  test('a job scheduled for another Page or account is refused before anything is sent', async () => {
+    fetchMock.mockClear();
+    await expect(
+      publisher.publishToFacebook(
+        'user-1',
+        { text: 'Hello' },
+        { resolveAccount: async () => account, fetchImpl: fetchMock },
+        'another-page'
+      )
+    ).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED', retryable: false });
+    await expect(
+      publisher.publishToInstagram(
+        'user-1',
+        { text: 'x', mediaUrls: ['https://cdn.example/a.jpg'] },
+        {
+          resolveVaultAccount: async () => ({ accountId: 'vault:new', fetchImpl: fetchMock }),
+          fetchImpl: fetchMock,
+        },
+        'vault:old'
+      )
+    ).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test.each([
     [190, 400, 401],
     [200, 403, 403],

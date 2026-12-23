@@ -340,6 +340,11 @@ jobs:
           # Meta Connect signs in with that configuration instead of a scope list.
           # Scoped to this step so the build's tests never see it.
           META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
+          # phoenix-vault (none of these is a secret). Providers is a comma list of
+          # linkedin, meta, x and tiktok; empty keeps every login in OmniPost.
+          VAULT_URL: ${{ vars.CELLADORE_PHOENIX_VAULT_URL }}
+          VAULT_AUDIENCE: ${{ vars.CELLADORE_PHOENIX_VAULT_AUDIENCE }}
+          VAULT_PROVIDERS: ${{ vars.CELLADORE_PHOENIX_VAULT_PROVIDERS }}
         run: |
           set -euo pipefail
           vault_uri="$(az keyvault show --name "$KEY_VAULT_NAME" --query properties.vaultUri --output tsv)"
@@ -422,6 +427,25 @@ jobs:
             settings+=("MEDIA_PUBLIC_BASE_URL=https://${public_host}/media")
           else
             echo "::warning::Media storage account not found; image and video uploads not wired. Run the Terraform apply first."
+          fi
+
+          # The same user-assigned identity calls phoenix-vault. appsettings set keeps
+          # keys it isn't given, so the vault's settings are always written, empty when off.
+          if [ -n "${VAULT_PROVIDERS:-}" ] && ! has_secret MYSTIRA-IDENTITY-CLIENT-SECRET; then
+            echo "::error::CELLADORE_PHOENIX_VAULT_PROVIDERS is set, but MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault. Connecting through the vault needs Mystira Identity sign-in."
+            exit 1
+          fi
+          settings+=("PHOENIX_VAULT_PROVIDERS=${VAULT_PROVIDERS:-}")
+          if [ -n "${VAULT_URL:-}" ] && [ -n "${VAULT_AUDIENCE:-}" ] \
+            && [ -n "$media_identity_client_id" ] && [ "$media_identity_client_id" != "None" ]; then
+            settings+=("PHOENIX_VAULT_URL=${VAULT_URL}")
+            settings+=("PHOENIX_VAULT_AUDIENCE=${VAULT_AUDIENCE}")
+            settings+=("PHOENIX_VAULT_IDENTITY_CLIENT_ID=${media_identity_client_id}")
+          elif [ -n "${VAULT_PROVIDERS:-}" ]; then
+            echo "::error::CELLADORE_PHOENIX_VAULT_PROVIDERS is set, but the vault's URL, audience or the web app's identity is missing."
+            exit 1
+          else
+            settings+=("PHOENIX_VAULT_URL=" "PHOENIX_VAULT_AUDIENCE=")
           fi
 
           if [ ${#settings[@]} -gt 0 ]; then

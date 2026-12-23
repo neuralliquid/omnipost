@@ -11,30 +11,34 @@ import {
   XOAuthTokenRequestError,
 } from '@/lib/platforms/x/oauth';
 import { saveXAccount } from '@/lib/platforms/x/repository';
+import { withVaultCallback } from '@/lib/vault/connect';
 
 const X_CALLBACK_PATH = '/api/platforms/x/callback';
 
 export const GET = withRateLimit(
   withErrorHandling(
-    createOAuthCallback({
-      label: 'X',
-      key: 'x',
-      redirectUri: () => getXOAuthConfig().redirectUri,
-      cookieName: X_OAUTH_FLOW_COOKIE,
-      cookiePath: X_CALLBACK_PATH,
-      isProviderError: error => error instanceof XOAuthTokenRequestError,
-      openFlow: openXOAuthFlow,
-      deniedErrors: ['access_denied'],
-      connectedOutcome: 'success',
-      connect: async (flow, code, { step, onFailure }) => {
-        const tokens = await exchangeAuthorizationCode(code, flow.verifier);
-        onFailure(() => revokeXToken(tokens.refresh_token ?? tokens.access_token));
-        step('profile');
-        const identity = await fetchXIdentity(tokens.access_token);
-        step('save');
-        await saveXAccount(flow.userId, identity, tokens);
-      },
-    })
+    withVaultCallback(
+      'x',
+      createOAuthCallback({
+        label: 'X',
+        key: 'x',
+        redirectUri: () => getXOAuthConfig().redirectUri,
+        cookieName: X_OAUTH_FLOW_COOKIE,
+        cookiePath: X_CALLBACK_PATH,
+        isProviderError: error => error instanceof XOAuthTokenRequestError,
+        openFlow: openXOAuthFlow,
+        deniedErrors: ['access_denied'],
+        connectedOutcome: 'success',
+        connect: async (flow, code, { step, onFailure }) => {
+          const tokens = await exchangeAuthorizationCode(code, flow.verifier);
+          onFailure(() => revokeXToken(tokens.refresh_token ?? tokens.access_token));
+          step('profile');
+          const identity = await fetchXIdentity(tokens.access_token);
+          step('save');
+          await saveXAccount(flow.userId, identity, tokens);
+        },
+      })
+    )
   ),
   X_CALLBACK_PATH,
   RateLimitPresets.OAUTH_CALLBACK,

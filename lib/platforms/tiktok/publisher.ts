@@ -4,6 +4,8 @@ import { isTikTokAppAudited } from './config';
 import { fetchTikTokIdentity, TikTokRequestError } from './oauth';
 import { publishTikTokPost, TIKTOK_CAPTION_MAX_LENGTH } from './publish';
 import { getValidTikTokAccessToken } from './repository';
+import { getVaultPublishingAccount } from '@/lib/vault/accounts';
+import { VAULT_HELD_TOKEN } from '@/lib/vault/held-token';
 
 export const TIKTOK_MAX_LENGTH = TIKTOK_CAPTION_MAX_LENGTH;
 
@@ -12,6 +14,7 @@ export interface TikTokPublisherDependencies {
   getIdentity: typeof fetchTikTokIdentity;
   publish: typeof publishTikTokPost;
   isAudited: () => boolean;
+  resolveVaultAccount: typeof getVaultPublishingAccount;
 }
 
 const defaultDependencies: TikTokPublisherDependencies = {
@@ -19,6 +22,7 @@ const defaultDependencies: TikTokPublisherDependencies = {
   getIdentity: fetchTikTokIdentity,
   publish: publishTikTokPost,
   isAudited: isTikTokAppAudited,
+  resolveVaultAccount: getVaultPublishingAccount,
 };
 
 const STATUS_BY_CODE: Record<string, number> = {
@@ -44,12 +48,14 @@ export async function publishToTikTok(
 ): Promise<PlatformPublishResult> {
   const deps = { ...defaultDependencies, ...dependencies };
   try {
-    const accessToken = await deps.getAccessToken(userId);
+    const vault = await deps.resolveVaultAccount(userId, 'tiktok');
+    const accessToken = vault ? VAULT_HELD_TOKEN : await deps.getAccessToken(userId);
     if (targetAccountId) {
       // The job was approved for one TikTok account; check the token belongs to it
       // right before posting, so a reconnect to another account can't receive it.
-      const identity = await deps.getIdentity(accessToken);
-      if (identity.id !== targetAccountId) {
+      // A vault connection always belongs to one TikTok account, so its id is enough.
+      const connectedId = vault ? vault.accountId : (await deps.getIdentity(accessToken)).id;
+      if (connectedId !== targetAccountId) {
         throw new TikTokRequestError(
           409,
           'account_changed',
@@ -57,7 +63,10 @@ export async function publishToTikTok(
         );
       }
     }
-    const outcome = await deps.publish(accessToken, content, { audited: deps.isAudited() });
+    const outcome = await deps.publish(accessToken, content, {
+      audited: deps.isAudited(),
+      ...(vault ? { fetch: vault.fetchImpl } : {}),
+    });
     const isPrivate = outcome.privacy === 'SELF_ONLY';
     const notices: string[] = [];
     if (isPrivate) {

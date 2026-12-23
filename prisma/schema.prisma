@@ -31,6 +31,7 @@ model User {
   auditLogs          AuditLog[]
   platformAccounts   PlatformAccount[]
   externalIdentities ExternalIdentity[]
+  identitySession    IdentitySession?
   schedulerJobs      SchedulerJob[]
   analyticsEvents    AnalyticsEventRecord[]
 }
@@ -49,7 +50,27 @@ model ExternalIdentity {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, externalId])
+  @@unique([userId, provider])
   @@index([userId])
+}
+
+// The person's Mystira Identity sign-in, kept so scheduled posts can prove to
+// phoenix-vault whose account they are for. Tokens are encrypted by the
+// application. Identity's refresh tokens work once and last seven days, so one
+// worker renews at a time and idle sessions are renewed daily.
+model IdentitySession {
+  userId                String   @id
+  encryptedRefreshToken String
+  encryptedAccessToken  String
+  accessExpiresAt       DateTime
+  status                String   @default("active") // active, renewing, signed_out
+  renewedAt             DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, renewedAt])
 }
 
 // Tenant-owned provider credentials. Token values are encrypted by the
@@ -69,6 +90,9 @@ model PlatformAccount {
   connectedAt           DateTime  @default(now())
   refreshedAt           DateTime?
   revokedAt             DateTime?
+  // Set when phoenix-vault holds the token; the encrypted columns are then empty.
+  vaultConnectionId     String?
+  vaultTargetId         String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 

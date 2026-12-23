@@ -90,7 +90,10 @@ describe('Scheduler platform adapters', () => {
     };
 
     await expect(
-      new FacebookAdapter(publishFacebook).publish(content, { userId: 'user-1' })
+      new FacebookAdapter(publishFacebook).publish(content, {
+        userId: 'user-1',
+        targetAccountId: 'page-1',
+      })
     ).resolves.toBe(result);
     await expect(
       new InstagramAdapter(publishInstagram).publish(content, { userId: 'user-1' })
@@ -101,9 +104,9 @@ describe('Scheduler platform adapters', () => {
         targetAccountId: 'open-id-1',
       })
     ).resolves.toBe(result);
-    expect(publishFacebook).toHaveBeenCalledWith('user-1', content);
-    expect(publishInstagram).toHaveBeenCalledWith('user-1', content);
-    // TikTok checks the token's account against the account the job was scheduled for.
+    expect(publishFacebook).toHaveBeenCalledWith('user-1', content, {}, 'page-1');
+    expect(publishInstagram).toHaveBeenCalledWith('user-1', content, {}, undefined);
+    // Each publisher checks the account against the one the job was scheduled for.
     expect(publishTikTok).toHaveBeenCalledWith('user-1', content, {}, 'open-id-1');
   });
 

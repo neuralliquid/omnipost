@@ -23,6 +23,14 @@ export class ExternalIdentityEmailConflictError extends Error {
   }
 }
 
+/** The Identity sign-in belongs to another account, or this account already uses a different one. */
+export class ExternalIdentityMismatchError extends Error {
+  constructor() {
+    super('That sign-in cannot be used with this OmniPost account');
+    this.name = 'ExternalIdentityMismatchError';
+  }
+}
+
 function identityKey(provider: string, externalId: string) {
   return { provider_externalId: { provider, externalId } };
 }
@@ -109,6 +117,54 @@ export async function resolveExternalUser(
       if (await findEmailOwner(client, email)) {
         throw new ExternalIdentityEmailConflictError();
       }
+    }
+    throw error;
+  }
+}
+
+/**
+ * Adds a provider sign-in to the account that asked for it. The caller must have
+ * checked that this account is the one signed in; the email is not compared,
+ * because the person has shown they hold both.
+ */
+export async function linkExternalUser(
+  client: PrismaClient,
+  userId: string,
+  input: Pick<ExternalUserInput, 'provider' | 'externalId'>
+): Promise<ResolvedExternalUser> {
+  const provider = input.provider.trim().toLowerCase();
+  const externalId = input.externalId.trim();
+  if (!provider || !externalId) {
+    throw new Error('External identity is missing a provider or subject');
+  }
+  const own = (user: Omit<ResolvedExternalUser, 'isNew'>): ResolvedExternalUser => {
+    if (user.id !== userId) throw new ExternalIdentityMismatchError();
+    return { ...user, isNew: false };
+  };
+
+  const existing = await findIdentity(client, provider, externalId);
+  if (existing) return own(existing.user);
+
+  // phoenix-vault ties connections to one Identity person, so a second one
+  // would lose sight of the accounts connected with the first.
+  const other = await client.externalIdentity.findFirst({
+    where: { provider, userId },
+    select: { id: true },
+  });
+  if (other) throw new ExternalIdentityMismatchError();
+
+  try {
+    const created = await client.externalIdentity.create({
+      data: { provider, externalId, userId },
+      select: { user: { select: { id: true, username: true, role: true } } },
+    });
+    return own(created.user);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      // Someone linked this sign-in, or this account linked another one, meanwhile.
+      const winner = await findIdentity(client, provider, externalId);
+      if (winner) return own(winner.user);
+      throw new ExternalIdentityMismatchError();
     }
     throw error;
   }

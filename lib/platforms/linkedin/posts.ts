@@ -1,4 +1,4 @@
-import { PublishUnconfirmedError } from '@/lib/scheduler/errors';
+import { PlatformHttpError, PublishUnconfirmedError } from '@/lib/scheduler/errors';
 import { LinkedInRequestError, withLinkedInTimeout } from './oauth';
 
 /** LinkedIn Posts API version (YYYYMM). LinkedIn supports each version for about a year. */
@@ -57,7 +57,9 @@ export async function publishLinkedInMemberPost(input: {
   accessToken: string;
   memberId: string;
   text: string;
+  fetchImpl?: typeof fetch;
 }): Promise<LinkedInPostResult> {
+  const fetchImpl = input.fetchImpl ?? fetch;
   const body = {
     author: `urn:li:person:${input.memberId}`,
     commentary: toLinkedInCommentary(input.text),
@@ -74,7 +76,7 @@ export async function publishLinkedInMemberPost(input: {
   return withLinkedInTimeout(async signal => {
     let response: Response;
     try {
-      response = await fetch('https://api.linkedin.com/rest/posts', {
+      response = await fetchImpl('https://api.linkedin.com/rest/posts', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${input.accessToken}`,
@@ -87,6 +89,10 @@ export async function publishLinkedInMemberPost(input: {
         signal,
       });
     } catch (error) {
+      // The vault's fetch says itself whether a post may have gone out.
+      if (error instanceof PlatformHttpError || error instanceof PublishUnconfirmedError) {
+        throw error;
+      }
       // A request that timed out was already sent, so LinkedIn may have published it.
       if (signal.aborted) {
         throw new PublishUnconfirmedError(

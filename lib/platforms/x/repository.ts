@@ -73,6 +73,28 @@ async function waitForWinningRefresh(client: PrismaClient, userId: string): Prom
   throw new Error('X account refresh is still in progress');
 }
 
+/**
+ * Ends a stored authorization before another holder, such as phoenix-vault, takes
+ * its place. The token is the only means of ending it, so a failure keeps the row.
+ */
+export async function revokeDisplacedXAuthorization(row: {
+  status: string;
+  updatedAt: Date;
+  encryptedAccessToken: string;
+  encryptedRefreshToken: string | null;
+}): Promise<void> {
+  if (row.status === 'expired' || row.status === 'revoked') return;
+  const changing = ['refreshing', 'revoking', 'reconnecting'].includes(row.status);
+  if (changing && !lifecycleClaimIsStale(row.updatedAt)) {
+    throw new Error('X account authorization is currently changing');
+  }
+  if (row.encryptedRefreshToken) {
+    await revokeXToken(decryptSecret(row.encryptedRefreshToken, REFRESH_TOKEN_PURPOSE));
+  } else if (row.encryptedAccessToken) {
+    await revokeXToken(decryptSecret(row.encryptedAccessToken, ACCESS_TOKEN_PURPOSE));
+  }
+}
+
 export async function saveXAccount(
   userId: string,
   identity: { id: string; username: string },

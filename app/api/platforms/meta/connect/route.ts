@@ -11,6 +11,7 @@ import {
   META_OAUTH_FLOW_COOKIE,
   META_OAUTH_FLOW_MAX_AGE_SECONDS,
 } from '@/lib/platforms/meta/oauth';
+import { startVaultConnect } from '@/lib/vault/connect';
 
 /** Starts Facebook Login and binds its state to the signed-in user in a sealed cookie. */
 async function startAuthorization(
@@ -21,6 +22,14 @@ async function startAuthorization(
   if (!(await isAuthenticated())) return Errors.unauthorized();
   const userId = await getCurrentUserId();
   if (!userId) return Errors.unauthorized();
+
+  const viaVault = await startVaultConnect(incoming, 'meta', userId);
+  if (viaVault) {
+    if ('restartUrl' in viaVault) return restart(viaVault.restartUrl);
+    const vaultResponse = respond(viaVault.authorizationUrl);
+    viaVault.setCookie(vaultResponse);
+    return vaultResponse;
+  }
 
   const restartUrl = connectRestartUrl(
     incoming,

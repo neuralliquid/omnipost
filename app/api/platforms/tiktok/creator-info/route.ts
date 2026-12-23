@@ -6,7 +6,11 @@ import { getConnectedProviderAccountId } from '@/lib/platforms/account-status';
 import { isTikTokAppAudited, TIKTOK_PLATFORM_ID } from '@/lib/platforms/tiktok/config';
 import { fetchTikTokIdentity, TikTokRequestError } from '@/lib/platforms/tiktok/oauth';
 import { fetchTikTokCreatorSummary } from '@/lib/platforms/tiktok/publish';
+import { toTikTokPlatformError } from '@/lib/platforms/tiktok/publisher';
 import { getValidTikTokAccessToken } from '@/lib/platforms/tiktok/repository';
+import { getVaultPublishingAccount } from '@/lib/vault/accounts';
+import { VAULT_HELD_TOKEN } from '@/lib/vault/held-token';
+import { PlatformHttpError } from '@/lib/scheduler/errors';
 
 /**
  * GET /api/platforms/tiktok/creator-info
@@ -23,9 +27,10 @@ export const GET = withRateLimit(
     const userId = await getCurrentUserId();
     if (!userId) return Errors.unauthorized();
 
+    const vault = await getVaultPublishingAccount(userId, TIKTOK_PLATFORM_ID);
     let accessToken: string;
     try {
-      accessToken = await getValidTikTokAccessToken(userId);
+      accessToken = vault ? VAULT_HELD_TOKEN : await getValidTikTokAccessToken(userId);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'TikTok account is not connected';
       return NextResponse.json({ error: 'tiktok_not_connected', message }, { status: 409 });
@@ -33,8 +38,8 @@ export const GET = withRateLimit(
 
     try {
       const [identity, creator] = await Promise.all([
-        fetchTikTokIdentity(accessToken),
-        fetchTikTokCreatorSummary(accessToken),
+        vault ? { id: vault.accountId } : fetchTikTokIdentity(accessToken),
+        fetchTikTokCreatorSummary(accessToken, vault?.fetchImpl),
       ]);
       const accountId = identity.id;
       // The stored connection must still be the account the token belongs to.
@@ -53,7 +58,19 @@ export const GET = withRateLimit(
         { headers: { 'Cache-Control': 'no-store' } }
       );
     } catch (error) {
+      if (error instanceof PlatformHttpError && error.response.status === 401) {
+        return NextResponse.json(
+          { error: 'tiktok_not_connected', message: error.response.data?.message },
+          { status: 409 }
+        );
+      }
       if (error instanceof TikTokRequestError) {
+        if (toTikTokPlatformError(error).response.status === 401) {
+          return NextResponse.json(
+            { error: 'tiktok_not_connected', message: 'Reconnect TikTok in Settings.' },
+            { status: 409 }
+          );
+        }
         // TikTok refuses creator info when the account can't post right now,
         // for example after too many posts in a day.
         return NextResponse.json(
