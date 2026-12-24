@@ -27,8 +27,8 @@ importers:
         specifier: ^0.12.2
         version: 0.12.2
       axios:
-        specifier: ^1.20.0
-        version: 1.20.0
+        specifier: ^1.21.0
+        version: 1.21.0
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -1732,8 +1732,8 @@ packages:
     resolution: {integrity: sha512-ilYanEU8vxxBexpJd8cWM4ElSQq4QctCLKih0TSfjIfCQTeyH/6zVrmIJfLPrKTKJRbiG+cfnZbQIjAlJmF1jQ==}
     engines: {node: '>=4'}
 
-  axios@1.20.0:
-    resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
+  axios@1.21.0:
+    resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -3599,8 +3599,8 @@ packages:
       sass:
         optional: true
 
-  node-abi@3.104.0:
-    resolution: {integrity: sha512-J2lVAHTQ8v1J7hl2k1eX70d/Fm+HE1EyUes2dOew59JgBlAW6NB7DABI8kdrgRPehhepJd18p1ivekA8BF7AOg==}
+  node-abi@3.107.0:
+    resolution: {integrity: sha512-9rVZaxaRpY989jQiFYX0MApfv+WClSEQRf3iVk0fDCRmXLvhDhs8JxY0pW7YZZTkuTFeTpteCUAYWnx23w4IBA==}
     engines: {node: '>=10'}
 
   node-domexception@1.0.0:
@@ -6024,7 +6024,7 @@ snapshots:
       '@slack/types': 2.19.0
       '@types/node': 20.19.26
       '@types/retry': 0.12.0
-      axios: 1.20.0
+      axios: 1.21.0
       eventemitter3: 5.0.1
       form-data: 4.0.5
       is-electron: 2.2.2
@@ -6876,7 +6876,7 @@ snapshots:
 
   axe-core@4.11.0: {}
 
-  axios@1.20.0:
+  axios@1.21.0:
     dependencies:
       follow-redirects: 1.16.3
       form-data: 4.0.7
@@ -9318,7 +9318,7 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
-  node-abi@3.104.0:
+  node-abi@3.107.0:
     dependencies:
       semver: 7.8.6
     optional: true
@@ -9620,7 +9620,7 @@ snapshots:
       minimist: 1.2.8
       mkdirp-classic: 0.5.3
       napi-build-utils: 2.0.0
-      node-abi: 3.104.0
+      node-abi: 3.107.0
       pump: 3.0.4
       rc: 1.2.8
       simple-get: 4.0.1
@@ -10340,7 +10340,7 @@ snapshots:
 
   twilio@5.10.7:
     dependencies:
-      axios: 1.20.0
+      axios: 1.21.0
       dayjs: 1.11.19
       https-proxy-agent: 5.0.1
       jsonwebtoken: 9.0.3
