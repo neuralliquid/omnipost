@@ -5,6 +5,7 @@
 
 import type { Metadata } from 'next';
 import { StructuredData } from '@/components/StructuredData';
+import { SHARE_IMAGE } from '@/lib/config/share-image';
 
 export const metadata: Metadata = {
   title: 'Pricing',
@@ -26,12 +27,14 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     siteName: 'OmniPost',
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Pricing — OmniPost',
     description:
       'Simple, transparent pricing for multi-platform content publishing. Start free, upgrade as you grow.',
+    images: [SHARE_IMAGE],
   },
   alternates: {
     canonical: 'https://omnipost.dev/pricing',
