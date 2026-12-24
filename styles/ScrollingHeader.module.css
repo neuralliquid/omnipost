@@ -41,8 +41,10 @@
   background-color: var(--color-text-inverse, #ffffff);
 }
 
+/* `none`, not translateY(0): any transform makes the header the containing block of the fixed menu
+   panel inside it, which then has no height at all. */
 .header.menuActive {
-  transform: translateY(0) !important;
+  transform: none !important;
 }
 
 /* ==========================================================================
@@ -396,11 +398,14 @@
 
   .navList {
     flex-direction: column;
+    width: 100%;
     padding: var(--spacing-lg, 1.5rem);
     gap: var(--spacing-xs, 0.25rem);
   }
 
   .navItem {
+    /* The submenu opens under its button, not beside it. */
+    flex-direction: column;
     width: 100%;
   }
 

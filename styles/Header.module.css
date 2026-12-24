@@ -343,6 +343,8 @@
     /* Scroll inside the menu, so its last items can be reached on short or zoomed screens. */
     max-height: calc(100vh - var(--header-height, 64px));
     overflow-y: auto;
+    /* Centred, a menu taller than the screen would lose its first items above the scroll area. */
+    align-items: flex-start;
     visibility: visible;
     padding: var(--spacing-md, 1rem);
   }
