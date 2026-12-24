@@ -38,6 +38,12 @@ export const OUTCOME_ERRORS: Record<string, (label: string) => string> = {
     `${label} accepted the login, but OmniPost couldn't save the connection. Please try again.`,
   permissions: () =>
     'Facebook did not give OmniPost permission to post to your Page. Choose Connect again and allow every permission it asks for.',
+  page_permission: () =>
+    'LinkedIn did not give OmniPost permission to post to your Page. Choose Connect again and allow every permission it asks for.',
+  no_linkedin_page: () =>
+    'LinkedIn found no Page you can post as. Ask an admin of the Page to make you a super admin or content admin, then connect again.',
+  page_in_use: () =>
+    'That LinkedIn Page is already connected to another OmniPost account. Disconnect it there first, or choose another Page.',
   no_page: () =>
     'Meta connected, but no Facebook Page was found. Make sure the account manages the Page and that it was selected during sign-in, then connect again.',
 };
@@ -77,6 +83,7 @@ export function callbackParams(key: string) {
 export const OUTCOME_TARGETS: { label: string; outcomeParam: string; codeParam: string }[] = [
   { label: 'X', ...callbackParams('x') },
   { label: 'LinkedIn', ...callbackParams('linkedin') },
+  { label: 'LinkedIn Page', ...callbackParams('linkedinPage') },
   { label: 'Meta', ...callbackParams('meta') },
   { label: 'TikTok', ...callbackParams('tiktok') },
 ];

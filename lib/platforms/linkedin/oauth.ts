@@ -46,25 +46,31 @@ function environmentValue(name: string): string | undefined {
   return (process.env[name] ?? process.env[`CUSTOMCONNSTR_${name}`])?.trim() || undefined;
 }
 
-export function getLinkedInOAuthConfig() {
-  const clientId = environmentValue('LINKEDIN_CLIENT_ID');
-  const clientSecret = environmentValue('LINKEDIN_CLIENT_SECRET');
-  if (!clientId) throw new Error('LINKEDIN_CLIENT_ID is not configured');
-  if (!clientSecret) throw new Error('LINKEDIN_CLIENT_SECRET is not configured');
+/** Reads one LinkedIn app's settings. Profiles and Pages each have their own app. */
+export function readLinkedInAppConfig(names: {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  callbackPath: string;
+}) {
+  const clientId = environmentValue(names.clientId);
+  const clientSecret = environmentValue(names.clientSecret);
+  if (!clientId) throw new Error(`${names.clientId} is not configured`);
+  if (!clientSecret) throw new Error(`${names.clientSecret} is not configured`);
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   const redirectUri =
-    process.env.LINKEDIN_OAUTH_REDIRECT_URI?.trim() ||
-    (siteUrl ? `${siteUrl.replace(/\/$/, '')}${LINKEDIN_CALLBACK_PATH}` : '');
+    process.env[names.redirectUri]?.trim() ||
+    (siteUrl ? `${siteUrl.replace(/\/$/, '')}${names.callbackPath}` : '');
   if (!redirectUri) {
-    throw new Error('LINKEDIN_OAUTH_REDIRECT_URI or NEXT_PUBLIC_SITE_URL is not configured');
+    throw new Error(`${names.redirectUri} or NEXT_PUBLIC_SITE_URL is not configured`);
   }
   const parsedRedirectUri = new URL(redirectUri);
-  if (parsedRedirectUri.pathname !== LINKEDIN_CALLBACK_PATH) {
-    throw new Error(`LINKEDIN_OAUTH_REDIRECT_URI must target ${LINKEDIN_CALLBACK_PATH}`);
+  if (parsedRedirectUri.pathname !== names.callbackPath) {
+    throw new Error(`${names.redirectUri} must target ${names.callbackPath}`);
   }
   if (process.env.NODE_ENV === 'production' && parsedRedirectUri.protocol !== 'https:') {
-    throw new Error('LINKEDIN_OAUTH_REDIRECT_URI must use HTTPS in production');
+    throw new Error(`${names.redirectUri} must use HTTPS in production`);
   }
 
   return {
@@ -78,6 +84,17 @@ export function getLinkedInOAuthConfig() {
   };
 }
 
+export type LinkedInAppConfig = ReturnType<typeof readLinkedInAppConfig>;
+
+export function getLinkedInOAuthConfig(): LinkedInAppConfig {
+  return readLinkedInAppConfig({
+    clientId: 'LINKEDIN_CLIENT_ID',
+    clientSecret: 'LINKEDIN_CLIENT_SECRET',
+    redirectUri: 'LINKEDIN_OAUTH_REDIRECT_URI',
+    callbackPath: LINKEDIN_CALLBACK_PATH,
+  });
+}
+
 export function isLinkedInOAuthClientConfigured(): boolean {
   try {
     getLinkedInOAuthConfig();
@@ -87,14 +104,16 @@ export function isLinkedInOAuthClientConfigured(): boolean {
   }
 }
 
-export function createLinkedInAuthorizationRequest(): { authorizationUrl: string; state: string } {
-  const config = getLinkedInOAuthConfig();
+export function createLinkedInAuthorizationRequest(
+  config: LinkedInAppConfig = getLinkedInOAuthConfig(),
+  scopes: readonly string[] = LINKEDIN_OAUTH_SCOPES
+): { authorizationUrl: string; state: string } {
   const state = randomOAuthState();
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
-    scope: LINKEDIN_OAUTH_SCOPES.join(' '),
+    scope: scopes.join(' '),
     state,
   });
   return { authorizationUrl: `${config.authorizeUrl}?${params.toString()}`, state };
@@ -123,9 +142,9 @@ async function postForm(url: string, body: URLSearchParams, signal: AbortSignal)
 }
 
 export async function exchangeLinkedInAuthorizationCode(
-  code: string
+  code: string,
+  config: LinkedInAppConfig = getLinkedInOAuthConfig()
 ): Promise<LinkedInTokenResponse> {
-  const config = getLinkedInOAuthConfig();
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
     code,
@@ -165,8 +184,10 @@ export async function fetchLinkedInIdentity(accessToken: string): Promise<Linked
   });
 }
 
-export async function revokeLinkedInToken(token: string): Promise<void> {
-  const config = getLinkedInOAuthConfig();
+export async function revokeLinkedInToken(
+  token: string,
+  config: LinkedInAppConfig = getLinkedInOAuthConfig()
+): Promise<void> {
   const body = new URLSearchParams({
     client_id: config.clientId,
     client_secret: config.clientSecret,

@@ -17,6 +17,7 @@ const PLATFORM_SOURCES: Record<string, string> = {
   facebook: 'facebook',
   instagram: 'instagram',
   linkedin: 'linkedin',
+  'linkedin-page': 'linkedin',
   tiktok: 'tiktok',
   twitter: 'x',
   pinterest: 'pinterest',

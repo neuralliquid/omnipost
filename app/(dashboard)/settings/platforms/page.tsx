@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { ConfirmDialog } from '@/components/ui/Dialog';
+import { LinkedInPagePicker } from '@/components/platform/LinkedInPagePicker';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { platforms, platformConfigurations } from '@/lib/config/platforms';
 import { apiClient, type ApiError } from '@/lib/api-client';
@@ -34,7 +35,7 @@ interface PlatformConnection {
   platform: ConnectablePlatform;
   connected: boolean;
   configured: boolean;
-  status: 'connected' | 'expired' | 'revoked';
+  status: 'connected' | 'needs_page' | 'expired' | 'revoked';
   username?: string;
   scopes: string[];
   expiresAt?: string;
@@ -53,6 +54,7 @@ function getPlatformIconLetter(slug: string): string {
     facebook: 'f',
     instagram: 'Ig',
     linkedin: 'in',
+    'linkedin-page': 'in',
     tiktok: 'Tt',
     twitter: 'X',
   };
@@ -64,6 +66,7 @@ function getIconColorClass(slug: string): string {
     facebook: styles.iconFacebook,
     instagram: styles.iconInstagram,
     linkedin: styles.iconLinkedin,
+    'linkedin-page': styles.iconLinkedin,
     twitter: styles.iconTwitter,
     tiktok: styles.iconTiktok,
     pinterest: styles.iconPinterest,
@@ -135,6 +138,8 @@ export function PlatformSettingsPage() {
       if (codeParam && code) outcomes.set(codeParam, code);
       if (outcome === 'success' || outcome === 'connected') {
         track('platform_connected', { platformName: label });
+      } else if (outcome === 'choose_page') {
+        setNotice(`You're signed in to LinkedIn. Choose the Page to post as on the ${label} card.`);
       } else {
         const message = outcomeErrorMessage(outcome, label, code);
         if (message) setOperationError(message);
@@ -227,6 +232,15 @@ export function PlatformSettingsPage() {
           const connection = isConnectable(platform.slug)
             ? connections?.[platform.slug]
             : undefined;
+          // A connection made earlier stays visible, so it can always be removed.
+          if (
+            platform.hiddenUntilConfigured &&
+            !connection?.configured &&
+            (!connection || connection.status === 'revoked')
+          ) {
+            return null;
+          }
+          const needsPage = connection?.status === 'needs_page';
           const isConnected = Boolean(connection?.connected);
           const requiresReconnect = connection?.status === 'expired';
           const requiresConfiguration =
@@ -284,7 +298,9 @@ export function PlatformSettingsPage() {
                         ? 'Reconnect Required'
                         : isConnected
                           ? 'Connected'
-                          : 'Not Connected'}
+                          : needsPage
+                            ? 'Choose a Page'
+                            : 'Not Connected'}
                 </span>
               </div>
 
@@ -293,6 +309,10 @@ export function PlatformSettingsPage() {
                   {platform.slug === 'linkedin' ? (
                     <>
                       <strong>Profile:</strong> {connection.username}
+                    </>
+                  ) : platform.slug === 'linkedin-page' ? (
+                    <>
+                      <strong>Page:</strong> {connection.username}
                     </>
                   ) : (
                     <>
@@ -362,8 +382,21 @@ export function PlatformSettingsPage() {
                 </details>
               )}
 
+              {platform.slug === 'linkedin-page' &&
+                connection?.configured &&
+                (isConnected || needsPage) && (
+                  <LinkedInPagePicker
+                    key={connection.status}
+                    needsPage={needsPage}
+                    onSelected={name => {
+                      setNotice(`Posts to LinkedIn Page now go to ${name}.`);
+                      void loadConnections();
+                    }}
+                  />
+                )}
+
               <div className={styles.cardActions}>
-                {isConnected ? (
+                {isConnected || needsPage ? (
                   <button
                     className={`${styles.connectButton} ${styles.connectButtonDanger}`}
                     onClick={() => setModal({ type: 'disconnect', platformSlug: platform.slug })}

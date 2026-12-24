@@ -235,6 +235,13 @@ export const DEFAULT_PLATFORM_CONFIGS: Record<string, CampaignPlatform['config']
     maxPostLength: 3000,
     defaultHashtags: [],
   },
+  'linkedin-page': {
+    postFrequency: 'weekly',
+    bestTimes: ['08:00', '12:00'],
+    threadEnabled: false,
+    maxPostLength: 3000,
+    defaultHashtags: [],
+  },
   facebook: {
     postFrequency: 'daily',
     bestTimes: ['09:00', '13:00', '16:00'],

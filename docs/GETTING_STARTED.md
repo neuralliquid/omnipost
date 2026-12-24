@@ -123,8 +123,8 @@ LinkedIn connects through OAuth, not a static key. Follow
    Connections** and connects LinkedIn. Posts go to that member's own feed.
    LinkedIn tokens last about 60 days, after which the card asks to reconnect.
 
-Company Page posting needs LinkedIn's vetted Community Management access and
-is not built yet.
+Posting as a company Page uses a second LinkedIn app and LinkedIn's approval.
+It is off by default. See [LinkedIn company Pages](LINKEDIN_PAGES.md).
 
 OmniPost requests `tweet.read`, `tweet.write`, `users.read`, and
 `offline.access` through Authorization Code with S256 PKCE. Tokens are encrypted

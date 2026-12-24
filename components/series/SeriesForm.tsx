@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from 'react';
 import { Button, FormField } from '@/components/ui';
 import { AiAssist } from '@/components/ai/AiAssist';
-import { platforms } from '@/lib/config/platforms';
+import { platforms as platformCatalog } from '@/lib/config/platforms';
 import { PlatformAdaptation, defaultPlatformAdaptation } from '@/types/series';
 import styles from '@/styles/Series.module.css';
 
@@ -22,6 +22,9 @@ interface SeriesFormProps {
   initialData?: Partial<SeriesFormData>;
   isEditing?: boolean;
 }
+
+/** Platforms that need extra set-up aren't offered for a series yet. */
+const platforms = platformCatalog.filter(platform => !platform.hiddenUntilConfigured);
 
 interface FormErrors {
   title?: string;

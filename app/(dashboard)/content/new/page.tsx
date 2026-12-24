@@ -48,6 +48,7 @@ const STEPS = ['Write Content', 'Platform Adaptation', 'Schedule'] as const;
 const PLATFORM_CHAR_LIMITS: Record<string, number> = {
   twitter: 280,
   linkedin: 3000,
+  'linkedin-page': 3000,
   facebook: 63206,
   instagram: 2200,
   tiktok: 2200,
@@ -63,6 +64,8 @@ interface PlatformState {
   connected: boolean;
   hashtags: string;
   comingSoon?: boolean;
+  /** Not set up on this deployment, so it isn't listed. */
+  hidden?: boolean;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -140,6 +143,7 @@ export function ContentCreatePage() {
         connected: false,
         hashtags: (DEFAULT_PLATFORM_CONFIGS[p.slug]?.defaultHashtags ?? []).join(', '),
         comingSoon: p.comingSoon,
+        hidden: p.hiddenUntilConfigured,
       }))
   );
 
@@ -168,6 +172,7 @@ export function ContentCreatePage() {
           previous.map(platform => ({
             ...platform,
             connected: isReady(platform.slug),
+            hidden: platform.hidden && !response.connections[platform.slug]?.configured,
             // Restored work keeps the platforms it had chosen, among those still connected.
             enabled:
               isReady(platform.slug) && (restoredChoicesRef.current?.[platform.slug] ?? true),
@@ -252,6 +257,7 @@ export function ContentCreatePage() {
   // ── Derived values ──────────────────────────────────────────────────────
 
   const enabledPlatforms = useMemo(() => platformStates.filter(p => p.enabled), [platformStates]);
+  const shownPlatforms = platformStates.filter(p => !p.hidden);
 
   const [titleTouched, setTitleTouched] = useState(false);
   const [bodyTouched, setBodyTouched] = useState(false);
@@ -718,7 +724,7 @@ export function ContentCreatePage() {
           </div>
         ) : null}
         <div className={styles.platformList}>
-          {platformStates.map(platform => {
+          {shownPlatforms.map(platform => {
             const charLimit = PLATFORM_CHAR_LIMITS[platform.slug] ?? 5000;
             const adapted = truncateContent(body, charLimit);
             const charUsed = Math.min(body.length, charLimit);

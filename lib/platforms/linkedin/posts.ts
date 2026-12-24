@@ -59,9 +59,30 @@ export async function publishLinkedInMemberPost(input: {
   text: string;
   fetchImpl?: typeof fetch;
 }): Promise<LinkedInPostResult> {
+  const { memberId, ...post } = input;
+  return publishLinkedInPost({ ...post, author: `urn:li:person:${memberId}` });
+}
+
+/** Publishes a text post as a company Page the member administers. */
+export async function publishLinkedInPagePost(input: {
+  accessToken: string;
+  pageId: string;
+  text: string;
+  fetchImpl?: typeof fetch;
+}): Promise<LinkedInPostResult> {
+  const { pageId, ...post } = input;
+  return publishLinkedInPost({ ...post, author: `urn:li:organization:${pageId}` });
+}
+
+async function publishLinkedInPost(input: {
+  accessToken: string;
+  author: string;
+  text: string;
+  fetchImpl?: typeof fetch;
+}): Promise<LinkedInPostResult> {
   const fetchImpl = input.fetchImpl ?? fetch;
   const body = {
-    author: `urn:li:person:${input.memberId}`,
+    author: input.author,
     commentary: toLinkedInCommentary(input.text),
     visibility: 'PUBLIC',
     distribution: {

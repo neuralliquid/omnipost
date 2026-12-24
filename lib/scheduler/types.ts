@@ -139,6 +139,7 @@ export interface RateLimitConfig {
 export const RATE_LIMITS: Record<string, RateLimitConfig> = {
   twitter: { requests: 300, window: 900, daily: 2400 }, // 300/15min, 2400/day
   linkedin: { requests: 100, window: 86400 }, // 100/day
+  'linkedin-page': { requests: 100, window: 86400 }, // 100/day, the Development tier's cap per person
   facebook: { requests: 200, window: 3600 }, // 200/hour
   instagram: { requests: 200, window: 3600 }, // 200/hour
   pinterest: { requests: 50, window: 3600 }, // Conservative local guard; provider headers remain authoritative

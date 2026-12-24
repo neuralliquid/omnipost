@@ -8,6 +8,8 @@ import { getXConnectionStatus } from '@/lib/platforms/x/repository';
 import { getPlatformCapacitySignals } from '@/lib/platforms/capacity';
 import { isLinkedInOAuthClientConfigured } from '@/lib/platforms/linkedin/oauth';
 import { getLinkedInConnectionStatus } from '@/lib/platforms/linkedin/repository';
+import { isLinkedInPagesEnabled } from '@/lib/platforms/linkedin/pages';
+import { getLinkedInPageConnectionStatus } from '@/lib/platforms/linkedin/page-repository';
 import { getStoredPlatformConnection } from '@/lib/platforms/account-status';
 import { isMetaOAuthClientConfigured } from '@/lib/platforms/meta/oauth';
 import { isTikTokOAuthClientConfigured } from '@/lib/platforms/tiktok/oauth';
@@ -32,6 +34,10 @@ export const GET = withRateLimit(
         isPlatformTokenEncryptionConfigured(),
     };
     const tokensConfigured = isPlatformTokenEncryptionConfigured();
+    const linkedinPage = {
+      ...(await getLinkedInPageConnectionStatus(userId)),
+      configured: isLinkedInPagesEnabled() && tokensConfigured,
+    };
     const metaConfigured =
       (isVaultProvider('meta') || isMetaOAuthClientConfigured()) && tokensConfigured;
     const [facebook, instagram, tiktok] = await Promise.all([
@@ -45,6 +51,7 @@ export const GET = withRateLimit(
         connections: {
           twitter: x,
           linkedin,
+          'linkedin-page': linkedinPage,
           facebook: { ...facebook, configured: metaConfigured },
           instagram: { ...instagram, configured: metaConfigured },
           tiktok: {
