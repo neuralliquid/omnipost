@@ -43,9 +43,11 @@ permissions:
   contents: read
 
 # Manual plan/apply/deploy runs touch the same Azure resources, so they queue
-# instead of overlapping. Pull request validation runs get their own group.
+# instead of overlapping. Pull request validation and manual runs from other
+# branches, which are refused below, get their own group so they never replace
+# a queued production run.
 concurrency:
-  group: deploy-celladore-${{ github.event_name == 'pull_request' && github.ref || 'azure' }}
+  group: deploy-celladore-${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && 'azure' || github.ref }}
   cancel-in-progress: false
 
 env:
