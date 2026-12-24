@@ -9,6 +9,7 @@ import { SeedDataProvider } from '@/components/providers/SeedDataProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { ToastProvider } from '@/components/ui';
 import { StructuredData } from '@/components/StructuredData';
+import { SHARE_IMAGE } from '@/lib/config/share-image';
 import { SITE_URL } from '@/lib/config/site-url';
 
 // Font configuration using CSS custom properties
@@ -58,14 +59,7 @@ export const metadata: Metadata = {
     description:
       'AI-powered multi-platform content publishing. Create once, publish to every social network, blog, and newsletter.',
     url: SITE_URL,
-    images: [
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: 'OmniPost — AI-powered multi-platform content publishing',
-      },
-    ],
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
@@ -73,7 +67,7 @@ export const metadata: Metadata = {
     title: 'OmniPost — Publish Everywhere, Manage Anywhere',
     description:
       'AI-powered multi-platform content publishing. Create once, publish to every social network, blog, and newsletter.',
-    images: ['/og-image.png'],
+    images: [SHARE_IMAGE],
   },
 };
 
@@ -92,6 +86,7 @@ export default function RootLayout({ children }: { readonly children: React.Reac
     <html lang="en" className={fontConfig.variable} suppressHydrationWarning>
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <StructuredData />
       </head>
       <body className={`${fontConfig.className} min-h-screen bg-background font-sans antialiased`}>

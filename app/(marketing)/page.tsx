@@ -6,6 +6,7 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { ScrollLink } from '@/components/ui/ScrollLink';
+import { SHARE_IMAGE } from '@/lib/config/share-image';
 import styles from '@/styles/Landing.module.css';
 
 export const metadata: Metadata = {
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
     description:
       'AI-powered content publishing for creators who want to grow everywhere — without the busywork.',
     type: 'website',
+    images: [SHARE_IMAGE],
   },
 };
 
