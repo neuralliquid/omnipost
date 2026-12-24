@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { platforms } from '../../../lib/config/platforms';
+import { isLinkedInPagesEnabled } from '../../../lib/platforms/linkedin/pages';
 import { withErrorHandling, Errors } from '../_utils/errors';
 import { createLogEntry, logToAuditTrail } from '../_utils/audit';
 import { isAuthenticated } from '../_utils/auth';
@@ -38,8 +39,10 @@ export const GET = withErrorHandling(async () => {
   // Log the access to platforms list
   await logPlatformsAccess();
 
-  // Return platforms list
-  return NextResponse.json(platforms);
+  // Return platforms list, without those this deployment isn't set up for
+  return NextResponse.json(
+    platforms.filter(platform => !platform.hiddenUntilConfigured || isLinkedInPagesEnabled())
+  );
 });
 
 /**

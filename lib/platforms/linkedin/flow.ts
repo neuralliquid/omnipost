@@ -15,15 +15,22 @@ const flowPayloadSchema = z.object({
 
 export type LinkedInOAuthFlowPayload = z.infer<typeof flowPayloadSchema>;
 
-export function sealLinkedInOAuthFlow(payload: LinkedInOAuthFlowPayload): string {
-  return encryptSecret(JSON.stringify(flowPayloadSchema.parse(payload)), 'linkedin-oauth-flow');
+/** Profile and Page logins are sealed for different purposes, so one can't finish the other. */
+export type LinkedInFlowPurpose = 'linkedin-oauth-flow' | 'linkedin-page-oauth-flow';
+
+export function sealLinkedInOAuthFlow(
+  payload: LinkedInOAuthFlowPayload,
+  purpose: LinkedInFlowPurpose = 'linkedin-oauth-flow'
+): string {
+  return encryptSecret(JSON.stringify(flowPayloadSchema.parse(payload)), purpose);
 }
 
-export function openLinkedInOAuthFlow(value: string): LinkedInOAuthFlowPayload | null {
+export function openLinkedInOAuthFlow(
+  value: string,
+  purpose: LinkedInFlowPurpose = 'linkedin-oauth-flow'
+): LinkedInOAuthFlowPayload | null {
   try {
-    const payload = flowPayloadSchema.parse(
-      JSON.parse(decryptSecret(value, 'linkedin-oauth-flow'))
-    );
+    const payload = flowPayloadSchema.parse(JSON.parse(decryptSecret(value, purpose)));
     return payload.expiresAt > Date.now() ? payload : null;
   } catch {
     return null;

@@ -349,6 +349,8 @@ jobs:
           # Meta Connect signs in with that configuration instead of a scope list.
           # Scoped to this step so the build's tests never see it.
           META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
+          # Company Page posting on LinkedIn (not a secret). Stays off unless "true".
+          LINKEDIN_PAGES_ENABLED: ${{ vars.CELLADORE_LINKEDIN_PAGES_ENABLED }}
           # phoenix-vault (none of these is a secret). Providers is a comma list of
           # linkedin, meta, x and tiktok; empty keeps every login in OmniPost.
           VAULT_URL: ${{ vars.CELLADORE_PHOENIX_VAULT_URL }}
@@ -387,6 +389,18 @@ jobs:
           else
             echo "::warning::LinkedIn OAuth secrets are not in Key Vault; LinkedIn publishing not wired."
           fi
+          # Company Pages use a second LinkedIn app. The switch is always written, so
+          # clearing the repository variable turns Page posting off again.
+          linkedin_pages_enabled=false
+          if has_secret LINKEDIN-PAGES-CLIENT-ID && has_secret LINKEDIN-PAGES-CLIENT-SECRET; then
+            settings+=("LINKEDIN_PAGES_CLIENT_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/LINKEDIN-PAGES-CLIENT-ID)")
+            settings+=("LINKEDIN_PAGES_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/LINKEDIN-PAGES-CLIENT-SECRET)")
+            settings+=("LINKEDIN_PAGES_OAUTH_REDIRECT_URI=https://${public_host}/api/platforms/linkedin-page/callback")
+            if [ "${LINKEDIN_PAGES_ENABLED:-}" = "true" ]; then linkedin_pages_enabled=true; fi
+          elif [ "${LINKEDIN_PAGES_ENABLED:-}" = "true" ]; then
+            echo "::warning::CELLADORE_LINKEDIN_PAGES_ENABLED is true, but the LinkedIn Pages secrets are not in Key Vault; Page posting stays off."
+          fi
+          settings+=("LINKEDIN_PAGES_ENABLED=${linkedin_pages_enabled}")
           if has_secret META-APP-ID && has_secret META-APP-SECRET; then
             settings+=("META_APP_ID=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-ID)")
             settings+=("META_APP_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/META-APP-SECRET)")

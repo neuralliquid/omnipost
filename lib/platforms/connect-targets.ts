@@ -5,7 +5,13 @@
  */
 import { apiClient } from '@/lib/api-client';
 
-export type ConnectablePlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
+export type ConnectablePlatform =
+  | 'twitter'
+  | 'linkedin'
+  | 'linkedin-page'
+  | 'facebook'
+  | 'instagram'
+  | 'tiktok';
 
 export interface ConnectableTarget {
   label: string;
@@ -33,6 +39,14 @@ export const CONNECTABLE: Record<ConnectablePlatform, ConnectableTarget> = {
     outcomeParam: 'linkedinConnection',
     disconnectNote:
       'OmniPost will remove its stored connection. LinkedIn may not let OmniPost revoke its access from here, so to remove that access fully, remove OmniPost in LinkedIn under Settings > Data privacy > Permitted services.',
+  },
+  'linkedin-page': {
+    label: 'LinkedIn Page',
+    connectPath: '/api/platforms/linkedin-page/connect',
+    disconnectPath: '/api/platforms/linkedin-page',
+    outcomeParam: 'linkedinPageConnection',
+    disconnectNote:
+      'OmniPost will remove its stored connection to the Page. Your LinkedIn profile connection stays. To remove the access fully, remove OmniPost Pages in LinkedIn under Settings > Data privacy > Permitted services.',
   },
   facebook: {
     label: 'Facebook',

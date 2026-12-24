@@ -126,6 +126,7 @@ az webapp config appsettings set \
 # Add each app's values through the approved Key Vault interface:
 #
 #   LINKEDIN-CLIENT-ID, LINKEDIN-CLIENT-SECRET
+#   LINKEDIN-PAGES-CLIENT-ID, LINKEDIN-PAGES-CLIENT-SECRET (see LINKEDIN_PAGES.md)
 #   META-APP-ID, META-APP-SECRET
 #   TIKTOK-CLIENT-KEY, TIKTOK-CLIENT-SECRET
 #

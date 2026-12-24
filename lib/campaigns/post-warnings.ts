@@ -5,6 +5,7 @@ import type { Campaign, PlatformAdaptation } from '@/types/campaign';
 export const PLATFORM_LIMITS: Record<string, number> = {
   twitter: 280,
   linkedin: 3000,
+  'linkedin-page': 3000,
   facebook: 63206,
   instagram: 2200,
   tiktok: 2200,

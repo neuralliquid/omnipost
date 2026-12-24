@@ -55,6 +55,20 @@ export const platformOperationalProfiles: Record<string, PlatformOperationalProf
     referenceLabel: 'LinkedIn Community Management',
     verifiedAt: '2026-07-28',
   },
+  'linkedin-page': {
+    messageTypes: ['text'],
+    contentLimit: '3,000 character OmniPost adapter limit',
+    accessModel:
+      'Community Management API on its own LinkedIn app: Development tier for testing, Standard tier for live use',
+    testSurface: 'Development tier, on a Page the connected person administers',
+    costSummary: ['No OmniPost per-post fee', 'No public per-post API price'],
+    quotaSummary: 'Development tier: 500 app requests/day and 100 member requests/day',
+    balanceSummary: 'No credit balance model',
+    referenceUrl:
+      'https://learn.microsoft.com/linkedin/marketing/community-management/community-management-overview',
+    referenceLabel: 'LinkedIn Community Management',
+    verifiedAt: '2026-12-24',
+  },
   pinterest: {
     messageTypes: ['image'],
     contentLimit: 'Image with title and description supported by the OmniPost sandbox adapter',

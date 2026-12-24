@@ -4,6 +4,8 @@ import { isXOAuthClientConfigured } from '@/lib/platforms/x/oauth';
 import { getXConnectionStatus } from '@/lib/platforms/x/repository';
 import { isLinkedInOAuthClientConfigured } from '@/lib/platforms/linkedin/oauth';
 import { getLinkedInConnectionStatus } from '@/lib/platforms/linkedin/repository';
+import { isLinkedInPagesEnabled } from '@/lib/platforms/linkedin/pages';
+import { getLinkedInPageConnectionStatus } from '@/lib/platforms/linkedin/page-repository';
 import {
   getConnectedProviderAccountId,
   getStoredPlatformConnection,
@@ -12,7 +14,13 @@ import { isMetaOAuthClientConfigured } from '@/lib/platforms/meta/oauth';
 import { isTikTokOAuthClientConfigured } from '@/lib/platforms/tiktok/oauth';
 import { isVaultProvider } from '@/lib/vault/config';
 
-export type LivePublishingPlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'tiktok';
+export type LivePublishingPlatform =
+  | 'twitter'
+  | 'linkedin'
+  | 'linkedin-page'
+  | 'facebook'
+  | 'instagram'
+  | 'tiktok';
 
 export type PublishReadiness =
   | {
@@ -45,6 +53,11 @@ const LIVE_PLATFORMS: Record<
     label: 'LinkedIn',
     isConfigured: () => isVaultProvider('linkedin') || isLinkedInOAuthClientConfigured(),
     isConnected: async userId => (await getLinkedInConnectionStatus(userId)).connected,
+  },
+  'linkedin-page': {
+    label: 'LinkedIn Page',
+    isConfigured: isLinkedInPagesEnabled,
+    isConnected: async userId => (await getLinkedInPageConnectionStatus(userId)).connected,
   },
   facebook: {
     label: 'Facebook',

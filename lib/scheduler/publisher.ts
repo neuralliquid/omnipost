@@ -15,6 +15,7 @@ type ResolveConnectedAccountId = (userId: string, platformId: string) => Promise
 const PLATFORM_LABELS: Record<string, string> = {
   twitter: 'X',
   linkedin: 'LinkedIn',
+  'linkedin-page': 'LinkedIn Page',
   facebook: 'Facebook',
   instagram: 'Instagram',
   tiktok: 'TikTok',

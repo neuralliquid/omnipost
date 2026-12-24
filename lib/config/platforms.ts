@@ -12,6 +12,8 @@ export interface Platform {
   defaultContentFlow?: boolean;
   requiresMedia?: boolean;
   comingSoon?: boolean;
+  /** Left out of every list until this deployment is set up for it. */
+  hiddenUntilConfigured?: boolean;
 }
 
 export interface PlatformConfig {
@@ -69,6 +71,13 @@ export const platforms: Platform[] = [
     description: 'Custom publishing channel',
     comingSoon: true,
   },
+  {
+    id: 8,
+    name: 'LinkedIn Page',
+    slug: 'linkedin-page',
+    description: 'LinkedIn company Page posts',
+    hiddenUntilConfigured: true,
+  },
 ];
 
 /**
@@ -88,6 +97,12 @@ export const platformConfigurations: Record<string, PlatformConfig> = {
     capabilities: ['image', 'video'],
   },
   linkedin: {
+    apiUrl: 'https://api.linkedin.com/rest/posts',
+    apiKey: '',
+    required: false,
+    capabilities: ['text'],
+  },
+  'linkedin-page': {
     apiUrl: 'https://api.linkedin.com/rest/posts',
     apiKey: '',
     required: false,

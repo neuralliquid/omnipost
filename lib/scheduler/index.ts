@@ -43,6 +43,7 @@ export {
   registerAdapter,
   TwitterAdapter,
   LinkedInAdapter,
+  LinkedInPageAdapter,
   FacebookAdapter,
   InstagramAdapter,
   TikTokAdapter,

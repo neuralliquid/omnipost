@@ -10,6 +10,11 @@ jest.mock('@/hooks/useSeries', () => ({
   useSeries: () => ({ series: [] }),
 }));
 
+const mockGet = jest.fn();
+jest.mock('@/lib/api-client', () => ({
+  apiClient: { get: (...args: unknown[]) => mockGet(...args) },
+}));
+
 // The ui barrel pulls in ESM-only markdown modules; load only what the form uses.
 jest.mock('@/components/ui', () => ({
   Button: jest.requireActual('@/components/ui/Button').default,
@@ -17,6 +22,22 @@ jest.mock('@/components/ui', () => ({
 }));
 
 describe('CampaignForm', () => {
+  // Left unanswered unless a test needs the platforms that depend on set-up.
+  beforeEach(() => {
+    mockGet.mockReset().mockReturnValue(new Promise(() => undefined));
+  });
+
+  it('offers a LinkedIn Page only where it is set up', async () => {
+    const { unmount } = render(<CampaignForm onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByLabelText('Select platform: LinkedIn')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Select platform: LinkedIn Page')).not.toBeInTheDocument();
+    unmount();
+
+    mockGet.mockResolvedValue({ connections: { 'linkedin-page': { configured: true } } });
+    render(<CampaignForm onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    expect(await screen.findByLabelText('Select platform: LinkedIn Page')).toBeInTheDocument();
+  });
+
   it('renders every text field without passing children to an input', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     render(<CampaignForm onSubmit={jest.fn()} onCancel={jest.fn()} />);

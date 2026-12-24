@@ -23,9 +23,12 @@ import { publishToTikTok, TIKTOK_MAX_LENGTH } from '@/lib/platforms/tiktok/publi
 import { TikTokRequestError } from '@/lib/platforms/tiktok/oauth';
 import { getValidXAccessToken } from '@/lib/platforms/x/repository';
 import { LinkedInRequestError } from '@/lib/platforms/linkedin/oauth';
-import { publishLinkedInMemberPost } from '@/lib/platforms/linkedin/posts';
+import { isLinkedInPagesEnabled } from '@/lib/platforms/linkedin/pages';
+import { getLinkedInPagePublishingAccount } from '@/lib/platforms/linkedin/page-repository';
+import { publishLinkedInMemberPost, publishLinkedInPagePost } from '@/lib/platforms/linkedin/posts';
 import {
   getLinkedInPublishingAccount,
+  type LinkedInPublishingAccount,
   markLinkedInAuthorizationRejected,
 } from '@/lib/platforms/linkedin/repository';
 import { getVaultPublishingAccount, type VaultPublishingAccount } from '@/lib/vault/accounts';
@@ -318,6 +321,24 @@ export class TwitterAdapter extends BasePlatformAdapter {
   }
 }
 
+/** The error to report for a refused LinkedIn post. A 401 also marks the login as expired. */
+async function linkedInPublishError(
+  error: unknown,
+  label: string,
+  account: LinkedInPublishingAccount,
+  markRejected: typeof markLinkedInAuthorizationRejected
+): Promise<unknown> {
+  if (!(error instanceof LinkedInRequestError)) return error;
+  if (error.status === 401) {
+    await markRejected(account).catch(markError => {
+      console.warn(`[${label}] Could not mark the rejected authorization`, {
+        error: markError instanceof Error ? markError.message : 'Unknown error',
+      });
+    });
+  }
+  return new PlatformHttpError(label, error.status, error.providerMessage);
+}
+
 /**
  * LinkedIn Adapter
  */
@@ -386,17 +407,7 @@ export class LinkedInAdapter extends BasePlatformAdapter {
         });
         return { id: post.id, url: post.url, platformData: { id: post.id } };
       } catch (error) {
-        if (error instanceof LinkedInRequestError) {
-          if (error.status === 401) {
-            await this.markRejected(account).catch(markError => {
-              console.warn('[LinkedIn] Could not mark the rejected authorization', {
-                error: markError instanceof Error ? markError.message : 'Unknown error',
-              });
-            });
-          }
-          throw new PlatformHttpError('LinkedIn', error.status, error.providerMessage);
-        }
-        throw error;
+        throw await linkedInPublishError(error, 'LinkedIn', account, this.markRejected);
       }
     }
 
@@ -443,6 +454,61 @@ export class LinkedInAdapter extends BasePlatformAdapter {
 
   protected getMockUrl(postId: string): string {
     return `https://www.linkedin.com/feed/update/${postId}`;
+  }
+}
+
+/**
+ * LinkedIn company Page adapter: the same text rules as a profile post, published
+ * as the Page the owner chose, through the Page connection's own login.
+ */
+export class LinkedInPageAdapter extends LinkedInAdapter {
+  platformId = 'linkedin-page';
+
+  constructor(
+    private readonly resolvePage: typeof getLinkedInPagePublishingAccount = getLinkedInPagePublishingAccount,
+    private readonly publishAsPage: typeof publishLinkedInPagePost = publishLinkedInPagePost,
+    private readonly markPageRejected: typeof markLinkedInAuthorizationRejected = markLinkedInAuthorizationRejected
+  ) {
+    super();
+  }
+
+  async publish(
+    content: ScheduledJob['content'],
+    context?: PlatformPublishContext
+  ): Promise<PlatformPublishResult> {
+    if (content.mediaUrls && content.mediaUrls.length > 0) {
+      // Publishing text alone would report success while dropping the approved media.
+      throw new PlatformHttpError(
+        'LinkedIn Page',
+        400,
+        'LinkedIn posts with images or videos are not supported yet'
+      );
+    }
+    if (process.env.NODE_ENV !== 'production') {
+      return this.simulatePublish(content, 'LinkedIn Page');
+    }
+    if (!isLinkedInPagesEnabled()) {
+      throw new PlatformHttpError(
+        'LinkedIn Page',
+        403,
+        'Posting to LinkedIn Pages is switched off'
+      );
+    }
+    if (!context?.userId) throw new Error('LinkedIn Page owner is required');
+    const account = await this.resolvePage(context.userId);
+    if (context.targetAccountId && account.memberId !== context.targetAccountId) {
+      throw new AccountChangedError('LinkedIn Page');
+    }
+    try {
+      const post = await this.publishAsPage({
+        accessToken: account.accessToken,
+        pageId: account.memberId,
+        text: this.formatContent(content),
+      });
+      return { id: post.id, url: post.url, platformData: { id: post.id } };
+    } catch (error) {
+      throw await linkedInPublishError(error, 'LinkedIn Page', account, this.markPageRejected);
+    }
   }
 }
 
@@ -629,6 +695,7 @@ export class PinterestSandboxAdapter extends BasePlatformAdapter {
 const adapters = new Map<string, PlatformAdapter>();
 adapters.set('twitter', new TwitterAdapter());
 adapters.set('linkedin', new LinkedInAdapter());
+adapters.set('linkedin-page', new LinkedInPageAdapter());
 adapters.set('facebook', new FacebookAdapter());
 adapters.set('instagram', new InstagramAdapter());
 adapters.set('tiktok', new TikTokAdapter());

@@ -7,7 +7,7 @@
 
 import React, { useState, useCallback } from 'react';
 import { CreateCampaignInput, Campaign } from '@/types/campaign';
-import { platforms as availablePlatforms } from '@/lib/config/platforms';
+import { useConfiguredPlatforms } from '@/hooks/useConfiguredPlatforms';
 import { useSeries } from '@/hooks/useSeries';
 import { Button, FormField } from '@/components/ui';
 import { AiAssist } from '@/components/ai/AiAssist';
@@ -17,6 +17,7 @@ import styles from '@/styles/Campaign.module.css';
 const PLATFORM_COLORS: Record<string, string> = {
   twitter: '#1da1f2',
   linkedin: '#0077b5',
+  'linkedin-page': '#0077b5',
   facebook: '#1877f2',
   instagram: '#e4405f',
   'custom-channel': '#6b7280',
@@ -46,6 +47,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
   isLoading = false,
 }) => {
   const { series } = useSeries();
+  const availablePlatforms = useConfiguredPlatforms();
   const [formData, setFormData] = useState<CreateCampaignInput>({
     name: initialData?.name || '',
     description: initialData?.description || '',

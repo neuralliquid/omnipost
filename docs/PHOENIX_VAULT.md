@@ -16,6 +16,8 @@ It is off by default. Until it is switched on, OmniPost connects accounts and st
 
 None of these is a secret.
 
+`linkedin` covers profile posting only. The vault fills in the person as the author of a LinkedIn post, so it can't post as a company Page yet. OmniPost keeps Page connections itself, encrypted like the others, whatever this list says.
+
 ## How it works
 
 - **Sign-in:** while any platform uses the vault, Mystira Identity sign-in also asks for a token bound to the vault and a refresh token. Both are stored encrypted (`IdentitySession`). Someone who signs in with an OmniPost password is sent to Identity the first time they press Connect, and that sign-in is added to the account they are using. One account keeps one Identity sign-in.
