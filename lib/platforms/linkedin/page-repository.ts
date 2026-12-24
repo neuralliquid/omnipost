@@ -94,7 +94,8 @@ export async function saveLinkedInPageLogin(
 }
 
 export type LinkedInPageChoices =
-  { state: 'ready'; pages: LinkedInPage[]; selectedId: string | null } | { state: 'disconnected' };
+  | { state: 'ready'; pages: LinkedInPage[]; selectedId: string | null }
+  | { state: 'disconnected' };
 
 async function readPages(userId: string) {
   const account = await getClient().platformAccount.findUnique({
