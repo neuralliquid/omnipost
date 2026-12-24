@@ -258,7 +258,10 @@ export function PlatformSettingsPage() {
               }`}
             >
               <div className={styles.cardTop}>
-                <div className={`${styles.platformIcon} ${getIconColorClass(platform.slug)}`}>
+                <div
+                  className={`${styles.platformIcon} ${getIconColorClass(platform.slug)}`}
+                  aria-hidden="true"
+                >
                   {getPlatformIconLetter(platform.slug)}
                 </div>
                 <div className={styles.platformInfo}>
@@ -398,30 +401,34 @@ export function PlatformSettingsPage() {
               <div className={styles.cardActions}>
                 {isConnected || needsPage ? (
                   <button
+                    type="button"
                     className={`${styles.connectButton} ${styles.connectButtonDanger}`}
                     onClick={() => setModal({ type: 'disconnect', platformSlug: platform.slug })}
                   >
-                    Disconnect
+                    Disconnect <span className="sr-only">{platform.name}</span>
                   </button>
                 ) : (
                   <>
                     <button
+                      type="button"
                       className={`${styles.connectButton} ${styles.connectButtonPrimary}`}
                       onClick={() => void handleConnect(platform.slug)}
                       disabled={
                         isComingSoon || !isConnectable(platform.slug) || requiresConfiguration
                       }
                     >
-                      {isComingSoon ? 'Coming Soon' : requiresReconnect ? 'Reconnect' : 'Connect'}
+                      {isComingSoon ? 'Coming Soon' : requiresReconnect ? 'Reconnect' : 'Connect'}{' '}
+                      <span className="sr-only">{platform.name}</span>
                     </button>
                     {requiresReconnect && (
                       <button
+                        type="button"
                         className={`${styles.connectButton} ${styles.connectButtonDanger}`}
                         onClick={() =>
                           setModal({ type: 'disconnect', platformSlug: platform.slug })
                         }
                       >
-                        Remove
+                        Remove <span className="sr-only">{platform.name}</span>
                       </button>
                     )}
                   </>

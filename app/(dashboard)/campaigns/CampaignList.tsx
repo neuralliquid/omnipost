@@ -68,7 +68,7 @@ function CampaignKanbanBoard({
           <div key={stage.status} className={styles.kanbanColumn}>
             <div className={styles.kanbanColumnHeader}>
               <span className={styles.kanbanColumnTitle}>
-                <span>{stage.icon}</span> {stage.label}
+                <span aria-hidden="true">{stage.icon}</span> {stage.label}
               </span>
               <span className={styles.kanbanBadge}>{stageCampaigns.length}</span>
             </div>
@@ -124,6 +124,7 @@ function CampaignKanbanBoard({
                           }}
                         >
                           {stage.nextLabel}
+                          <span className="sr-only">: {c.name}</span>
                         </button>
                       ) : (
                         <span>{new Date(c.updatedAt).toLocaleDateString()}</span>
@@ -167,8 +168,7 @@ function CampaignContent({
   if (isLoading) {
     return (
       <div className={styles.loadingContainer}>
-        <LoadingSpinner size="lg" />
-        <p className={styles.loadingText}>Loading campaigns...</p>
+        <LoadingSpinner size="lg" label="Loading campaigns..." />
       </div>
     );
   }
@@ -296,6 +296,7 @@ export default function CampaignList() {
                   type="button"
                   className={`${styles.viewModeButton} ${viewMode === 'grid' ? styles.viewModeActive : ''}`}
                   onClick={() => setViewMode('grid')}
+                  aria-pressed={viewMode === 'grid'}
                 >
                   Grid View
                 </button>
@@ -303,17 +304,20 @@ export default function CampaignList() {
                   type="button"
                   className={`${styles.viewModeButton} ${viewMode === 'kanban' ? styles.viewModeActive : ''}`}
                   onClick={() => setViewMode('kanban')}
+                  aria-pressed={viewMode === 'kanban'}
                 >
                   Kanban Pipeline
                 </button>
               </div>
 
               {viewMode === 'grid' && (
-                <div className={styles.filterGroup}>
+                <div className={styles.filterGroup} role="group" aria-label="Filter by status">
                   {STATUS_FILTERS.map(filter => (
                     <button
                       key={filter.value}
+                      type="button"
                       onClick={() => setStatusFilter(filter.value)}
+                      aria-pressed={statusFilter === filter.value}
                       className={`${styles.filterButton} ${
                         statusFilter === filter.value ? styles.active : ''
                       }`}
@@ -330,7 +334,14 @@ export default function CampaignList() {
                 variant="primary"
                 onClick={() => setShowForm(true)}
                 leftIcon={
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"

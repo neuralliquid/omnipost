@@ -4,7 +4,7 @@
 }
 
 .workflow-container {
-  background-color: white;
+  background-color: var(--color-bg-card);
   border-radius: 8px;
   padding: 1.5rem;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
@@ -59,7 +59,7 @@
 }
 
 .step-card {
-  background-color: #f8f9fa;
+  background-color: var(--color-bg-secondary);
   border-radius: 8px;
   padding: 1rem;
   border-left: 4px solid var(--color-primary);
@@ -67,7 +67,7 @@
 
 .step-card h4 {
   margin-top: 0;
-  color: #2c3e50;
+  color: var(--color-text-heading);
   font-size: 1.1rem;
   margin-bottom: 0.5rem;
 }
@@ -83,7 +83,7 @@
 }
 
 .step-card .tip {
-  background-color: #e9f7fe;
+  background-color: var(--color-info-light);
   border-left: 4px solid #3498db;
   padding: 0.5rem;
   margin-top: 0.5rem;
@@ -91,7 +91,7 @@
 }
 
 .step-card .tip strong {
-  color: #3498db;
+  color: var(--color-info-strong);
 }
 
 .content-adaptation {
@@ -99,7 +99,7 @@
 }
 
 .adaptation-container {
-  background-color: white;
+  background-color: var(--color-bg-card);
   border-radius: 8px;
   padding: 1.5rem;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
@@ -113,14 +113,14 @@
 }
 
 .adaptation-card {
-  background-color: #f8f9fa;
+  background-color: var(--color-bg-secondary);
   border-radius: 8px;
   padding: 1.5rem;
 }
 
 .adaptation-card h4 {
   margin-top: 0;
-  color: #2c3e50;
+  color: var(--color-text-heading);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -135,7 +135,7 @@
 }
 
 .adaptation-card .example {
-  background-color: white;
+  background-color: var(--color-bg-card);
   border: 1px solid #e9ecef;
   border-radius: 4px;
   padding: 1rem;
@@ -145,11 +145,11 @@
 
 .adaptation-card .example .title {
   font-weight: bold;
-  color: #2c3e50;
+  color: var(--color-text-heading);
   margin-bottom: 0.5rem;
 }
 
 .adaptation-card .notes {
   font-size: 0.85rem;
-  color: #666;
+  color: var(--color-text-secondary);
 }

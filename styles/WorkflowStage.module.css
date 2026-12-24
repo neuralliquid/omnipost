@@ -40,7 +40,7 @@
 }
 
 .stepCard {
-  background-color: #f8f9fa;
+  background-color: var(--color-bg-secondary);
   border-radius: 8px;
   padding: 1rem;
   border-left: 4px solid var(--color-primary);
@@ -48,7 +48,7 @@
 
 .stepCard h4 {
   margin-top: 0;
-  color: #2c3e50;
+  color: var(--color-text-heading);
   font-size: 1.1rem;
   margin-bottom: 0.5rem;
 }
@@ -64,7 +64,7 @@
 }
 
 .tip {
-  background-color: #e9f7fe;
+  background-color: var(--color-info-light);
   border-left: 4px solid #3498db;
   padding: 0.5rem;
   margin-top: 0.5rem;
@@ -72,7 +72,7 @@
 }
 
 .tip strong {
-  color: #3498db;
+  color: var(--color-info-strong);
 }
 
 @media (max-width: 768px) {

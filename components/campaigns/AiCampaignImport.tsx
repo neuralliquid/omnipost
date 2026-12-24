@@ -166,15 +166,20 @@ export function AiCampaignImport({ onCreate, onCancel }: AiCampaignImportProps) 
                     id={id}
                     className={styles.formTextarea}
                     value={adaptation.content}
+                    aria-describedby={itemWarnings.length > 0 ? `${id}-warnings` : undefined}
                     onChange={event =>
                       updateAdaptation(contentIndex, adaptationIndex, event.target.value)
                     }
                   />
-                  {itemWarnings.map(warning => (
-                    <span key={warning.message} className={styles.inputError}>
-                      {warning.message}
-                    </span>
-                  ))}
+                  {itemWarnings.length > 0 ? (
+                    <div id={`${id}-warnings`}>
+                      {itemWarnings.map(warning => (
+                        <span key={warning.message} className={styles.fieldErrorText}>
+                          {warning.message}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
@@ -250,7 +255,7 @@ export function AiCampaignImport({ onCreate, onCancel }: AiCampaignImportProps) 
         </div>
       </div>
       {error && (
-        <p role="alert" className={styles.inputError}>
+        <p role="alert" className={styles.fieldErrorText}>
           {error}
         </p>
       )}

@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import { apiClient } from '@/lib/api-client';
 import { platforms } from '@/lib/config/platforms';
 import { DEFAULT_PLATFORM_CONFIGS } from '@/types/campaign';
@@ -114,6 +115,7 @@ export function ContentCreatePage() {
 
   // Step state
   const [currentStep, setCurrentStep] = useState(0);
+  const stepRef = useStepFocus(currentStep);
 
   // One id for this piece of content: saving a draft twice updates it, and publishing turns
   // the same record into the published item instead of adding a copy.
@@ -584,24 +586,29 @@ export function ContentCreatePage() {
 
   function renderProgressBar() {
     return (
-      <div className={styles.progressBar} role="navigation" aria-label="Creation steps">
+      <ol className={styles.progressBar} aria-label="Creation steps">
         {STEPS.map((label, i) => {
           const stepState = i < currentStep ? 'completed' : i === currentStep ? 'active' : '';
           return (
-            <div key={label} style={{ display: 'contents' }}>
+            <li key={label} aria-current={i === currentStep ? 'step' : undefined}>
               {i > 0 && (
                 <div
                   className={`${styles.progressConnector} ${i <= currentStep ? styles.active : ''}`}
                 />
               )}
               <div className={`${styles.progressStep} ${stepState ? styles[stepState] : ''}`}>
-                <span className={styles.stepNumber}>{i < currentStep ? '\u2713' : i + 1}</span>
-                <span>{label}</span>
+                <span className={styles.stepNumber} aria-hidden="true">
+                  {i < currentStep ? '\u2713' : i + 1}
+                </span>
+                <span>
+                  {label}
+                  {i < currentStep && <span className="sr-only"> (done)</span>}
+                </span>
               </div>
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
     );
   }
 
@@ -696,7 +703,7 @@ export function ContentCreatePage() {
               aria-expanded={summaryOpen}
             >
               <span>AI Summary</span>
-              <span>{summaryOpen ? '\u25B2' : '\u25BC'}</span>
+              <span aria-hidden="true">{summaryOpen ? '\u25B2' : '\u25BC'}</span>
             </button>
             {summaryOpen && <div className={styles.summaryContent}>{summary}</div>}
           </div>
@@ -764,7 +771,7 @@ export function ContentCreatePage() {
                           ? `${platform.name} is coming soon`
                           : isDisconnected
                             ? `${platform.name} is not connected`
-                            : `${platform.enabled ? 'Exclude' : 'Include'} ${platform.name}`
+                            : `Include ${platform.name}`
                       }
                       role="switch"
                       aria-checked={platform.enabled}
@@ -897,7 +904,7 @@ export function ContentCreatePage() {
         ) : null}
 
         <div className={styles.scheduleOptions}>
-          <div className={styles.scheduleRow}>
+          <div className={styles.scheduleRow} role="radiogroup" aria-label="When to publish">
             <label>
               <input
                 type="radio"
@@ -994,9 +1001,11 @@ export function ContentCreatePage() {
 
       {renderProgressBar()}
 
-      {currentStep === 0 && renderStep1()}
-      {currentStep === 1 && renderStep2()}
-      {currentStep === 2 && renderStep3()}
+      <div ref={stepRef}>
+        {currentStep === 0 && renderStep1()}
+        {currentStep === 1 && renderStep2()}
+        {currentStep === 2 && renderStep3()}
+      </div>
 
       <div className={styles.navButtons}>
         <div className={styles.navButtonsLeft}>

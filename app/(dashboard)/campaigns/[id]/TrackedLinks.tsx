@@ -114,6 +114,8 @@ export function TrackedLinks({ campaignId, updatedAt, tracking }: TrackedLinksPr
     }
   }, []);
 
+  const copiedLabel = links?.channels.find(link => link.channel === copied)?.label;
+
   return (
     <div className={styles.campaignCard} style={{ marginBottom: '2rem' }}>
       <h3 style={{ marginBottom: '0.5rem' }}>Tracked links</h3>
@@ -134,6 +136,9 @@ export function TrackedLinks({ campaignId, updatedAt, tracking }: TrackedLinksPr
             Use these in ads, posts made outside OmniPost and outreach. In OmniPost posts, write{' '}
             <code>{'{{tracked_link}}'}</code> where the link should go.
           </p>
+          <p role="status" className="sr-only">
+            {copiedLabel ? `${copiedLabel} link copied` : ''}
+          </p>
           <ul aria-label="Channel links" style={{ listStyle: 'none', padding: 0 }}>
             {links.channels.map(link => (
               <li key={link.channel} style={{ marginBottom: '0.75rem' }}>
@@ -143,7 +148,11 @@ export function TrackedLinks({ campaignId, updatedAt, tracking }: TrackedLinksPr
                   type="button"
                   variant="secondary"
                   onClick={() => copy(link.channel, link.url)}
-                  aria-label={`Copy ${link.label} link`}
+                  aria-label={
+                    copied === link.channel
+                      ? `Copied ${link.label} link`
+                      : `Copy ${link.label} link`
+                  }
                 >
                   {copied === link.channel ? 'Copied' : 'Copy'}
                 </Button>

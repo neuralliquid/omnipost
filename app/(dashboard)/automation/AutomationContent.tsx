@@ -46,9 +46,9 @@ export default function AutomationContent({ initialTools, initialError }: Automa
       <div className={styles.container}>
         <div className={styles.section}>
           <div className={styles.automation}>
-            <h2>
+            <h1>
               Workflow Automation Opportunities <ComingSoonBadge />
-            </h2>
+            </h1>
             <p role="note">{comingSoonFor('/automation')?.reason}</p>
             <p>
               Leverage your system architecture expertise to automate repetitive tasks in your

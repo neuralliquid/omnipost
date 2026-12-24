@@ -211,12 +211,13 @@ const SeriesCard: React.FC<SeriesCardProps> = ({ series, index, onEdit, onDelete
                 <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>
               Launch Campaign
+              <span className="sr-only">: {series.title}</span>
             </Link>
             {onEdit && (
               <button
                 onClick={() => setIsEditing(true)}
                 className={styles.editButton}
-                aria-label="Edit series"
+                aria-label={`Edit series: ${series.title}`}
               >
                 <svg
                   width="14"
@@ -237,7 +238,7 @@ const SeriesCard: React.FC<SeriesCardProps> = ({ series, index, onEdit, onDelete
               <button
                 onClick={() => onDelete(index)}
                 className={styles.deleteButton}
-                aria-label="Delete series"
+                aria-label={`Delete series: ${series.title}`}
               >
                 <svg
                   width="14"

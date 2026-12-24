@@ -23,6 +23,11 @@
   transform: translateY(-100%);
 }
 
+/* Focus must never land in a header that has slid out of view (WCAG 2.4.11). */
+.header.hidden:focus-within {
+  transform: none;
+}
+
 .header.transparent {
   background-color: transparent;
 }
@@ -374,13 +379,19 @@
     bottom: 0;
     background-color: var(--color-bg-primary, #ffffff);
     transform: translateX(100%);
-    transition: transform var(--transition-slow, 300ms ease);
+    /* A closed menu must also leave the tab order, not just slide off the screen. */
+    visibility: hidden;
+    transition:
+      transform var(--transition-slow, 300ms ease),
+      visibility 0s linear var(--transition-slow, 300ms);
     overflow-y: auto;
     z-index: var(--z-fixed, 200);
   }
 
   .navigation.menuOpen {
     transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .navList {
@@ -430,11 +441,16 @@
     margin: 0;
     max-height: 0;
     overflow: hidden;
-    transition: max-height var(--transition-slow, 300ms ease);
+    visibility: hidden;
+    transition:
+      max-height var(--transition-slow, 300ms ease),
+      visibility 0s linear var(--transition-slow, 300ms);
   }
 
   .mobileSubmenu.mobileSubmenuOpen {
     max-height: 300px;
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .mobileSubmenuLink {

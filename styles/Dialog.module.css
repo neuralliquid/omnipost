@@ -56,7 +56,8 @@
 }
 
 .confirm {
-  background: var(--color-primary-dark);
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
 }
 
 .danger {

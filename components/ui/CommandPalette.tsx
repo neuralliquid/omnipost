@@ -159,6 +159,14 @@ export const CommandPalette: React.FC = () => {
     }
   }, [isOpen]);
 
+  // Arrow keys move the selection while focus stays in the input, so the browser does not scroll the
+  // selected command into view by itself.
+  const selectedId = filteredCommands[selectedIndex]?.id;
+  useEffect(() => {
+    if (!isOpen || !selectedId) return;
+    document.getElementById(`command-option-${selectedId}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [isOpen, selectedId]);
+
   const handleSelect = (cmd: CommandItem) => {
     cmd.action();
     setIsOpen(false);
@@ -207,7 +215,7 @@ export const CommandPalette: React.FC = () => {
               className={styles.input}
               role="combobox"
               aria-label="Search commands"
-              aria-expanded="true"
+              aria-expanded={filteredCommands.length > 0}
               aria-controls="command-palette-results"
               aria-autocomplete="list"
               aria-activedescendant={
@@ -226,41 +234,40 @@ export const CommandPalette: React.FC = () => {
             <span className={styles.shortcutHint}>ESC</span>
           </div>
 
+          <p role="status" className={filteredCommands.length === 0 ? styles.noResults : 'sr-only'}>
+            {filteredCommands.length === 0
+              ? `No commands matching "${query}"`
+              : `${filteredCommands.length} ${filteredCommands.length === 1 ? 'command' : 'commands'}`}
+          </p>
+
           <ul
             id="command-palette-results"
             className={styles.resultsList}
             role="listbox"
             aria-label="Commands"
+            hidden={filteredCommands.length === 0}
           >
-            {filteredCommands.length === 0 ? (
+            {filteredCommands.map((cmd, idx) => (
               <li
-                style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}
+                key={cmd.id}
+                id={`command-option-${cmd.id}`}
+                role="option"
+                aria-selected={idx === selectedIndex}
+                className={`${styles.resultItem} ${idx === selectedIndex ? styles.activeItem : ''}`}
+                onClick={() => handleSelect(cmd)}
+                onMouseEnter={() => setSelectedIndex(idx)}
               >
-                No commands matching &quot;{query}&quot;
-              </li>
-            ) : (
-              filteredCommands.map((cmd, idx) => (
-                <li
-                  key={cmd.id}
-                  id={`command-option-${cmd.id}`}
-                  role="option"
-                  aria-selected={idx === selectedIndex}
-                  className={`${styles.resultItem} ${idx === selectedIndex ? styles.activeItem : ''}`}
-                  onClick={() => handleSelect(cmd)}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                >
-                  <div className={styles.resultLeft}>
-                    <span className={styles.itemIcon} aria-hidden="true">
-                      {cmd.icon}
-                    </span>
-                    <div>
-                      <span>{cmd.title}</span>
-                      {cmd.subtext && <span className={styles.itemSubtext}>— {cmd.subtext}</span>}
-                    </div>
+                <div className={styles.resultLeft}>
+                  <span className={styles.itemIcon} aria-hidden="true">
+                    {cmd.icon}
+                  </span>
+                  <div>
+                    <span>{cmd.title}</span>
+                    {cmd.subtext && <span className={styles.itemSubtext}>— {cmd.subtext}</span>}
                   </div>
-                </li>
-              ))
-            )}
+                </div>
+              </li>
+            ))}
           </ul>
 
           <div className={styles.footer}>

@@ -13,7 +13,13 @@ interface EmptyStateProps {
 export const EmptyState: React.FC<EmptyStateProps> = ({ onCreateClick }) => {
   return (
     <div className={styles.emptyState}>
-      <svg className={styles.emptyIcon} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg
+        className={styles.emptyIcon}
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
         <path
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -26,8 +32,15 @@ export const EmptyState: React.FC<EmptyStateProps> = ({ onCreateClick }) => {
         Create your first campaign to start distributing content across multiple platforms. Link
         your existing content series or create standalone posts.
       </p>
-      <button onClick={onCreateClick} className={styles.primaryButton}>
-        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <button type="button" onClick={onCreateClick} className={styles.primaryButton}>
+        <svg
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
         </svg>
         Create Your First Campaign

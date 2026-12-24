@@ -13,6 +13,7 @@
   box-shadow: var(--shadow-sm);
 }
 
+.section h1,
 .section h2 {
   margin-top: 0;
   color: var(--color-text-heading);
@@ -89,7 +90,7 @@
 }
 
 .conclusion {
-  background: linear-gradient(135deg, var(--color-secondary), var(--color-secondary-light));
+  background: linear-gradient(135deg, var(--color-secondary), var(--color-secondary-dark));
   color: var(--color-text-inverse);
   padding: var(--spacing-lg);
   border-radius: var(--radius-lg);
@@ -222,6 +223,7 @@
 
 .toolCardButton:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 .toolCard:has(.toolCardButton:focus-visible) {

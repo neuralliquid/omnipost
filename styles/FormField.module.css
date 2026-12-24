@@ -49,7 +49,7 @@
   line-height: var(--line-height-normal, 1.5);
   color: var(--color-text-primary, #1a1a2e);
   background-color: var(--color-bg-primary, #ffffff);
-  border: 1px solid var(--color-border, #e2e8f0);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md, 8px);
   transition:
     border-color var(--transition-base, 200ms ease),
@@ -68,7 +68,6 @@
 }
 
 .input:focus {
-  outline: none;
   border-color: var(--color-primary, #4a6491);
   box-shadow: 0 0 0 3px var(--color-primary-100, rgba(74, 100, 145, 0.1));
 }

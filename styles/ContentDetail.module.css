@@ -107,11 +107,11 @@
 }
 .statusScheduled {
   background: var(--color-info-light);
-  color: var(--color-info);
+  color: var(--color-info-strong);
 }
 .statusPublished {
   background: var(--color-success-bg-subtle);
-  color: var(--color-success);
+  color: var(--color-success-strong);
 }
 .statusFailed {
   background: var(--color-error-bg);
@@ -177,7 +177,7 @@
 
 .platformInitial {
   align-items: center;
-  background: var(--color-primary-light);
+  background: var(--color-primary-100);
   border-radius: var(--radius-full);
   color: var(--color-primary);
   display: inline-flex;

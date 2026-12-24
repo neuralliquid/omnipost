@@ -14,6 +14,7 @@ import { parseContent, summarizeContent, generateImage } from './actions';
 import { initialReviewState, reviewReducer } from './reviewMachine';
 import { buildReviewHandoff, saveReviewHandoff } from '@/lib/content/review-handoff';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import styles from '@/styles/HumanReview.module.css';
 import reviewConfig from '@/data/reviewConfig.json';
 
@@ -71,22 +72,28 @@ function ProgressBar({
   const currentIndex = stepOrder.indexOf(currentStep);
 
   return (
-    <div className={styles.progressBar}>
+    <ol className={styles.progressBar} aria-label="Review steps">
       {steps.map((step, index) => {
         const isCompleted = currentIndex > index;
         const isCurrent = step.id === currentStep;
 
         return (
-          <div
+          <li
             key={step.id}
+            aria-current={isCurrent ? 'step' : undefined}
             className={`${styles.progressStep} ${isCompleted ? styles.completed : ''} ${isCurrent ? styles.current : ''}`}
           >
-            <span className={styles.stepNumber}>{index + 1}</span>
-            <span className={styles.stepName}>{step.label}</span>
-          </div>
+            <span className={styles.stepNumber} aria-hidden="true">
+              {index + 1}
+            </span>
+            <span className={styles.stepName}>
+              {step.label}
+              {isCompleted && <span className="sr-only"> (done)</span>}
+            </span>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }
 
@@ -226,6 +233,7 @@ export function ReviewWorkflow() {
   const { user } = useAuth();
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const [rawInput, setRawInput] = useState('');
+  const stepRef = useStepFocus(state.step);
 
   // Each action only moves the workflow forward when it succeeds for the attempt it started
   // in, so a result that returns after Back or Start Over is dropped.
@@ -346,7 +354,7 @@ export function ReviewWorkflow() {
 
       <ProgressBar steps={reviewConfig.steps as ReviewConfigStep[]} currentStep={state.step} />
 
-      {renderStepContent()}
+      <div ref={stepRef}>{renderStepContent()}</div>
     </div>
   );
 }

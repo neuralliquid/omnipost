@@ -64,7 +64,7 @@
 }
 
 .success .icon {
-  color: var(--color-success);
+  color: var(--color-success-strong);
 }
 
 .error {
@@ -94,7 +94,7 @@
 }
 
 .info .icon {
-  color: var(--color-info);
+  color: var(--color-info-strong);
 }
 
 /* ==========================================================================
