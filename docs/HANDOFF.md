@@ -910,11 +910,9 @@ JWT_SECRET=<generate with: openssl rand -base64 32>
 DATABASE_URL=file:./dev.db  # or postgresql:// for Azure
 
 # Optional — AI Services
-OPENAI_API_ENDPOINT=
-DEEPSEEK_API_ENDPOINT=
-HUGGINGFACE_API_KEY=
+HUGGINGFACE_API_KEY=   # image generation only
 
-# Optional — Sluice Gateway
+# Required for text AI (parse, summarize, assist, campaign import) — Sluice Gateway
 SLUICE_GATEWAY_URL=
 SLUICE_API_KEY=
 

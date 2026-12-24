@@ -83,15 +83,6 @@ export function isGatewayEnabled(): boolean {
 }
 
 /**
- * Check if direct provider calls should be used as fallback
- */
-export function shouldFallbackToDirectCalls(): boolean {
-  const gatewayFlag = featureFlags.aiGateway;
-  if (!gatewayFlag || typeof gatewayFlag !== 'object') return true;
-  return gatewayFlag.fallbackToDirectCalls !== false;
-}
-
-/**
  * Route a chat/completion request through the Sluice gateway
  */
 export async function gatewayPost<T = unknown>(

@@ -66,7 +66,6 @@ export interface CrmDashboardFeatureFlag {
 
 export interface AIGatewayFeatureFlag {
   enabled: boolean;
-  fallbackToDirectCalls: boolean;
 }
 
 export interface ExternalIdentityProviderFeatureFlag {
@@ -244,7 +243,6 @@ const featureFlags: FeatureFlags = {
   // AI Gateway (Sluice)
   aiGateway: {
     enabled: true,
-    fallbackToDirectCalls: true,
   },
   // External Identity Provider - disabled by default
   externalIdentityProvider: {
