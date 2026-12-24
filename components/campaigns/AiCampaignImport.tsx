@@ -61,7 +61,8 @@ export function AiCampaignImport({ onCreate, onCancel }: AiCampaignImportProps) 
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        (ImportResponse & { message?: string }) | null;
+        | (ImportResponse & { message?: string })
+        | null;
       if (!response.ok || !payload?.campaign) {
         setError(payload?.message ?? 'The plan could not be imported. Try again.');
         return;

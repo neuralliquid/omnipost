@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import type { NextRequest } from 'next/server';
 
 const mockListProjects = jest.fn<() => Promise<unknown>>();
 const mockCheck = jest.fn<() => Promise<Response | null>>();
@@ -15,9 +14,12 @@ jest.mock('../../app/api/_utils/middleware', () => ({
   withErrorHandling: (handler: unknown) => handler,
 }));
 
-import { GET } from '../../app/api/tasks/projects/route';
+// Required after the mocks above, so the route is built from them.
+const { GET } = require('../../app/api/tasks/projects/route') as {
+  GET: (request: Request) => Promise<Response>;
+};
 
-const request = { url: 'http://localhost:3000/api/tasks/projects' } as unknown as NextRequest;
+const request = { url: 'http://localhost:3000/api/tasks/projects' } as unknown as Request;
 
 describe('GET /api/tasks/projects', () => {
   beforeEach(() => {
