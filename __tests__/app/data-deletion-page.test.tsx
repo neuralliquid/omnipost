@@ -8,9 +8,9 @@ describe('Data deletion page', () => {
     expect(
       screen.getByRole('heading', { name: 'Disconnect a social account' })
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'omniposthq@gmail.com' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'jurie@celladoresystems.com' })).toHaveAttribute(
       'href',
-      'mailto:omniposthq@gmail.com'
+      'mailto:jurie@celladoresystems.com'
     );
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
       'href',
