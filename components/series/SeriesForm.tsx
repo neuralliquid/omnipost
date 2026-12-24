@@ -494,7 +494,13 @@ const SeriesForm: React.FC<SeriesFormProps> = ({ onAddSeries, initialData, isEdi
           loading={isSubmitting}
           loadingText={isEditing ? 'Saving...' : 'Creating...'}
           leftIcon={
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
               {isEditing ? (
                 <path d="M20 6L9 17l-5-5" />
               ) : (

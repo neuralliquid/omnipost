@@ -332,12 +332,18 @@
     box-shadow: var(--shadow-lg, 0 10px 15px rgba(0, 0, 0, 0.1));
     height: 0;
     overflow: hidden;
+    /* A closed menu must also leave the tab order, not just collapse to no height. */
+    visibility: hidden;
     transition: height var(--transition-slow, 300ms ease);
     z-index: var(--z-fixed, 200);
   }
 
   .menuOpen {
     height: auto;
+    /* Scroll inside the menu, so its last items can be reached on short or zoomed screens. */
+    max-height: calc(100vh - var(--header-height, 64px));
+    overflow-y: auto;
+    visibility: visible;
     padding: var(--spacing-md, 1rem);
   }
 
@@ -382,7 +388,7 @@
     border: 0;
     box-shadow: none;
     opacity: 1;
-    visibility: visible;
+    visibility: inherit;
     transform: none;
     pointer-events: auto;
   }
@@ -439,7 +445,7 @@
 
 .loginLink:hover {
   background-color: var(--color-primary, #4a6491);
-  color: white;
+  color: var(--color-text-inverse);
 }
 
 .comingSoon {

@@ -13,14 +13,22 @@ function jsonResponse(status: number, body: unknown): Promise<MockResponse> {
   return Promise.resolve({ ok: status < 400, status, json: async () => body });
 }
 
+const PROJECTS = [
+  { id: 'p1', name: 'Launch', status: 'active' },
+  { id: 'p2', name: 'Last year', status: 'archived' },
+];
+
 describe('Task board: Create Task dialog', () => {
   const originalFetch = global.fetch;
   let createReply: () => Promise<MockResponse>;
+  let projectsReply: () => Promise<MockResponse>;
 
   beforeEach(() => {
-    global.fetch = jest.fn((_url: string, init?: { method?: string }) =>
-      init?.method === 'POST' ? createReply() : jsonResponse(200, { tasks: [] })
-    ) as unknown as typeof fetch;
+    projectsReply = () => jsonResponse(200, { projects: PROJECTS });
+    global.fetch = jest.fn((url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') return createReply();
+      return url === '/api/tasks/projects' ? projectsReply() : jsonResponse(200, { tasks: [] });
+    }) as unknown as typeof fetch;
   });
 
   afterEach(() => {
@@ -101,5 +109,68 @@ describe('Task board: Create Task dialog', () => {
     await openDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('creates a task in a project picked from the loaded list', async () => {
+    createReply = () =>
+      jsonResponse(201, {
+        task: {
+          id: 't1',
+          title: 'Write launch post',
+          status: 'todo',
+          priority: 'medium',
+          projectId: 'p1',
+          createdAt: '2026-12-18T00:00:00Z',
+          updatedAt: '2026-12-18T00:00:00Z',
+        },
+      });
+    await openDialog();
+
+    const project = screen.getByLabelText('Project *');
+    await waitFor(() => expect(project).toHaveTextContent('Launch'));
+    fireEvent.change(screen.getByLabelText('Title *'), { target: { value: 'Write launch post' } });
+    fireEvent.change(project, { target: { value: 'p1' } });
+    // The button, not form.submit: the browser only sends it once the required fields are filled.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+    });
+
+    const post = (global.fetch as jest.Mock).mock.calls.find(
+      ([, init]) => (init as { method?: string } | undefined)?.method === 'POST'
+    );
+    expect(JSON.parse((post?.[1] as { body: string }).body)).toMatchObject({
+      title: 'Write launch post',
+      projectId: 'p1',
+    });
+  });
+
+  test("doesn't offer an archived project for new work", async () => {
+    await openDialog();
+    const field = screen.getByLabelText('Project *');
+
+    await waitFor(() => expect(field).toHaveTextContent('Launch'));
+    expect(field).not.toHaveTextContent('Last year');
+  });
+
+  test('says why there is nothing to pick and loads the projects again on request', async () => {
+    projectsReply = () => jsonResponse(500, { error: 'The project list is down' });
+    await openDialog();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The project list is down');
+
+    projectsReply = () => jsonResponse(200, { projects: PROJECTS });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Project *')).toHaveTextContent('Launch');
+  });
+
+  test('explains an empty project list', async () => {
+    projectsReply = () => jsonResponse(200, { projects: [] });
+    await openDialog();
+
+    expect(await screen.findByText(/There are no open projects yet/)).toBeInTheDocument();
   });
 });

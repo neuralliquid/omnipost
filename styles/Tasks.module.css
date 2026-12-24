@@ -38,7 +38,7 @@
 
 .filterSelect {
   padding: var(--spacing-sm) var(--spacing-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
@@ -105,6 +105,7 @@
 }
 
 .columnTitle {
+  margin: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-heading);
@@ -163,7 +164,6 @@
   border-radius: var(--radius-md);
   padding: var(--spacing-md);
   box-shadow: var(--shadow-sm);
-  cursor: pointer;
   transition:
     box-shadow 0.15s ease,
     border-color 0.15s ease;
@@ -172,11 +172,6 @@
 .card:hover {
   box-shadow: var(--shadow-md);
   border-color: var(--color-border);
-}
-
-.card:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
 }
 
 .cardTitle {
@@ -208,7 +203,7 @@
 
 .priorityLow {
   background: var(--color-info-light);
-  color: var(--color-info);
+  color: var(--color-info-strong);
 }
 
 .priorityMedium {
@@ -223,7 +218,7 @@
 
 .priorityCritical {
   background: var(--color-error-light);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 .assignee {
@@ -335,7 +330,7 @@
 .formGroup select,
 .formGroup textarea {
   padding: var(--spacing-sm) var(--spacing-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
   color: var(--color-text-primary);
@@ -353,6 +348,12 @@
 .formGroup textarea {
   min-height: 80px;
   resize: vertical;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
 .modalFooter {

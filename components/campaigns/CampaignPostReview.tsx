@@ -326,6 +326,7 @@ function AdaptationRow({
         rows={5}
         value={adaptation.content}
         disabled={isLocked || isBusy}
+        aria-describedby={warnings.length > 0 ? `${id}-warnings` : undefined}
         onChange={event => update({ content: event.target.value })}
       />
       {adaptation.hashtags?.length ? (
@@ -376,20 +377,24 @@ function AdaptationRow({
         />
       ) : null}
       {isTikTok && !isLocked && tiktok?.state === 'error' ? (
-        <span className={styles.inputError} role="alert">
+        <span className={styles.fieldErrorText} role="alert">
           {tiktok.message}{' '}
           <Button variant="secondary" size="sm" onClick={onRetryTikTok}>
             Try again
           </Button>
         </span>
       ) : null}
-      {warnings.map(warning => (
-        <span key={warning} className={styles.inputError}>
-          {warning}
-        </span>
-      ))}
+      {warnings.length > 0 ? (
+        <div id={`${id}-warnings`}>
+          {warnings.map(warning => (
+            <span key={warning} className={styles.fieldErrorText}>
+              {warning}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {error ? (
-        <span className={styles.inputError} role="alert">
+        <span className={styles.fieldErrorText} role="alert">
           {error}
         </span>
       ) : null}
@@ -404,6 +409,9 @@ function AdaptationRow({
               disabled={Boolean(tiktokProblem)}
             >
               Approve and schedule
+              <span className="sr-only">
+                : {content.title} on {adaptation.platformName}
+              </span>
             </Button>
           </span>
           {tiktokProblem && tiktok?.state === 'ready' ? <span>{tiktokProblem}</span> : null}

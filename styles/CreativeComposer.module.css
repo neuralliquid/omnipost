@@ -27,7 +27,7 @@
   backdrop-filter: blur(12px);
 }
 
-.headerInfo h2 {
+.headerInfo h1 {
   margin: 0;
   font-size: 1.5rem;
   font-weight: var(--font-weight-bold, 700);
@@ -150,7 +150,7 @@
   font-size: 0.9rem;
   color: var(--color-text-primary);
   background-color: var(--color-bg-tertiary);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md, 8px);
   transition:
     border-color var(--transition-fast, 150ms ease),
@@ -160,7 +160,6 @@
 .slotInput:focus,
 .slotTextarea:focus,
 .slotSelect:focus {
-  outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-100);
   background-color: var(--color-bg-primary);
@@ -435,14 +434,14 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  color: var(--color-success);
+  color: var(--color-success-strong);
   font-weight: var(--font-weight-semibold, 600);
   font-size: 0.85rem;
 }
 
 .actionButtonPrimary {
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
-  color: #ffffff;
+  color: var(--color-text-inverse);
   border: none;
   padding: 0.65rem 1.25rem;
   border-radius: var(--radius-md, 8px);
@@ -515,7 +514,7 @@
   text-transform: uppercase;
   padding: 0.25rem 0.55rem;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.6);
   color: #ffffff;
   backdrop-filter: blur(4px);
   border: 1px solid rgba(255, 255, 255, 0.2);

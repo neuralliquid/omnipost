@@ -94,7 +94,13 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
 
         <div className={styles.campaignMeta}>
           <span className={styles.metaItem}>
-            <svg className={styles.metaIcon} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg
+              className={styles.metaIcon}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -105,7 +111,13 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
             {formattedDate}
           </span>
           <span className={styles.metaItem}>
-            <svg className={styles.metaIcon} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg
+              className={styles.metaIcon}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -122,6 +134,7 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -143,7 +156,8 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
                 className={`${styles.platformIcon} ${styles[platform.platformId] || ''} enabled`}
                 title={platform.platformName}
               >
-                {platform.platformName.charAt(0).toUpperCase()}
+                <span aria-hidden="true">{platform.platformName.charAt(0).toUpperCase()}</span>
+                <span className="sr-only">{platform.platformName}</span>
               </span>
             ))}
           </div>
@@ -171,16 +185,24 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
         <div className={styles.campaignActions}>
           <Button as="a" href={`/campaigns/${campaign.id}`} variant="secondary" size="sm">
             View Details
+            <span className="sr-only">: {campaign.name}</span>
           </Button>
           {onDuplicate ? (
             <Button
               variant="ghost"
               size="sm"
               onClick={handleDuplicate}
-              aria-label="Duplicate campaign"
+              aria-label={`Duplicate campaign: ${campaign.name}`}
               title="Duplicate campaign"
               leftIcon={
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -196,10 +218,17 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
               variant="danger"
               size="sm"
               onClick={handleDelete}
-              aria-label="Delete campaign"
+              aria-label={`Delete campaign: ${campaign.name}`}
               title="Delete campaign"
               leftIcon={
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"

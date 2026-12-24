@@ -123,32 +123,36 @@ export function TikTokPostSettings({
         <span>Until TikTok approves OmniPost, TikTok keeps every post private (Only me).</span>
       )}
 
-      <span className={styles.formLabel}>Allow people to</span>
-      <Interaction
-        id={`${id}-comment`}
-        label="Comment"
-        checked={draft.allowComment}
-        turnedOff={creator.commentDisabled}
-        onChange={allowComment => set({ allowComment })}
-      />
-      {mediaKind === 'photo' ? null : (
-        <>
-          <Interaction
-            id={`${id}-duet`}
-            label="Duet"
-            checked={draft.allowDuet}
-            turnedOff={creator.duetDisabled}
-            onChange={allowDuet => set({ allowDuet })}
-          />
-          <Interaction
-            id={`${id}-stitch`}
-            label="Stitch"
-            checked={draft.allowStitch}
-            turnedOff={creator.stitchDisabled}
-            onChange={allowStitch => set({ allowStitch })}
-          />
-        </>
-      )}
+      <div role="group" aria-labelledby={`${id}-allow`}>
+        <span id={`${id}-allow`} className={styles.formLabel}>
+          Allow people to
+        </span>
+        <Interaction
+          id={`${id}-comment`}
+          label="Comment"
+          checked={draft.allowComment}
+          turnedOff={creator.commentDisabled}
+          onChange={allowComment => set({ allowComment })}
+        />
+        {mediaKind === 'photo' ? null : (
+          <>
+            <Interaction
+              id={`${id}-duet`}
+              label="Duet"
+              checked={draft.allowDuet}
+              turnedOff={creator.duetDisabled}
+              onChange={allowDuet => set({ allowDuet })}
+            />
+            <Interaction
+              id={`${id}-stitch`}
+              label="Stitch"
+              checked={draft.allowStitch}
+              turnedOff={creator.stitchDisabled}
+              onChange={allowStitch => set({ allowStitch })}
+            />
+          </>
+        )}
+      </div>
 
       <label htmlFor={`${id}-commercial`} className={styles.formLabel}>
         <input
@@ -194,7 +198,7 @@ export function TikTokPostSettings({
           {label ? (
             <span role="status">{label}</span>
           ) : (
-            <span className={styles.inputError}>
+            <span className={styles.fieldErrorText} role="status">
               You need to indicate if your content promotes yourself, a third party, or both.
             </span>
           )}

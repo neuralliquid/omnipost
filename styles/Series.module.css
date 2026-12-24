@@ -110,7 +110,7 @@
 .formTextarea,
 .formSelect {
   padding: var(--spacing-md, 1rem);
-  border: 1px solid var(--color-border, #e2e8f0);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md, 8px);
   font-size: var(--font-size-base, 1rem);
   width: 100%;
@@ -123,7 +123,6 @@
 .formInput:focus,
 .formTextarea:focus,
 .formSelect:focus {
-  outline: none;
   border-color: var(--color-primary, #4a6491);
   box-shadow: 0 0 0 3px var(--color-primary-100, rgba(74, 100, 145, 0.1));
 }
@@ -218,8 +217,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  /* At least 24px each way, so it can be hit without precision (WCAG 2.5.8). */
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-full, 9999px);
   transition:
     color var(--transition-base, 200ms ease),
@@ -227,7 +227,7 @@
 }
 
 .removeTopicButton:hover {
-  color: var(--color-error, #ef4444);
+  color: var(--color-error-text);
   background-color: var(--color-error-light, #fee2e2);
 }
 
@@ -406,17 +406,17 @@
 
 .statusPlanning {
   background-color: var(--color-info-light, #dbeafe);
-  color: #1e40af;
+  color: var(--color-info-strong);
 }
 
 .statusInProgress {
   background-color: var(--color-warning-light, #fef3c7);
-  color: #b45309;
+  color: var(--color-warning-strong);
 }
 
 .statusCompleted {
   background-color: var(--color-success-light, #d1fae5);
-  color: #047857;
+  color: var(--color-success-strong);
 }
 
 .statusPaused {
@@ -490,27 +490,27 @@
 
 .editButton {
   background-color: var(--color-info-light, #dbeafe);
-  color: #1e40af;
+  color: var(--color-info-strong);
 }
 
 .editButton:hover {
-  background-color: #bfdbfe;
+  background-color: color-mix(in srgb, var(--color-info-light) 80%, var(--color-bg-card));
   transform: translateY(-1px);
 }
 
 .deleteButton {
   background-color: var(--color-error-light, #fee2e2);
-  color: var(--color-error, #ef4444);
+  color: var(--color-error-text);
 }
 
 .deleteButton:hover {
-  background-color: #fecaca;
+  background-color: color-mix(in srgb, var(--color-error-light) 80%, var(--color-bg-card));
   transform: translateY(-1px);
 }
 
 .campaignButton {
   background-color: #ede9fe;
-  color: #7c3aed;
+  color: #6d28d9;
   text-decoration: none;
 }
 
@@ -592,7 +592,7 @@
 }
 
 .navLink:hover {
-  color: var(--color-primary-dark, #3a5481);
+  color: var(--color-primary);
 }
 
 /* ==========================================================================

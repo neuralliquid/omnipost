@@ -306,6 +306,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
+                      aria-hidden="true"
                     >
                       <path
                         strokeLinecap="round"
@@ -328,7 +329,14 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                 variant="secondary"
                 onClick={() => setIsEditing(true)}
                 leftIcon={
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -344,7 +352,14 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                 variant="danger"
                 onClick={handleDelete}
                 leftIcon={
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -414,12 +429,17 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                   >
                     <span
                       className={styles.platformLogo}
+                      aria-hidden="true"
                       style={{
-                        backgroundColor: platform.enabled ? '#4f46e5' : '#e2e8f0',
+                        backgroundColor: platform.enabled
+                          ? 'var(--color-primary)'
+                          : 'var(--color-bg-tertiary)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: platform.enabled ? 'white' : '#666',
+                        color: platform.enabled
+                          ? 'var(--color-text-inverse)'
+                          : 'var(--color-text-secondary)',
                         fontWeight: 'bold',
                       }}
                     >
@@ -460,6 +480,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
+                        aria-hidden="true"
                       >
                         <path
                           strokeLinecap="round"
@@ -471,7 +492,11 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                       <div>
                         <div style={{ fontWeight: 500 }}>{s.title}</div>
                         {s.description ? (
-                          <div style={{ fontSize: '0.75rem', color: '#666' }}>{s.description}</div>
+                          <div
+                            style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}
+                          >
+                            {s.description}
+                          </div>
                         ) : null}
                       </div>
                     </div>
@@ -496,6 +521,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
+                        aria-hidden="true"
                       >
                         <path
                           strokeLinecap="round"
@@ -512,42 +538,44 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
               </div>
 
               {showAddContent ? (
-                <form onSubmit={handleAddContent} className={styles.addContentForm}>
-                  <FormField label="Title" required>
-                    <input
-                      type="text"
-                      value={newContent.title}
-                      onChange={e => setNewContent(prev => ({ ...prev, title: e.target.value }))}
-                      className={styles.formInput}
-                      placeholder="Content title"
-                    />
+                <form
+                  onSubmit={handleAddContent}
+                  className={styles.addContentForm}
+                  aria-label="Add content"
+                >
+                  <FormField
+                    label="Title"
+                    required
+                    type="text"
+                    value={newContent.title}
+                    onChange={e => setNewContent(prev => ({ ...prev, title: e.target.value }))}
+                    placeholder="Content title"
+                  />
+                  <FormField
+                    as="select"
+                    label="Content Type"
+                    value={newContent.type}
+                    onChange={e =>
+                      setNewContent(prev => ({
+                        ...prev,
+                        type: e.target.value as CampaignContentType,
+                      }))
+                    }
+                  >
+                    <option value="standalone">Standalone Post</option>
+                    <option value="series-article">Series Article</option>
+                    <option value="thread">Thread</option>
+                    <option value="announcement">Announcement</option>
                   </FormField>
-                  <FormField label="Content Type">
-                    <select
-                      value={newContent.type}
-                      onChange={e =>
-                        setNewContent(prev => ({
-                          ...prev,
-                          type: e.target.value as CampaignContentType,
-                        }))
-                      }
-                      className={styles.formSelect}
-                    >
-                      <option value="standalone">Standalone Post</option>
-                      <option value="series-article">Series Article</option>
-                      <option value="thread">Thread</option>
-                      <option value="announcement">Announcement</option>
-                    </select>
-                  </FormField>
-                  <FormField label="Body" required>
-                    <textarea
-                      value={newContent.body}
-                      onChange={e => setNewContent(prev => ({ ...prev, body: e.target.value }))}
-                      className={styles.formTextarea}
-                      placeholder="Write your content..."
-                      rows={4}
-                    />
-                  </FormField>
+                  <FormField
+                    as="textarea"
+                    label="Body"
+                    required
+                    value={newContent.body}
+                    onChange={e => setNewContent(prev => ({ ...prev, body: e.target.value }))}
+                    placeholder="Write your content..."
+                    rows={4}
+                  />
                   <div className={styles.formActions}>
                     <Button
                       type="button"
@@ -572,6 +600,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
+                      aria-hidden="true"
                     >
                       <path
                         strokeLinecap="round"
@@ -591,52 +620,49 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                       <form
                         key={item.id}
                         onSubmit={handleSaveEditContent}
+                        aria-label={`Edit ${item.title}`}
                         className={styles.addContentForm}
                       >
-                        <FormField label="Title" required>
-                          <input
-                            type="text"
-                            value={editingContent.title}
-                            onChange={e =>
-                              setEditingContent(prev =>
-                                prev ? { ...prev, title: e.target.value } : null
-                              )
-                            }
-                            className={styles.formInput}
-                            placeholder="Content title"
-                          />
+                        <FormField
+                          label="Title"
+                          required
+                          type="text"
+                          value={editingContent.title}
+                          onChange={e =>
+                            setEditingContent(prev =>
+                              prev ? { ...prev, title: e.target.value } : null
+                            )
+                          }
+                          placeholder="Content title"
+                        />
+                        <FormField
+                          as="select"
+                          label="Content Type"
+                          value={editingContent.type}
+                          onChange={e =>
+                            setEditingContent(prev =>
+                              prev ? { ...prev, type: e.target.value as CampaignContentType } : null
+                            )
+                          }
+                        >
+                          <option value="standalone">Standalone Post</option>
+                          <option value="series-article">Series Article</option>
+                          <option value="thread">Thread</option>
+                          <option value="announcement">Announcement</option>
                         </FormField>
-                        <FormField label="Content Type">
-                          <select
-                            value={editingContent.type}
-                            onChange={e =>
-                              setEditingContent(prev =>
-                                prev
-                                  ? { ...prev, type: e.target.value as CampaignContentType }
-                                  : null
-                              )
-                            }
-                            className={styles.formSelect}
-                          >
-                            <option value="standalone">Standalone Post</option>
-                            <option value="series-article">Series Article</option>
-                            <option value="thread">Thread</option>
-                            <option value="announcement">Announcement</option>
-                          </select>
-                        </FormField>
-                        <FormField label="Body" required>
-                          <textarea
-                            value={editingContent.body}
-                            onChange={e =>
-                              setEditingContent(prev =>
-                                prev ? { ...prev, body: e.target.value } : null
-                              )
-                            }
-                            className={styles.formTextarea}
-                            placeholder="Write your content..."
-                            rows={6}
-                          />
-                        </FormField>
+                        <FormField
+                          as="textarea"
+                          label="Body"
+                          required
+                          value={editingContent.body}
+                          onChange={e =>
+                            setEditingContent(prev =>
+                              prev ? { ...prev, body: e.target.value } : null
+                            )
+                          }
+                          placeholder="Write your content..."
+                          rows={6}
+                        />
                         <div className={styles.formActions}>
                           <Button
                             type="button"
@@ -655,7 +681,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                         key={item.id}
                         style={{
                           padding: '1rem',
-                          border: '1px solid #e2e8f0',
+                          border: '1px solid var(--color-border)',
                           borderRadius: '8px',
                         }}
                       >
@@ -671,7 +697,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                             <span
                               style={{
                                 fontSize: '0.75rem',
-                                color: '#666',
+                                color: 'var(--color-text-secondary)',
                                 textTransform: 'capitalize',
                               }}
                             >
@@ -681,9 +707,11 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                           {isAuthenticated && (
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
                               <button
+                                type="button"
                                 onClick={() => handleStartEditContent(item)}
                                 className={styles.iconButton}
                                 title="Edit content"
+                                aria-label={`Edit ${item.title}`}
                               >
                                 <svg
                                   width="16"
@@ -702,9 +730,11 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                                 </svg>
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleRemoveContent(item.id)}
                                 className={`${styles.iconButton} ${styles.dangerButton}`}
                                 title="Remove content"
+                                aria-label={`Remove ${item.title}`}
                               >
                                 ×
                               </button>
@@ -715,7 +745,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                           style={{
                             marginTop: '0.5rem',
                             fontSize: '0.875rem',
-                            color: '#333',
+                            color: 'var(--color-text-body)',
                             whiteSpace: 'pre-wrap',
                           }}
                         >
@@ -726,7 +756,7 @@ export default function CampaignDetail({ campaignId }: CampaignDetailProps) {
                             style={{
                               marginTop: '0.5rem',
                               fontSize: '0.75rem',
-                              color: '#666',
+                              color: 'var(--color-text-secondary)',
                             }}
                           >
                             {item.adaptations.length} platform adaptation

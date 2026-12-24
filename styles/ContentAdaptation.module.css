@@ -13,6 +13,7 @@
   box-shadow: var(--shadow-sm);
 }
 
+.section h1,
 .section h2 {
   margin-top: 0;
   color: var(--color-text-heading);
@@ -117,7 +118,7 @@
 }
 
 .tip strong {
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
 }
 
 .contentAdaptation {

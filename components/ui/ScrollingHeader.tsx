@@ -16,15 +16,17 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
   const [hidden, setHidden] = useState(false);
   const [progress, setProgress] = useState(0);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const [expandedMobile, setExpandedMobile] = useState<string | null>(null);
   const lastScrollYRef = useRef(0);
   const menuRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const dropdownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // True while the mouse is over an item with a submenu.
+  const hoveredRef = useRef(false);
   const pathname = usePathname();
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
+    setOpenDropdown(null);
     menuButtonRef.current?.focus();
   }, []);
 
@@ -94,26 +96,46 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
   useEffect(() => {
     setMenuOpen(false);
     setOpenDropdown(null);
-    setExpandedMobile(null);
   }, [pathname]);
 
-  // Handle dropdown hover with delay for better UX
-  const handleDropdownEnter = (name: string) => {
+  // Escape closes an open submenu, also when only the pointer opened it (WCAG 1.4.13). Focus goes
+  // back to its button if it was inside, so it is not lost with the hidden links.
+  useEffect(() => {
+    // With the mobile menu open, Escape closes all of it (above).
+    if (!openDropdown || menuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const item = document.activeElement?.closest('[data-nav-dropdown]');
+      setOpenDropdown(null);
+      item?.querySelector('button')?.focus();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [openDropdown, menuOpen]);
+
+  // Only a mouse opens a submenu by hovering, with a delay on leaving for better UX. Touch and
+  // keyboard use the button, which would otherwise be opened by the touch and closed by its click.
+  const handleDropdownEnter = (event: React.PointerEvent, name: string) => {
+    if (event.pointerType !== 'mouse') return;
+    hoveredRef.current = true;
     if (dropdownTimeoutRef.current) {
       clearTimeout(dropdownTimeoutRef.current);
     }
     setOpenDropdown(name);
   };
 
-  const handleDropdownLeave = () => {
+  const handleDropdownLeave = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    hoveredRef.current = false;
     dropdownTimeoutRef.current = setTimeout(() => {
       setOpenDropdown(null);
     }, 150);
   };
 
-  // Toggle mobile submenu
-  const toggleMobileSubmenu = (name: string) => {
-    setExpandedMobile(expandedMobile === name ? null : name);
+  // The submenu button. While the mouse is over the item its submenu is already open, so a click
+  // there keeps it open instead of closing it under the pointer.
+  const toggleDropdown = (name: string) => {
+    setOpenDropdown(prev => (prev === name && !hoveredRef.current ? null : name));
   };
 
   // Check if a nav item or its children is active
@@ -159,13 +181,16 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
         <div className={styles.headerContainer}>
           <div className={styles.logoContainer}>
             <Link href="/" className={styles.logoLink}>
-              <span className={styles.logoIcon}>O</span>
+              <span className={styles.logoIcon} aria-hidden="true">
+                O
+              </span>
               <span className={styles.logoText}>{siteConfig.siteName || 'OmniPost'}</span>
             </Link>
           </div>
 
           <button
             ref={menuButtonRef}
+            type="button"
             className={`${styles.mobileMenuButton} ${menuOpen ? styles.active : ''}`}
             onClick={toggleMenu}
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -188,25 +213,36 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
                 <li
                   key={`nav-${item.path}`}
                   className={`${styles.navItem} ${item.children ? styles.hasDropdown : ''}`}
-                  onMouseEnter={() => item.children && handleDropdownEnter(item.name)}
-                  onMouseLeave={handleDropdownLeave}
+                  data-nav-dropdown={item.children ? '' : undefined}
+                  onPointerEnter={event => item.children && handleDropdownEnter(event, item.name)}
+                  onPointerLeave={event => item.children && handleDropdownLeave(event)}
+                  onBlur={event => {
+                    // Tabbing past the last link must not leave the submenu open over the page.
+                    if (
+                      !hoveredRef.current &&
+                      !event.currentTarget.contains(event.relatedTarget as Node | null)
+                    ) {
+                      setOpenDropdown(prev => (prev === item.name ? null : prev));
+                    }
+                  }}
                 >
                   {item.children ? (
                     <>
-                      {/* Desktop dropdown trigger */}
+                      {/* Opens the submenu, on wide and narrow screens alike */}
                       <button
+                        type="button"
                         className={`${styles.navLink} ${styles.dropdownTrigger} ${isNavItemActive(item) ? styles.activeLink : ''}`}
                         aria-expanded={openDropdown === item.name}
-                        aria-haspopup="true"
-                        onClick={() => toggleMobileSubmenu(item.name)}
+                        onClick={() => toggleDropdown(item.name)}
                       >
                         {item.name}
                         <svg
-                          className={`${styles.dropdownIcon} ${openDropdown === item.name || expandedMobile === item.name ? styles.rotated : ''}`}
+                          className={`${styles.dropdownIcon} ${openDropdown === item.name ? styles.rotated : ''}`}
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
                           strokeWidth="2"
+                          aria-hidden="true"
                         >
                           <path d="M6 9l6 6 6-6" />
                         </svg>
@@ -222,6 +258,7 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
                             <Link
                               href={child.path}
                               className={`${styles.dropdownLink} ${pathname === child.path ? styles.activeDropdownLink : ''}`}
+                              aria-current={pathname === child.path ? 'page' : undefined}
                               onClick={() => {
                                 setMenuOpen(false);
                                 setOpenDropdown(null);
@@ -235,13 +272,14 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
 
                       {/* Mobile expanded submenu */}
                       <ul
-                        className={`${styles.mobileSubmenu} ${expandedMobile === item.name ? styles.mobileSubmenuOpen : ''}`}
+                        className={`${styles.mobileSubmenu} ${openDropdown === item.name ? styles.mobileSubmenuOpen : ''}`}
                       >
                         {item.children.map(child => (
                           <li key={`mobile-${child.path}`}>
                             <Link
                               href={child.path}
                               className={`${styles.mobileSubmenuLink} ${pathname === child.path ? styles.activeDropdownLink : ''}`}
+                              aria-current={pathname === child.path ? 'page' : undefined}
                               onClick={() => setMenuOpen(false)}
                             >
                               {child.name}
@@ -254,6 +292,7 @@ const ScrollingHeader: React.FC<ScrollingHeaderProps> = ({ transparent = false }
                     <Link
                       href={item.path}
                       className={`${styles.navLink} ${pathname === item.path ? styles.activeLink : ''}`}
+                      aria-current={pathname === item.path ? 'page' : undefined}
                       onClick={() => setMenuOpen(false)}
                     >
                       {item.name}

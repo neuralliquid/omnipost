@@ -52,9 +52,10 @@ export default async function ContentAdaptationPage() {
     <>
       <div className={styles.container}>
         <div className={styles.section}>
+          <h1>Content Adaptation Strategies</h1>
           {error ? (
-            <div className={styles.errorContainer}>
-              <h3 className={styles.errorTitle}>Something Went Wrong</h3>
+            <div className={styles.errorContainer} role="alert">
+              <h2 className={styles.errorTitle}>Something Went Wrong</h2>
               <p className={styles.errorMessage}>{error}</p>
               <p className={styles.errorSuggestion}>
                 Please try refreshing the page or contact support if the problem persists.

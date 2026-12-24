@@ -111,9 +111,9 @@
 }
 
 .links a {
-  color: var(--color-primary-dark);
+  color: var(--color-primary);
 }
 
 .support a {
-  color: var(--color-primary-dark);
+  color: var(--color-primary);
 }

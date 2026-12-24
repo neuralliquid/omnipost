@@ -62,7 +62,7 @@
   position: relative;
   width: 52px;
   height: 28px;
-  background-color: var(--color-border-dark, #cbd5e0);
+  background-color: var(--color-border-input);
   border-radius: 14px;
   border: none;
   cursor: pointer;
@@ -93,7 +93,7 @@
 .savingsBadge {
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--color-success, #10b981);
+  color: var(--color-success-strong);
   background-color: var(--color-success-light, #d1fae5);
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
@@ -117,7 +117,7 @@
 }
 
 .trustIcon {
-  color: var(--color-success, #10b981);
+  color: var(--color-success-strong);
   font-size: 1.1rem;
 }
 
@@ -231,7 +231,7 @@
 }
 
 .featureIcon {
-  color: var(--color-success, #10b981);
+  color: var(--color-success-strong);
   flex-shrink: 0;
   margin-top: 0.15rem;
 }
@@ -261,12 +261,12 @@
 }
 
 .ctaPrimary {
-  background-color: var(--color-success, #10b981);
+  background-color: var(--color-success-strong);
   color: var(--color-text-inverse, #ffffff);
 }
 
 .ctaPrimary:hover {
-  background-color: var(--color-success-dark, #059669);
+  background-color: color-mix(in srgb, var(--color-success-strong) 88%, black);
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
 }
@@ -380,6 +380,7 @@
   text-align: left;
 }
 
+.comparisonTable tbody th,
 .comparisonTable tbody td {
   padding: 0.85rem 1rem;
   font-size: 0.9rem;
@@ -388,18 +389,19 @@
   text-align: center;
 }
 
-.comparisonTable tbody td:first-child {
+.comparisonTable tbody th {
   text-align: left;
   font-weight: 500;
   color: var(--color-text-primary, #1a1a2e);
 }
 
+.comparisonTable tbody tr:last-child th,
 .comparisonTable tbody tr:last-child td {
   border-bottom: none;
 }
 
 .checkMark {
-  color: var(--color-success, #10b981);
+  color: var(--color-success-strong);
 }
 
 .dashMark {
@@ -518,6 +520,7 @@
   }
 
   .comparisonTable thead th,
+  .comparisonTable tbody th,
   .comparisonTable tbody td {
     padding: 0.65rem 0.5rem;
   }

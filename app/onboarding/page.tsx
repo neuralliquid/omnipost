@@ -11,6 +11,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import Header from '@/components/ui/Header';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import { apiClient } from '@/lib/api-client';
 import { platforms as platformCatalog } from '@/lib/config/platforms';
 import {
@@ -81,6 +82,14 @@ function iconClass(id: string): string {
 
 const TOTAL_STEPS = 3;
 
+/** Says what the button does, or why it does nothing, since this name replaces the row's text. */
+function connectLabel(platform: Platform): string {
+  if (platform.comingSoon) return `${platform.name}: coming soon`;
+  if (!platform.available) return `${platform.name}: not available yet`;
+  if (platform.connected) return `${platform.name}: connected`;
+  return `Connect ${platform.name}`;
+}
+
 function PlatformStatus({
   platform,
   connecting,
@@ -116,7 +125,7 @@ function StepConnectPlatforms({
   const connectedCount = platforms.filter(platform => platform.connected).length;
   return (
     <>
-      <h2 className={styles.stepTitle}>Where do you post?</h2>
+      <h1 className={styles.stepTitle}>Where do you post?</h1>
       <p className={styles.stepDescription}>
         Connect the accounts you want OmniPost to publish to. You&apos;ll sign in on each platform
         and come straight back here.
@@ -141,8 +150,7 @@ function StepConnectPlatforms({
                   platform.connected ? styles.platformRowConnected : ''
                 }`}
                 onClick={() => onToggleConnect(platform.id)}
-                aria-label={`Connect ${platform.name}`}
-                aria-pressed={platform.connected}
+                aria-label={connectLabel(platform)}
                 aria-busy={connectingId === platform.id}
                 disabled={disabled}
               >
@@ -193,7 +201,7 @@ function StepCreatePost({
   const connected = platforms.filter(platform => platform.connected);
   return (
     <>
-      <h2 className={styles.stepTitle}>Try a first draft</h2>
+      <h1 className={styles.stepTitle}>Try a first draft</h1>
       <p className={styles.stepDescription}>
         Write something you&apos;d like to share. This is just practice, so nothing is posted or
         saved.
@@ -242,7 +250,7 @@ function StepSuccess({ platforms }: { readonly platforms: Platform[] }) {
       <div className={styles.successIcon} aria-hidden="true">
         &#10003;
       </div>
-      <h2 className={styles.stepTitle}>You&apos;re all set</h2>
+      <h1 className={styles.stepTitle}>You&apos;re all set</h1>
       <p className={styles.successMessage}>
         {connected.length > 0
           ? `OmniPost can publish to ${connected.map(platform => platform.name).join(', ')}. Your dashboard is where you plan, write and schedule posts.`
@@ -254,7 +262,11 @@ function StepSuccess({ platforms }: { readonly platforms: Platform[] }) {
 
 function ProgressIndicator({ currentStep }: { readonly currentStep: number }) {
   return (
-    <div className={styles.progressBar} aria-live="polite">
+    <div
+      className={styles.progressBar}
+      role="group"
+      aria-label={`Step ${currentStep} of ${TOTAL_STEPS}: ${STEP_LABELS[currentStep - 1]}`}
+    >
       {Array.from({ length: TOTAL_STEPS }, (_, i) => {
         const stepNum = i + 1;
         let stepClass = styles.progressStep;
@@ -294,6 +306,7 @@ export default function OnboardingPage() {
     trackPageView: true,
   });
   const [step, setStep] = useState(1);
+  const stepRef = useStepFocus(step);
   const [platforms, setPlatforms] = useState<Platform[]>(INITIAL_PLATFORMS);
   const [postContent, setPostContent] = useState('');
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
@@ -485,27 +498,29 @@ export default function OnboardingPage() {
         <div className={styles.container}>
           <ProgressIndicator currentStep={step} />
 
-          {step === 1 && (
-            <StepConnectPlatforms
-              platforms={platforms}
-              onToggleConnect={handleToggleConnect}
-              connectingId={connectingId}
-              error={connectError}
-            />
-          )}
+          <div ref={stepRef}>
+            {step === 1 && (
+              <StepConnectPlatforms
+                platforms={platforms}
+                onToggleConnect={handleToggleConnect}
+                connectingId={connectingId}
+                error={connectError}
+              />
+            )}
 
-          {step === 2 && (
-            <StepCreatePost
-              postContent={postContent}
-              onPostChange={setPostContent}
-              selectedPlatforms={selectedPlatforms}
-              onTogglePlatform={handleTogglePlatform}
-              platforms={platforms}
-              onBackToConnect={handleBack}
-            />
-          )}
+            {step === 2 && (
+              <StepCreatePost
+                postContent={postContent}
+                onPostChange={setPostContent}
+                selectedPlatforms={selectedPlatforms}
+                onTogglePlatform={handleTogglePlatform}
+                platforms={platforms}
+                onBackToConnect={handleBack}
+              />
+            )}
 
-          {step === 3 && <StepSuccess platforms={platforms} />}
+            {step === 3 && <StepSuccess platforms={platforms} />}
+          </div>
 
           <div className={styles.buttonRow}>
             {step < TOTAL_STEPS ? (

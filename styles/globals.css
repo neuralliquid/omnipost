@@ -4,8 +4,8 @@
 
 :root {
   /* Colors - Primary */
-  --color-primary: #6366f1;
-  --color-primary-dark: #4f46e5;
+  --color-primary: #4f46e5;
+  --color-primary-dark: #4338ca;
   --color-primary-light: #818cf8;
   --color-primary-50: rgba(99, 102, 241, 0.06);
   --color-primary-100: rgba(99, 102, 241, 0.12);
@@ -31,7 +31,7 @@
   --color-success-bg-subtle: #f0fdf4;
   --color-warning: #f59e0b;
   --color-warning-light: #fef3c7;
-  --color-error: #ef4444;
+  --color-error: #dc2626;
   --color-error-light: #fee2e2;
   --color-error-bg: #fee2e2;
   --color-error-border: #fecaca;
@@ -197,6 +197,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* Keep a focused or linked-to element clear of the sticky header (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--header-height) + var(--spacing-md));
 }
 
 body {
@@ -471,7 +473,7 @@ form input,
 form textarea {
   width: 100%;
   padding: 0.75rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-base);
   transition:
@@ -521,15 +523,12 @@ form button:hover {
   border: 0;
 }
 
-/* Design-04 Fix: Focus visible states for keyboard navigation
- * Provides consistent, visible focus indicators for all interactive elements
+/*
+ * One focus indicator for everything that can take keyboard focus. The outline is drawn between two
+ * bands of the page background, so it shows on light, dark and coloured surfaces alike (the footer
+ * is the same colour as the outline on its own).
  */
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-/* A11Y-03 Fix: Ensure buttons have sufficient contrast in focus state */
+:focus-visible,
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -537,7 +536,7 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--color-secondary);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(52, 152, 219, 0.3);
+  box-shadow: 0 0 0 6px var(--color-bg-primary);
 }
 
 /* ==========================================================================
@@ -547,9 +546,9 @@ textarea:focus-visible {
 @media (prefers-color-scheme: dark) {
   :root {
     /* Colors - Primary */
-    --color-primary: #6b8cbe;
-    --color-primary-dark: #5a7baa;
-    --color-primary-light: #7d9ece;
+    --color-primary: #7d9ece;
+    --color-primary-dark: #6b8cbe;
+    --color-primary-light: #93b1dc;
     --color-primary-50: rgba(107, 140, 190, 0.05);
     --color-primary-100: rgba(107, 140, 190, 0.1);
     --color-primary-200: rgba(107, 140, 190, 0.2);
@@ -641,7 +640,7 @@ textarea:focus-visible {
   --color-info: #3b82f6;
   --color-info-light: #dbeafe;
   --color-text-primary: #1a1a2e;
-  --color-text-secondary: #64748b;
+  --color-text-secondary: #5b6b82;
   --color-text-muted: #5b6b82;
   --color-text-body: #475569;
   --color-text-heading: #1e293b;
@@ -666,9 +665,9 @@ textarea:focus-visible {
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-primary: #6b8cbe;
-  --color-primary-dark: #5a7baa;
-  --color-primary-light: #7d9ece;
+  --color-primary: #7d9ece;
+  --color-primary-dark: #6b8cbe;
+  --color-primary-light: #93b1dc;
   --color-primary-50: rgba(107, 140, 190, 0.05);
   --color-primary-100: rgba(107, 140, 190, 0.1);
   --color-primary-200: rgba(107, 140, 190, 0.2);
@@ -774,6 +773,25 @@ textarea:focus-visible {
   --text-muted: var(--color-text-muted);
 }
 
+/*
+ * Someone who asks their system for less motion gets none here: animations end at once and
+ * scrolling jumps. Motion that says "still working" is always paired with text.
+ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Skip link: visible only while focused. The root layout has no Tailwind, so this must be real CSS. */
 .skip-link {
   position: absolute;
@@ -807,19 +825,28 @@ textarea:focus-visible {
   --color-primary-strong: #4f46e5;
   --color-success-strong: #047857;
   --color-warning-strong: #b45309;
+  --color-info-strong: #1d4ed8;
+  --color-accent-strong: #0e7490;
+  /* Edges of form fields, which need 3:1 against the page (WCAG 1.4.11). --color-border is
+     decorative and far too light to show where a field is. */
+  --color-border-input: #7b8aa0;
 }
 
 :root[data-theme='dark'] {
   --color-primary-strong: var(--color-primary);
-  --color-success-strong: var(--color-success);
+  --color-success-strong: #4ade80;
   --color-warning-strong: var(--color-warning);
+  --color-info-strong: var(--color-info);
+  --color-accent-strong: var(--color-accent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --color-primary-strong: var(--color-primary);
-    --color-success-strong: var(--color-success);
+    --color-success-strong: #4ade80;
     --color-warning-strong: var(--color-warning);
+    --color-info-strong: var(--color-info);
+    --color-accent-strong: var(--color-accent);
   }
 }
 

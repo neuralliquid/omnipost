@@ -27,7 +27,9 @@ const PlatformCard: React.FC<PlatformCardProps> = ({
   return (
     <div className={styles.card}>
       <div className={styles.cardHeader}>
-        <div className={styles.icon}>{icon}</div>
+        <div className={styles.icon} aria-hidden="true">
+          {icon}
+        </div>
         <div>
           <h3>{name}</h3>
           <p className={styles.subtitle}>{type}</p>

@@ -27,7 +27,14 @@ export default function DashboardError({ error, reset }: ErrorProps) {
   return (
     <div className={styles.errorContainer} role="alert">
       <div className={styles.errorIcon}>
-        <svg width="48" height="48" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg
+          width="48"
+          height="48"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -43,7 +50,13 @@ export default function DashboardError({ error, reset }: ErrorProps) {
           : error.message || 'An unexpected error occurred. Please try again.'}
       </p>
       {error.digest && (
-        <p style={{ fontSize: '0.75rem', color: '#718096', marginBottom: '1rem' }}>
+        <p
+          style={{
+            fontSize: '0.75rem',
+            color: 'var(--color-text-secondary)',
+            marginBottom: '1rem',
+          }}
+        >
           Error ID: {error.digest}
         </p>
       )}

@@ -117,6 +117,7 @@ const Header: React.FC = () => {
 
           <button
             ref={menuButtonRef}
+            type="button"
             className={styles.mobileMenuButton}
             onClick={toggleMenu}
             aria-label="Toggle menu"
@@ -131,6 +132,7 @@ const Header: React.FC = () => {
           <nav
             ref={menuRef}
             id="main-navigation"
+            aria-label="Main navigation"
             className={`${styles.navigation} ${menuOpen ? styles.menuOpen : ''}`}
           >
             <ul className={styles.navList}>
@@ -171,6 +173,7 @@ const Header: React.FC = () => {
                         className={`${styles.navLink} ${styles.dropdownTrigger} ${
                           isNavItemActive(item) ? styles.activeLink : ''
                         }`}
+                        aria-current={pathname === item.path ? 'page' : undefined}
                         onClick={() => setMenuOpen(false)}
                       >
                         {item.name}
@@ -214,6 +217,7 @@ const Header: React.FC = () => {
                               className={`${styles.dropdownLink} ${
                                 pathname === child.path ? styles.activeDropdownLink : ''
                               }`}
+                              aria-current={pathname === child.path ? 'page' : undefined}
                               onClick={() => setMenuOpen(false)}
                             >
                               {child.name}
@@ -229,6 +233,7 @@ const Header: React.FC = () => {
                     <Link
                       href={item.path}
                       className={`${styles.navLink} ${pathname === item.path ? styles.activeLink : ''}`}
+                      aria-current={pathname === item.path ? 'page' : undefined}
                       onClick={() => setMenuOpen(false)}
                     >
                       {item.name}
@@ -239,10 +244,7 @@ const Header: React.FC = () => {
                   )}
                 </li>
               ))}
-              <li
-                className={`${styles.navItem} ${styles.utilityGroup}`}
-                aria-label="Header controls"
-              >
+              <li className={`${styles.navItem} ${styles.utilityGroup}`}>
                 <button
                   type="button"
                   className={styles.iconToggleButton}
@@ -254,7 +256,7 @@ const Header: React.FC = () => {
                   aria-label="Search and command palette"
                   title="Command Palette (Cmd+K)"
                 >
-                  <span>🔍</span>
+                  <span aria-hidden="true">🔍</span>
                   <span
                     style={{
                       fontSize: '0.75rem',
@@ -276,7 +278,7 @@ const Header: React.FC = () => {
                   {themeMode === 'dark' ? 'Light' : 'Dark'}
                 </button>
                 {isAuthenticated ? (
-                  <button onClick={handleLogout} className={styles.authButton}>
+                  <button type="button" onClick={handleLogout} className={styles.authButton}>
                     Logout ({user?.username})
                   </button>
                 ) : (
