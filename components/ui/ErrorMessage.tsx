@@ -11,7 +11,7 @@ interface ErrorMessageProps {
  */
 const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, className }) => {
   return (
-    <div className={className || styles.errorMessage}>
+    <div className={className || styles.errorMessage} role="alert">
       <p>{message.startsWith('Error:') ? message : `Error: ${message}`}</p>
     </div>
   );

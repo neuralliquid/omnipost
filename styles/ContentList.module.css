@@ -146,19 +146,19 @@
 .badgeScheduled {
   composes: badge;
   background-color: var(--color-info-light);
-  color: var(--color-info);
+  color: var(--color-info-strong);
 }
 
 .badgePublished {
   composes: badge;
   background-color: var(--color-success-bg-subtle);
-  color: var(--color-success);
+  color: var(--color-success-strong);
 }
 
 .badgeFailed {
   composes: badge;
   background-color: color-mix(in srgb, var(--color-error) 12%, transparent);
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 
 /* ── Status sync banner ─────────────────────────────────────────────────── */

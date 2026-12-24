@@ -279,6 +279,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                   />
                   <span
                     className={styles.platformLogo}
+                    aria-hidden="true"
                     style={{
                       backgroundColor: PLATFORM_COLORS[platform.slug] || '#e2e8f0',
                       display: 'flex',
@@ -331,6 +332,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
+                      aria-hidden="true"
                     >
                       <path
                         strokeLinecap="round"
@@ -372,6 +374,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
+              aria-hidden="true"
             >
               <path d="M20 6L9 17l-5-5" />
             </svg>

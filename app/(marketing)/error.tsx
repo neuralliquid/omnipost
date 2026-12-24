@@ -28,7 +28,14 @@ export default function MarketingError({ error, reset }: ErrorProps) {
   return (
     <div className={styles.errorContainer} role="alert">
       <div className={styles.errorIcon}>
-        <svg width="48" height="48" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg
+          width="48"
+          height="48"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
           <path
             strokeLinecap="round"
             strokeLinejoin="round"

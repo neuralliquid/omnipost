@@ -7,7 +7,7 @@
   margin-bottom: 1.5rem;
   padding: 2.25rem;
   color: var(--color-text-inverse);
-  background: linear-gradient(135deg, var(--color-secondary), var(--color-primary-dark));
+  background: linear-gradient(135deg, var(--color-secondary), var(--color-primary));
   border-radius: var(--radius-xl, 16px);
   box-shadow: var(--shadow-md);
   position: relative;
@@ -59,7 +59,7 @@
 }
 
 .dashboardHero .eyebrow {
-  color: rgba(255, 255, 255, 0.75);
+  color: color-mix(in srgb, var(--color-text-inverse) 90%, transparent);
 }
 
 .heroMeta {

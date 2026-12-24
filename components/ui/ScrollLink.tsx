@@ -1,5 +1,7 @@
 'use client';
 
+import { preferredScrollBehavior } from './scroll-behavior';
+
 /**
  * ScrollLink — client component for smooth-scroll anchor navigation.
  * Supports both mouse clicks and keyboard activation (Enter/Space).
@@ -23,7 +25,7 @@ export function ScrollLink({ targetId, className, children }: ScrollLinkProps) {
     e.preventDefault();
     const el = document.getElementById(targetId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
       // Move focus to target for screen reader announcements
       el.setAttribute('tabindex', '-1');
       el.focus({ preventScroll: true });

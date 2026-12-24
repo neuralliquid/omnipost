@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useAiAssist, useAiAvailability, type AiAssistInput } from '@/hooks/useAiAssist';
 import { setupStepHref } from '@/lib/setup/steps';
 import styles from '@/styles/AiAssist.module.css';
@@ -36,7 +36,14 @@ export function AiAssist({
   const availability = useAiAvailability();
   const { run, clear, isLoading, error, result } = useAiAssist();
   const statusId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const hasText = text.trim().length > 0;
+
+  // Both answers remove the button that was pressed, so hand focus back to the one that asked.
+  const closeSuggestion = () => {
+    clear();
+    triggerRef.current?.focus();
+  };
 
   if (availability === 'unavailable') {
     return (
@@ -53,6 +60,7 @@ export function AiAssist({
   return (
     <div className={styles.wrap}>
       <button
+        ref={triggerRef}
         type="button"
         className={styles.button}
         disabled={availability === 'checking' || isLoading || !hasText}
@@ -82,12 +90,12 @@ export function AiAssist({
                 className={styles.accept}
                 onClick={() => {
                   onAccept(result.suggestion);
-                  clear();
+                  closeSuggestion();
                 }}
               >
                 Use this
               </button>
-              <button type="button" className={styles.dismiss} onClick={clear}>
+              <button type="button" className={styles.dismiss} onClick={closeSuggestion}>
                 Dismiss
               </button>
             </div>

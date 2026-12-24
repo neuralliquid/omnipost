@@ -24,7 +24,12 @@ const AutomationToolDetail: React.FC<AutomationToolDetailProps> = ({ toolId, onC
     <div className={styles.toolDetail}>
       <div className={styles.toolDetailHeader}>
         <h2 className={styles.toolDetailTitle}>{toolData.name}</h2>
-        <button onClick={onClose} className={styles.toolDetailClose} aria-label="Close">
+        <button
+          type="button"
+          onClick={onClose}
+          className={styles.toolDetailClose}
+          aria-label="Close"
+        >
           ×
         </button>
       </div>

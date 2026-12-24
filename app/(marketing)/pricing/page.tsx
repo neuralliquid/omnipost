@@ -344,7 +344,7 @@ export default function PricingPage() {
             className={styles.toggle}
             role="switch"
             aria-checked={isAnnual}
-            aria-label="Toggle annual billing"
+            aria-label="Annual billing"
             onClick={() => setIsAnnual(prev => !prev)}
             type="button"
           >
@@ -361,7 +361,7 @@ export default function PricingPage() {
         </div>
 
         {/* Trust Signals */}
-        <div className={styles.trustSignals} aria-label="Trust signals">
+        <div className={styles.trustSignals}>
           <span className={styles.trustItem}>
             <span className={styles.trustIcon} aria-hidden="true">
               &#10003;
@@ -441,14 +441,14 @@ export default function PricingPage() {
             <tbody>
               {COMPARISON_ROWS.map(row => (
                 <tr key={row.feature}>
-                  <td>{row.feature}</td>
+                  <th scope="row">{row.feature}</th>
                   <td>
                     {row.free === '\u2713' ? (
-                      <span className={styles.checkMark} aria-label="Included">
+                      <span className={styles.checkMark} role="img" aria-label="Included">
                         &#10003;
                       </span>
                     ) : row.free === '\u2014' ? (
-                      <span className={styles.dashMark} aria-label="Not included">
+                      <span className={styles.dashMark} role="img" aria-label="Not included">
                         &mdash;
                       </span>
                     ) : (
@@ -457,11 +457,11 @@ export default function PricingPage() {
                   </td>
                   <td className={styles.highlightCol}>
                     {row.pro === '\u2713' ? (
-                      <span className={styles.checkMark} aria-label="Included">
+                      <span className={styles.checkMark} role="img" aria-label="Included">
                         &#10003;
                       </span>
                     ) : row.pro === '\u2014' ? (
-                      <span className={styles.dashMark} aria-label="Not included">
+                      <span className={styles.dashMark} role="img" aria-label="Not included">
                         &mdash;
                       </span>
                     ) : (
@@ -470,11 +470,11 @@ export default function PricingPage() {
                   </td>
                   <td>
                     {row.team === '\u2713' ? (
-                      <span className={styles.checkMark} aria-label="Included">
+                      <span className={styles.checkMark} role="img" aria-label="Included">
                         &#10003;
                       </span>
                     ) : row.team === '\u2014' ? (
-                      <span className={styles.dashMark} aria-label="Not included">
+                      <span className={styles.dashMark} role="img" aria-label="Not included">
                         &mdash;
                       </span>
                     ) : (
@@ -483,11 +483,11 @@ export default function PricingPage() {
                   </td>
                   <td>
                     {row.enterprise === '\u2713' ? (
-                      <span className={styles.checkMark} aria-label="Included">
+                      <span className={styles.checkMark} role="img" aria-label="Included">
                         &#10003;
                       </span>
                     ) : row.enterprise === '\u2014' ? (
-                      <span className={styles.dashMark} aria-label="Not included">
+                      <span className={styles.dashMark} role="img" aria-label="Not included">
                         &mdash;
                       </span>
                     ) : (

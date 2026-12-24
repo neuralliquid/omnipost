@@ -8,7 +8,7 @@
     135deg,
     var(--color-secondary, #2c3e50) 0%,
     var(--color-primary, #4a6491) 55%,
-    var(--color-accent-dark, #2980b9) 100%
+    var(--color-accent-strong) 100%
   );
   color: var(--color-text-inverse, #ffffff);
   padding: 5rem 1.5rem 4rem;
@@ -37,9 +37,13 @@
 }
 
 .gradText {
-  /* Fixed white end, not a theme token: the hero stays mid-blue in both themes, and --color-bg-card
-     turns dark in dark mode, which would fade the headline into the hero. */
-  background: linear-gradient(90deg, var(--color-accent-light, #85c1e9), rgb(255, 255, 255));
+  /* Built from the hero's own text colour, so the words keep enough contrast in both themes: white
+     on the mid-blue hero in light mode, near-black on the paler one in dark mode. */
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-text-inverse) 75%, var(--color-accent-light)),
+    var(--color-text-inverse)
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -74,7 +78,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--color-success, #10b981);
+  background-color: var(--color-success-strong);
   color: var(--color-text-inverse, #ffffff);
   font-size: 1.1rem;
   font-weight: 600;
@@ -90,7 +94,7 @@
 }
 
 .ctaPrimary:hover {
-  background-color: var(--color-success-dark, #059669);
+  background-color: color-mix(in srgb, var(--color-success-strong) 88%, black);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
 }
@@ -261,7 +265,7 @@
   width: 56px;
   height: 56px;
   margin: 0 auto 1rem;
-  background: linear-gradient(135deg, var(--color-primary, #4a6491), var(--color-accent, #3498db));
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent-strong));
   border-radius: 14px;
   display: flex;
   align-items: center;
@@ -354,7 +358,7 @@
   font-family: var(--font-family-base, inherit);
   text-transform: none;
   letter-spacing: normal;
-  color: var(--color-accent-dark, #2980b9);
+  color: var(--color-accent-strong);
 }
 
 /* ---------- Final CTA Section ---------- */

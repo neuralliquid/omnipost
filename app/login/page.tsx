@@ -97,7 +97,9 @@ export default function LoginPage() {
       <>
         <Header />
         <main id="main-content" tabIndex={-1} className={pageStyles.main}>
-          <div className={pageStyles.loadingContainer}>Loading...</div>
+          <div className={pageStyles.loadingContainer} role="status">
+            Loading...
+          </div>
         </main>
       </>
     );

@@ -26,6 +26,13 @@ interface TasksApiResponse {
   error?: string;
 }
 
+type TaskProject = Pick<Project, 'id' | 'name' | 'status'>;
+
+interface ProjectsApiResponse {
+  projects: TaskProject[];
+  error?: string;
+}
+
 interface CreateTaskResponse {
   task: Task;
   error?: string;
@@ -60,7 +67,7 @@ function TaskCard({ task }: { task: Task }) {
     checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
 
   return (
-    <div className={styles.card} tabIndex={0} role="article" aria-label={task.title}>
+    <article className={styles.card} aria-label={task.title}>
       <h3 className={styles.cardTitle}>{task.title}</h3>
       <div className={styles.cardMeta}>
         <span className={`${styles.priorityBadge} ${PRIORITY_STYLE_MAP[task.priority]}`}>
@@ -75,6 +82,7 @@ function TaskCard({ task }: { task: Task }) {
               className={styles.progressFill}
               style={{ width: `${progressPercent}%` }}
               role="progressbar"
+              aria-label="Checklist"
               aria-valuenow={progressPercent}
               aria-valuemin={0}
               aria-valuemax={100}
@@ -85,7 +93,7 @@ function TaskCard({ task }: { task: Task }) {
           </span>
         </div>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -103,9 +111,11 @@ function KanbanColumn({
   const columnTasks = tasks.filter(t => t.status === status);
 
   return (
-    <div className={`${styles.column} ${className}`}>
+    <section className={`${styles.column} ${className}`} aria-labelledby={`column-${status}`}>
       <div className={styles.columnHeader}>
-        <span className={styles.columnTitle}>{label}</span>
+        <h2 id={`column-${status}`} className={styles.columnTitle}>
+          {label}
+        </h2>
         <span className={styles.columnCount}>{columnTasks.length}</span>
       </div>
       <div className={styles.cardList}>
@@ -115,16 +125,20 @@ function KanbanColumn({
           columnTasks.map(task => <TaskCard key={task.id} task={task} />)
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
 function CreateTaskModal({
   projects,
+  projectsError,
+  onRetryProjects,
   onClose,
   onCreated,
 }: {
-  projects: Project[];
+  projects: TaskProject[] | null;
+  projectsError: string | null;
+  onRetryProjects: () => Promise<void>;
   onClose: () => void;
   onCreated: (task: Task) => void;
 }) {
@@ -146,6 +160,15 @@ function CreateTaskModal({
     return data.task;
   });
   const submitting = createTask.isPending;
+  // New work can't go into an archived project.
+  const openProjects = projects?.filter(p => p.status !== 'archived') ?? null;
+  const projectHint = projectsError
+    ? null
+    : openProjects === null
+      ? 'Loading projects...'
+      : openProjects.length === 0
+        ? 'There are no open projects yet. Add one in your task tracker first.'
+        : null;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -209,14 +232,31 @@ function CreateTaskModal({
 
             <div className={styles.formGroup}>
               <label htmlFor="task-project">Project *</label>
-              <select id="task-project" name="projectId" required>
+              <select
+                id="task-project"
+                name="projectId"
+                required
+                aria-describedby={projectHint ? 'task-project-hint' : undefined}
+              >
                 <option value="">Select a project</option>
-                {projects.map(p => (
+                {openProjects?.map(p => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
               </select>
+              {projectHint && (
+                <p id="task-project-hint" className={styles.fieldHint} role="status">
+                  {projectHint}
+                </p>
+              )}
+              {projectsError && (
+                <ErrorBanner
+                  title="The projects could not be loaded"
+                  message={projectsError}
+                  onRetry={onRetryProjects}
+                />
+              )}
             </div>
 
             <div className={styles.formGroup}>
@@ -271,7 +311,9 @@ function CreateTaskModal({
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [projects] = useState<Project[]>([]);
+  // null until the projects have loaded, so "still loading" is not mistaken for "none".
+  const [projects, setProjects] = useState<TaskProject[] | null>(null);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // The service answered 503: it is not switched on, as opposed to a failed request.
@@ -325,37 +367,42 @@ export default function TasksPage() {
     }
   }, [filterProject, filterStatus]);
 
-  const retry = useCallback(async () => {
-    setRefreshing(true);
-    await fetchTasks();
-    setRefreshing(false);
-  }, [fetchTasks]);
-
+  // The Project field is required to create a task, so a failed load has to be shown and retried,
+  // not swallowed.
   const fetchProjects = useCallback(async () => {
     try {
-      // Projects are fetched via the tasks listing context;
-      // a dedicated endpoint would be ideal but we work with
-      // what the current API surface provides.
-      const res = await fetch('/api/tasks?status=');
-      if (res.status === 503) {
-        // Service unavailable -- projects will be empty
+      const res = await fetch('/api/tasks/projects');
+      const data = (await res.json().catch(() => ({}))) as Partial<ProjectsApiResponse>;
+      if (!res.ok || !Array.isArray(data.projects)) {
+        setProjectsError(data.error ?? `Failed to load projects (${res.status})`);
         return;
       }
-      // For now, projects come from a separate future endpoint.
-      // We initialize with empty and let users type project IDs.
+      setProjects(data.projects);
+      setProjectsError(null);
     } catch {
-      // Silently fail -- projects are optional for display
+      setProjectsError('Failed to connect to task management service');
     }
   }, []);
+
+  const retry = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([fetchTasks(), fetchProjects()]);
+    setRefreshing(false);
+  }, [fetchTasks, fetchProjects]);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      await Promise.all([fetchTasks(), fetchProjects()]);
+      await fetchTasks();
       setLoading(false);
     };
     void load();
-  }, [fetchTasks, fetchProjects]);
+  }, [fetchTasks]);
+
+  // Projects don't depend on the filters, so they load once instead of with every filter change.
+  useEffect(() => {
+    void fetchProjects();
+  }, [fetchProjects]);
 
   // Filters also apply on screen, so a failed refresh never shows tasks the filters exclude.
   const filteredTasks = tasks.filter(
@@ -374,7 +421,7 @@ export default function TasksPage() {
         <div className={styles.header}>
           <h1>Task Board</h1>
         </div>
-        <div className={styles.unavailable}>
+        <div className={styles.unavailable} role="status">
           <p>Loading tasks...</p>
         </div>
       </div>
@@ -417,7 +464,7 @@ export default function TasksPage() {
         </div>
         <div className={styles.unavailable}>
           <h2>Service Unavailable</h2>
-          <p>{error}</p>
+          <p role="alert">{error}</p>
           <p>
             Baton task management is not configured or the service is currently unreachable. Enable
             it via the `baton` feature flag and configure the BATON_MCP_URL environment variable.
@@ -447,7 +494,7 @@ export default function TasksPage() {
             aria-label="Filter by project"
           >
             <option value="">All Projects</option>
-            {projects.map(p => (
+            {projects?.map(p => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -525,6 +572,8 @@ export default function TasksPage() {
       {showCreateModal && (
         <CreateTaskModal
           projects={projects}
+          projectsError={projectsError}
+          onRetryProjects={fetchProjects}
           onClose={() => setShowCreateModal(false)}
           onCreated={task => {
             setTasks(prev => [...prev, task]);

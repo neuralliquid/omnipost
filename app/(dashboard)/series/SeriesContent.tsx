@@ -68,7 +68,7 @@ export default function SeriesContent() {
         {/* Header Actions */}
         {!showForm && series.length > 0 && isAuthenticated && (
           <div className={styles.headerActions}>
-            <button onClick={toggleForm} className={styles.primaryButton}>
+            <button type="button" onClick={toggleForm} className={styles.primaryButton}>
               <svg
                 width="16"
                 height="16"
@@ -78,6 +78,7 @@ export default function SeriesContent() {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                aria-hidden="true"
               >
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -93,7 +94,7 @@ export default function SeriesContent() {
             <h2 className={styles.formTitle}>Create New Series</h2>
             <SeriesForm onAddSeries={handleAddSeries} />
             <div className={styles.formActions}>
-              <button onClick={toggleForm} className={styles.secondaryButton}>
+              <button type="button" onClick={toggleForm} className={styles.secondaryButton}>
                 Cancel
               </button>
             </div>
@@ -102,7 +103,7 @@ export default function SeriesContent() {
 
         {/* Loading State */}
         {isLoading && (
-          <div className={styles.loadingState}>
+          <div className={styles.loadingState} role="status">
             <svg
               width="24"
               height="24"
@@ -111,6 +112,7 @@ export default function SeriesContent() {
               stroke="currentColor"
               strokeWidth="2"
               style={{ animation: 'spin 1s linear infinite', marginRight: '0.5rem' }}
+              aria-hidden="true"
             >
               <circle cx="12" cy="12" r="10" opacity="0.25" />
               <path d="M12 2a10 10 0 0 1 10 10" />
@@ -140,7 +142,7 @@ export default function SeriesContent() {
         )}
 
         {/* Navigation Links */}
-        <nav className={styles.navigationLinks}>
+        <nav className={styles.navigationLinks} aria-label="Related pages">
           <Link href="/workflow" className={styles.navLink}>
             <svg
               width="16"
@@ -149,6 +151,7 @@ export default function SeriesContent() {
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
+              aria-hidden="true"
             >
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
@@ -163,6 +166,7 @@ export default function SeriesContent() {
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
+              aria-hidden="true"
             >
               <path d="M5 12h14M12 5l7 7-7 7" />
             </svg>

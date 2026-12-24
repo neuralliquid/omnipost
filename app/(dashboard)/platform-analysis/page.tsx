@@ -111,7 +111,7 @@ export default function PlatformAnalysisPage() {
   return (
     <MainLayout title="Platform Analysis">
       <div className={styles.section}>
-        <h2>Platform Analysis & Strategy</h2>
+        <h1>Platform Analysis & Strategy</h1>
         <p>
           A comprehensive breakdown of key platforms for your technical content series, including
           audience characteristics, content optimization strategies, and implementation guidance.

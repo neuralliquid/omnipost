@@ -26,7 +26,14 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
+  margin: 0;
   padding: var(--spacing-md) 0;
+  list-style: none;
+}
+
+/* The list items only group a step with its connector; the row lays out what is inside them. */
+.progressBar > li {
+  display: contents;
 }
 
 .progressStep {
@@ -44,7 +51,7 @@
 }
 
 .progressStep.completed {
-  color: var(--color-success);
+  color: var(--color-success-strong);
 }
 
 .stepNumber {
@@ -56,7 +63,7 @@
   justify-content: center;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-border-input);
   background-color: var(--color-bg-primary);
   color: var(--color-text-muted);
   transition: all var(--transition-normal);
@@ -119,7 +126,7 @@
 
 .input {
   padding: var(--spacing-sm) var(--spacing-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   font-size: var(--font-size-base);
   font-family: var(--font-family-base);
@@ -132,7 +139,6 @@
 }
 
 .input:focus {
-  outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-100);
 }
@@ -172,7 +178,7 @@
   border: 1px solid var(--color-accent);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-primary);
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
@@ -294,10 +300,10 @@
 
 .toggle {
   position: relative;
-  width: 40px;
-  height: 22px;
+  width: 42px;
+  height: 24px;
   border-radius: var(--radius-full);
-  background-color: var(--color-border-dark);
+  background-color: var(--color-border-input);
   cursor: pointer;
   transition: background-color var(--transition-fast);
   border: none;
@@ -309,13 +315,13 @@
 }
 
 .toggle.toggleOn {
-  background-color: var(--color-success);
+  background-color: var(--color-success-strong);
 }
 
 .toggleKnob {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 3px;
+  left: 3px;
   width: 18px;
   height: 18px;
   border-radius: var(--radius-full);
@@ -416,7 +422,7 @@
   padding: 0.75rem 1rem;
   border: 1px solid var(--color-error);
   border-radius: var(--radius-md);
-  color: var(--color-error);
+  color: var(--color-error-text);
   background: color-mix(in srgb, var(--color-error) 10%, transparent);
 }
 
@@ -455,7 +461,7 @@
 }
 
 .resultQueued {
-  color: var(--color-success);
+  color: var(--color-success-strong);
   font-weight: 600;
 }
 
@@ -465,7 +471,7 @@
 }
 
 .resultUnconfirmed {
-  color: var(--color-warning, var(--color-text-secondary));
+  color: var(--color-warning-strong);
   font-weight: 600;
 }
 

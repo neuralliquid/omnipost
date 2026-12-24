@@ -532,7 +532,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
       {/* Header Bar */}
       <div className={styles.composerHeader}>
         <div className={styles.headerInfo}>
-          <h2>Creative Composer Studio</h2>
+          <h1>Creative Composer Studio</h1>
           <p>
             Campaign: <strong>{campaignId}</strong> • Brand: <strong>{selectedBrand.name}</strong>{' '}
             (v{version})
@@ -545,6 +545,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
               type="button"
               className={`${styles.platformButton} ${viewMode === 'single' ? styles.platformActive : ''}`}
               onClick={() => setViewMode('single')}
+              aria-pressed={viewMode === 'single'}
             >
               Focus View
             </button>
@@ -552,6 +553,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
               type="button"
               className={`${styles.platformButton} ${viewMode === 'matrix' ? styles.platformActive : ''}`}
               onClick={() => setViewMode('matrix')}
+              aria-pressed={viewMode === 'matrix'}
             >
               3-Platform Matrix
             </button>
@@ -559,6 +561,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
               type="button"
               className={`${styles.platformButton} ${viewMode === 'gallery' ? styles.platformActive : ''}`}
               onClick={() => setViewMode('gallery')}
+              aria-pressed={viewMode === 'gallery'}
             >
               Asset Library ({renderedAssets.length})
             </button>
@@ -570,6 +573,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 type="button"
                 className={`${styles.platformButton} ${platform === 'linkedin' ? styles.platformActive : ''}`}
                 onClick={() => handlePlatformChange('linkedin')}
+                aria-pressed={platform === 'linkedin'}
               >
                 LinkedIn
               </button>
@@ -577,6 +581,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 type="button"
                 className={`${styles.platformButton} ${platform === 'instagram' ? styles.platformActive : ''}`}
                 onClick={() => handlePlatformChange('instagram')}
+                aria-pressed={platform === 'instagram'}
               >
                 Instagram
               </button>
@@ -584,6 +589,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 type="button"
                 className={`${styles.platformButton} ${platform === 'story' ? styles.platformActive : ''}`}
                 onClick={() => handlePlatformChange('story')}
+                aria-pressed={platform === 'story'}
               >
                 Story
               </button>
@@ -610,11 +616,18 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
         <div className={styles.streamProgressContainer}>
           <div className={styles.streamStatusText}>
             <span>
-              <strong>Mill Adapter:</strong> {streamMessage}
+              <strong>Mill Adapter:</strong> <span role="status">{streamMessage}</span>
             </span>
             <span className={styles.streamStagePill}>{streamStage}</span>
           </div>
-          <div className={styles.streamProgressBarTrack}>
+          <div
+            className={styles.streamProgressBarTrack}
+            role="progressbar"
+            aria-label="Rendering"
+            aria-valuenow={streamProgress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
             <div className={styles.streamProgressBarFill} style={{ width: `${streamProgress}%` }} />
           </div>
         </div>
@@ -626,7 +639,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
         <div className={styles.mediaGridContainer}>
           <div className={styles.mediaGridHeader}>
             <div>
-              <h3 className={styles.panelTitle}>Rendered Asset Gallery</h3>
+              <h2 className={styles.panelTitle}>Rendered Asset Gallery</h2>
               <p
                 style={{
                   fontSize: '0.85rem',
@@ -734,18 +747,25 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
         <div className={styles.studioLayout}>
           {/* Left Column: Slot & Brand Controls */}
           <div className={styles.editorPanel}>
-            <h3 className={styles.panelTitle}>Brand & Content Slots</h3>
+            <h2 className={styles.panelTitle}>Brand & Content Slots</h2>
 
             {/* Brand Presets */}
             <div className={styles.slotGroup}>
-              <label className={styles.slotLabel}>Tenant Brand Theme</label>
-              <div className={styles.brandSelector}>
+              <span id="brand-theme-label" className={styles.slotLabel}>
+                Tenant Brand Theme
+              </span>
+              <div
+                className={styles.brandSelector}
+                role="group"
+                aria-labelledby="brand-theme-label"
+              >
                 {ALL_BRAND_KIT_PRESETS.map(brand => (
                   <button
                     key={brand.id}
                     type="button"
                     className={`${styles.brandPill} ${selectedBrand.id === brand.id ? styles.brandPillActive : ''}`}
                     onClick={() => handleSelectBrand(brand)}
+                    aria-pressed={selectedBrand.id === brand.id}
                   >
                     {brand.name}
                   </button>
@@ -758,7 +778,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
               <div
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
-                <label className={styles.slotLabel}>Palette & Contrast</label>
+                <span className={styles.slotLabel}>Palette & Contrast</span>
                 <span
                   className={`${styles.contrastBadge} ${
                     wcagScore.badge === 'AAA'
@@ -778,6 +798,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                   value={selectedBrand.colors.primary}
                   onChange={e => handleSeedColorChange(e.target.value)}
                   title="Pick Primary Color"
+                  aria-label="Primary color"
                 />
                 <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
                   Primary: <strong>{selectedBrand.colors.primary}</strong>
@@ -787,8 +808,11 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
 
             {/* Typography Controls */}
             <div className={styles.slotGroup}>
-              <label className={styles.slotLabel}>Heading Font</label>
+              <label className={styles.slotLabel} htmlFor="slot-heading-font">
+                Heading Font
+              </label>
               <select
+                id="slot-heading-font"
                 className={styles.slotSelect}
                 value={customHeadingFont}
                 onChange={e => handleSlotChange(setCustomHeadingFont, e.target.value)}
@@ -806,7 +830,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
               <div
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
-                <label className={styles.slotLabel}>Logo Watermark</label>
+                <span className={styles.slotLabel}>Logo Watermark</span>
                 <label
                   style={{
                     fontSize: '0.75rem',
@@ -818,6 +842,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 >
                   <input
                     type="checkbox"
+                    aria-label="Enable logo watermark"
                     checked={watermark.enabled}
                     onChange={e =>
                       setWatermark(w => ({
@@ -833,6 +858,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <select
                     className={styles.slotSelect}
+                    aria-label="Watermark position"
                     value={watermark.position}
                     onChange={e =>
                       setWatermark(w => ({
@@ -971,7 +997,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
 
           {/* Right Column: Governance, Diagnostics & Proofs */}
           <div className={styles.diagnosticsPanel}>
-            <h3 className={styles.panelTitle}>Governance & Proofs</h3>
+            <h2 className={styles.panelTitle}>Governance & Proofs</h2>
 
             <div className={styles.diagnosticsCard}>
               <span className={styles.diagTitle}>Accessibility Scorecard</span>
@@ -993,6 +1019,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                   className={styles.brandPill}
                   style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem' }}
                   onClick={() => copyToClipboard(canonicalInputHash, 'Canonical Input Hash')}
+                  aria-label="Copy Canonical Input Hash"
                 >
                   Copy
                 </button>
@@ -1010,6 +1037,7 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                   className={styles.brandPill}
                   style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem' }}
                   onClick={() => copyToClipboard(requestFingerprint, 'Request Fingerprint')}
+                  aria-label="Copy Mill Request Fingerprint"
                 >
                   Copy
                 </button>
@@ -1033,14 +1061,15 @@ export const CreativeComposer: React.FC<CreativeComposerProps> = ({
                       fontSize: '0.7rem',
                       padding: '0.15rem 0.45rem',
                       borderColor: 'var(--color-success)',
-                      color: 'var(--color-success)',
+                      color: 'var(--color-success-strong)',
                     }}
                     onClick={() => copyToClipboard(artifactHash, 'Artifact Hash')}
+                    aria-label="Copy Artifact Hash"
                   >
                     Copy
                   </button>
                 </div>
-                <div className={styles.hashBadge} style={{ color: 'var(--color-success)' }}>
+                <div className={styles.hashBadge} style={{ color: 'var(--color-success-strong)' }}>
                   {artifactHash}
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>

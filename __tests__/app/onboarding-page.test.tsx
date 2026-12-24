@@ -126,8 +126,9 @@ describe('Onboarding page', () => {
       render(<OnboardingPage />);
 
       expect(await screen.findByRole('button', { name: 'Connect TikTok' })).toBeEnabled();
-      const linkedIn = screen.getByRole('button', { name: 'Connect LinkedIn' });
+      const linkedIn = screen.getByRole('button', { name: /LinkedIn/ });
       await waitFor(() => expect(linkedIn).toHaveTextContent('Connected as Jo Smith'));
+      expect(linkedIn).toHaveAccessibleName('LinkedIn: connected');
       expect(
         screen.getByText('1 connected. You can add more any time under Settings.')
       ).toBeInTheDocument();
@@ -169,9 +170,10 @@ describe('Onboarding page', () => {
 
       render(<OnboardingPage />);
 
-      const linkedIn = await screen.findByRole('button', { name: 'Connect LinkedIn' });
+      const linkedIn = await screen.findByRole('button', { name: /LinkedIn/ });
       await waitFor(() => expect(linkedIn).toBeDisabled());
       expect(linkedIn).toHaveTextContent('Not available yet');
+      expect(linkedIn).toHaveAccessibleName('LinkedIn: not available yet');
       expect(screen.getByRole('button', { name: 'Connect X' })).toBeEnabled();
     });
 
