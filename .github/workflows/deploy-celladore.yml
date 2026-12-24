@@ -5,14 +5,19 @@ name: Celladore Deploy (celladore-sub)
 # Nothing here touches Azure on a push or merge. Pull requests only run an
 # offline `terraform validate`. Every Azure step is a manual dispatch:
 #   action=plan    Terraform plan against celladore-sub
-#   action=apply   Terraform plan + apply (GitHub environment `celladore-prod`)
+#   action=apply   Terraform plan + apply
 #   action=deploy  Build, run migrations, deploy the app package, verify health
+#
+# The Azure jobs sign in as this repository's `main` branch, not as a GitHub
+# environment: environments and their secrets are ignored in private
+# repositories on GitHub Free. Keep the secrets and variables at repository
+# level, and run the workflow from `main`.
 #
 # One-time setup this workflow assumes (see
 # infra/terraform/env/celladore-prod/README.md):
 #   secrets.CELLADORE_AZURE_CLIENT_ID / secrets.CELLADORE_AZURE_TENANT_ID
-#     OIDC app registration federated for this repo's `celladore-prod`
-#     environment, with roles on celladore-sub.
+#     OIDC app registration federated for this repo's `main` branch, with
+#     roles on celladore-sub.
 #   vars.CELLADORE_DEPLOYMENT_PRINCIPAL_OBJECT_ID (and optionally
 #     vars.CELLADORE_OPERATOR_PRINCIPAL_OBJECT_ID)
 #   vars.CELLADORE_TF_STATE_RESOURCE_GROUP / _STORAGE_ACCOUNT / _CONTAINER
@@ -38,9 +43,11 @@ permissions:
   contents: read
 
 # Manual plan/apply/deploy runs touch the same Azure resources, so they queue
-# instead of overlapping. Pull request validation runs get their own group.
+# instead of overlapping. Pull request validation and manual runs from other
+# branches, which are refused below, get their own group so they never replace
+# a queued production run.
 concurrency:
-  group: deploy-celladore-${{ github.event_name == 'pull_request' && github.ref || 'azure' }}
+  group: deploy-celladore-${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && 'azure' || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -65,6 +72,12 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
+      - name: Require main for Azure runs
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Run this workflow from main. Azure only accepts sign-ins from that branch."
+          exit 1
+
       - uses: actions/checkout@v4
 
       - name: Setup Terraform
@@ -83,7 +96,6 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.action == 'plan' || inputs.action == 'apply') }}
     needs: validate
     runs-on: ubuntu-latest
-    environment: celladore-prod
     permissions:
       contents: read
       id-token: write
@@ -243,9 +255,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    environment:
-      name: celladore-prod
-      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
     steps:
       - uses: actions/checkout@v4
         with:

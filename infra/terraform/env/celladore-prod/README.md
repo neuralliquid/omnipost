@@ -37,9 +37,10 @@ hand.
 
 1. **Deployment identity.** Create (or reuse) an Entra app registration for
    OmniPost deploys, with a federated credential for this repository's
-   `celladore-prod` GitHub environment
-   (`repo:neuralliquid/omnipost:environment:celladore-prod`; use the ID-based
-   subject if the org enforces it). Grant it on celladore-sub:
+   `main` branch (`repo:neuralliquid/omnipost:ref:refs/heads/main`; use the
+   ID-based subject if the org enforces it). Don't tie it to a GitHub
+   environment: private repositories on GitHub Free ignore those. Grant it on
+   celladore-sub:
    - `Contributor` and `Role Based Access Control Administrator` (the stack
      creates Key Vault role assignments), scoped to the subscription or to a
      pre-created `cel-prod-omnipost-rg`. If you pre-create the group, set the
@@ -53,9 +54,9 @@ hand.
    works, as long as the role above is scoped to that container. The state key
    is `omnipost-prod.terraform.tfstate`.
 3. **GitHub.** In `neuralliquid/omnipost`:
-   - environment `celladore-prod`, ideally with a required reviewer
-   - secrets `CELLADORE_AZURE_CLIENT_ID`, `CELLADORE_AZURE_TENANT_ID`
-   - variables `CELLADORE_DEPLOYMENT_PRINCIPAL_OBJECT_ID` (object ID of the
+   - repository secrets `CELLADORE_AZURE_CLIENT_ID`,
+     `CELLADORE_AZURE_TENANT_ID`
+   - repository variables `CELLADORE_DEPLOYMENT_PRINCIPAL_OBJECT_ID` (object ID of the
      identity above, not its client ID), optionally
      `CELLADORE_OPERATOR_PRINCIPAL_OBJECT_ID`, and
      `CELLADORE_TF_STATE_RESOURCE_GROUP`,
