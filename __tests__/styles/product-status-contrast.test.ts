@@ -27,10 +27,17 @@ const contrastRatio = (foreground: string, background: string) => {
 describe('ProductStatus contrast', () => {
   test.each([
     ['sign-in pill', '--product-status-pill-foreground', '#3a5481', '#ffffff'],
+    ['dark sign-in pill', '--product-status-pill-foreground', '#dbeafe', '#1e293b'],
     ['dark header pill', '--product-status-pill-foreground', '#dbeafe', '#243040'],
     ['dark-theme footer description', '--product-status-footer-description', '#1e293b', '#94a3b8'],
   ])('%s meets WCAG AA for normal text', (_surface, property, foreground, background) => {
     expect(css).toContain(`${property}: ${foreground}`);
     expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('gives the sign-in pill its dark colour wherever the header pill gets one', () => {
+    expect(
+      css.match(/\.header,\s+(:global\(:root\[data-theme='dark'\]\) )?\.signIn \{/g)
+    ).toHaveLength(2);
   });
 });

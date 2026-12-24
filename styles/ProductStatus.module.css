@@ -87,7 +87,8 @@
     --product-status-footer-description: #1e293b;
   }
 
-  .header {
+  .header,
+  .signIn {
     --product-status-pill-foreground: #dbeafe;
   }
 }
@@ -101,7 +102,8 @@
   --product-status-footer-description: #1e293b;
 }
 
-:global(:root[data-theme='dark']) .header {
+:global(:root[data-theme='dark']) .header,
+:global(:root[data-theme='dark']) .signIn {
   --product-status-pill-foreground: #dbeafe;
 }
 

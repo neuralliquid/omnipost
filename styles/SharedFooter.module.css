@@ -257,9 +257,14 @@
   margin: 0 0 var(--spacing-md, 1rem) 0;
 }
 
+/* Undo the white card that globals.css gives every form: its field and icon are white too. */
 .newsletterForm {
   display: flex;
   gap: var(--spacing-xs, 0.25rem);
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .newsletterInput {
@@ -289,6 +294,7 @@
   justify-content: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   background: linear-gradient(135deg, var(--color-primary), var(--color-accent-strong));
   border: none;
   border-radius: var(--radius-md, 8px);
