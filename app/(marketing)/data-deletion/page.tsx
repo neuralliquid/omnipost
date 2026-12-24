@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PRIVACY_EMAIL } from '@/lib/config/company';
 import styles from '@/styles/Privacy.module.css';
 
 export const metadata: Metadata = {
@@ -46,9 +47,9 @@ export default function DataDeletionPage() {
         <section>
           <h2>Delete your OmniPost account and data</h2>
           <p>
-            Email <a href="mailto:omniposthq@gmail.com">omniposthq@gmail.com</a> from the address
-            you use with OmniPost and ask us to delete your account. We will confirm the request,
-            delete your account, your campaigns and posts, your uploaded images and videos, and the
+            Email <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a> from the address you use
+            with OmniPost and ask us to delete your account. We will confirm the request, delete
+            your account, your campaigns and posts, your uploaded images and videos, and the
             sign-ins stored for your connected accounts, and tell you when it is done. Some records
             may be kept where the law requires it.
           </p>

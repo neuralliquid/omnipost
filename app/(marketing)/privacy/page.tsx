@@ -1,4 +1,10 @@
 import type { Metadata } from 'next';
+import {
+  COMPANY_NAME,
+  COMPANY_REGISTERED_ADDRESS,
+  COMPANY_REGISTRATION_NUMBER,
+  PRIVACY_EMAIL,
+} from '@/lib/config/company';
 import styles from '@/styles/Privacy.module.css';
 
 export const metadata: Metadata = {
@@ -6,7 +12,7 @@ export const metadata: Metadata = {
   description: 'How OmniPost collects, uses, protects, and shares personal information.',
 };
 
-const EFFECTIVE_DATE = '28 July 2026';
+const EFFECTIVE_DATE = '24 December 2026';
 
 export default function PrivacyPage() {
   return (
@@ -21,6 +27,17 @@ export default function PrivacyPage() {
             you use our website and social publishing service.
           </p>
         </header>
+
+        <section>
+          <h2>Who we are</h2>
+          <p>
+            OmniPost is run by {COMPANY_NAME}, a company registered in South Africa under number{' '}
+            {COMPANY_REGISTRATION_NUMBER}. In this policy, &ldquo;we&rdquo; and &ldquo;us&rdquo;
+            mean that company.
+            {COMPANY_REGISTERED_ADDRESS &&
+              ` Our registered office is ${COMPANY_REGISTERED_ADDRESS}.`}
+          </p>
+        </section>
 
         <section>
           <h2>Information we collect</h2>
@@ -83,6 +100,27 @@ export default function PrivacyPage() {
             database, authentication, email, monitoring, and AI service providers to operate
             OmniPost. Those providers process information under their own agreements and privacy
             commitments while helping us deliver the service.
+          </p>
+        </section>
+
+        <section>
+          <h2>LinkedIn</h2>
+          <p>
+            When you connect your LinkedIn profile, we store your LinkedIn member ID, your name, the
+            permissions you gave and an encrypted access token. Where OmniPost offers company Pages
+            and you connect one, we store the ID and name of the Page you choose, the permissions
+            and a separate encrypted access token. We also read the list of Pages you can post to,
+            so that you can choose one.
+          </p>
+          <p>
+            We use this only to show you what is connected and to publish the posts you approve. We
+            do not collect your connections or messages, or the profiles, comments or reactions of
+            other LinkedIn members. We do not use information from LinkedIn for advertising, sales
+            or recruiting, and we do not sell it.
+          </p>
+          <p>
+            Disconnecting LinkedIn in OmniPost deletes the stored access token. You can also remove
+            OmniPost in your LinkedIn settings.
           </p>
         </section>
 
@@ -159,7 +197,7 @@ export default function PrivacyPage() {
           <h2>Contact</h2>
           <p>
             Questions or privacy requests can be sent to{' '}
-            <a href="mailto:omniposthq@gmail.com">omniposthq@gmail.com</a>.
+            <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>.
           </p>
         </section>
       </div>
