@@ -318,6 +318,16 @@
   border-radius: var(--radius-full, 9999px);
 }
 
+/* Long addresses are cut short on screen; Settings shows them in full. */
+.accountName {
+  display: inline-block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   .mobileMenuButton {
     display: flex;
@@ -378,6 +388,12 @@
   .authButton {
     width: 100%;
     text-align: left;
+  }
+
+  .accountName {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .dropdownMenu {

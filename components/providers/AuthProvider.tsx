@@ -8,11 +8,14 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { tokenStorage } from '@/lib/storage/token-storage';
 import { apiClient } from '@/lib/api-client';
+import { leaveAppFor } from '@/lib/auth/leave-app';
 
 export interface AuthUser {
   id: string;
   username: string;
   role: string;
+  /** Missing until the session has been read, or when the account has no email to show. */
+  email?: string | null;
 }
 
 interface StoredTokenPayload {
@@ -27,7 +30,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (username: string, password: string) => Promise<void>;
-  logout: () => Promise<void>;
+  /** Resolves to true when the browser is on its way to the identity provider's sign-out. */
+  logout: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -39,6 +43,19 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // A stored token and the login response carry no email, so ask the session for it.
+  const loadEmail = useCallback(async (userId: string) => {
+    try {
+      const session = await apiClient.getSession();
+      const email = session?.user?.id === userId ? session.user.email : null;
+      if (email) {
+        setUser(current => (current?.id === userId ? { ...current, email } : current));
+      }
+    } catch {
+      // The username is shown instead.
+    }
+  }, []);
 
   // Check for existing token or cookie-backed session on mount
   useEffect(() => {
@@ -65,6 +82,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 username: payload.username,
                 role: payload.role,
               });
+              void loadEmail(payload.id);
               return;
             }
 
@@ -95,27 +113,42 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     void restoreAuthState();
-  }, []);
+  }, [loadEmail]);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const result = await apiClient.login(username, password);
-    if (result?.user) {
-      setUser({
-        id: result.user.id,
-        username: result.user.username,
-        role: result.user.role,
-      });
-    }
-  }, []);
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const result = await apiClient.login(username, password);
+      if (result?.user) {
+        setUser({
+          id: result.user.id,
+          username: result.user.username,
+          role: result.user.role,
+        });
+        void loadEmail(result.user.id);
+      }
+    },
+    [loadEmail]
+  );
 
   const logout = useCallback(async () => {
+    let signOutUrl: string | undefined;
     try {
-      await apiClient.logout();
+      signOutUrl = (await apiClient.logout())?.signOutUrl;
     } catch {
       // Ignore logout errors
     }
     tokenStorage.removeToken();
+
+    if (signOutUrl) {
+      // Clearing the user now would make signed-in pages redirect to the login page, which can
+      // cancel this navigation. Clear it only if Back brings this page out of the browser's cache.
+      globalThis.window.addEventListener('pageshow', () => setUser(null), { once: true });
+      leaveAppFor(signOutUrl);
+      return true;
+    }
+
     setUser(null);
+    return false;
   }, []);
 
   const value: AuthContextType = {

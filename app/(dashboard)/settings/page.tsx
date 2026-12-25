@@ -42,7 +42,7 @@ const settingsSections: SettingsSection[] = [
 ];
 
 export function SettingsPage() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -59,6 +59,9 @@ export function SettingsPage() {
       <div className={styles.pageHeader}>
         <h1>Settings</h1>
         <p>Manage your account and platform configurations.</p>
+        <p>
+          Signed in as <strong>{user?.email ?? user?.username}</strong>
+        </p>
       </div>
 
       <div className={styles.settingsGrid}>

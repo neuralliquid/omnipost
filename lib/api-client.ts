@@ -22,6 +22,13 @@ export interface AuthSessionUser {
   name: string;
   username: string;
   role: string;
+  email?: string | null;
+}
+
+/** `signOutUrl` is set when the identity provider's own session has to be ended too. */
+export interface LogoutResponse {
+  message: string;
+  signOutUrl?: string;
 }
 
 export interface AuthSessionResponse {
@@ -210,10 +217,10 @@ class ApiClient {
 
   /**
    * Logout user
-   * @returns Success message
+   * @returns Success message, and where to end the identity provider's session if it has one
    */
-  public async logout(): Promise<{ message: string }> {
-    const response = await this.delete<{ message: string }>('/api/auth');
+  public async logout(): Promise<LogoutResponse> {
+    const response = await this.delete<LogoutResponse>('/api/auth');
 
     // Remove token using token storage service
     tokenStorage.removeToken();

@@ -28,8 +28,8 @@ const Header: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
 
   const handleLogout = async () => {
-    await logout();
-    router.push('/');
+    const leavingApp = await logout();
+    if (!leavingApp) router.push('/');
   };
 
   const closeMenu = useCallback(() => {
@@ -279,7 +279,10 @@ const Header: React.FC = () => {
                 </button>
                 {isAuthenticated ? (
                   <button type="button" onClick={handleLogout} className={styles.authButton}>
-                    Logout ({user?.username})
+                    Logout{' '}
+                    <span className={styles.accountName} title={user?.email ?? user?.username}>
+                      ({user?.email ?? user?.username})
+                    </span>
                   </button>
                 ) : (
                   <Link

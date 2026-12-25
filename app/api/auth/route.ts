@@ -4,6 +4,8 @@ import { createLogEntry, logToAuditTrail } from '../_utils/audit';
 import { Errors, withErrorHandling } from '../_utils/errors';
 import { validateString } from '../_utils/validation';
 import { authService, User } from '../../../lib/auth/auth-service';
+import { getProviderSignOutUrl } from '../../../lib/auth/identity-provider';
+import { getPublicOrigin } from '../../../lib/auth/public-origin';
 import { withRateLimit, RateLimitPresets } from '../_utils/rateLimit';
 import { prisma } from '../../../lib/db/prisma';
 
@@ -266,8 +268,18 @@ async function handleLogin(request: Request): Promise<NextResponse> {
   }
 }
 
+/** Signing out of OmniPost must work even when the identity provider can't be reached. */
+async function providerSignOutUrl(request: Request): Promise<string | null> {
+  try {
+    return await getProviderSignOutUrl(getPublicOrigin(request, new URL(request.url)));
+  } catch (error) {
+    console.warn('Could not build the identity provider sign-out address:', error);
+    return null;
+  }
+}
+
 // Logout endpoint - handle logout request
-async function handleLogout(): Promise<NextResponse> {
+async function handleLogout(request: Request): Promise<NextResponse> {
   try {
     // Clear the auth cookie
     const cookieStore = await cookies();
@@ -284,7 +296,11 @@ async function handleLogout(): Promise<NextResponse> {
     // Log the logout
     await logToAuditTrail(await createLogEntry('LOGOUT'));
 
-    return NextResponse.json({ message: 'Logged out successfully' });
+    const signOutUrl = await providerSignOutUrl(request);
+    return NextResponse.json({
+      message: 'Logged out successfully',
+      ...(signOutUrl ? { signOutUrl } : {}),
+    });
   } catch (error) {
     console.error('Logout error:', error);
     return Errors.internalServerError('An error occurred during logout');
@@ -299,4 +315,4 @@ export const POST = withRateLimit(
   RateLimitPresets.AUTH
 );
 
-export const DELETE = withErrorHandling(async (_req: Request) => handleLogout());
+export const DELETE = withErrorHandling(async (req: Request) => handleLogout(req));
