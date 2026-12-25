@@ -39,6 +39,7 @@ interface OidcDiscoveryDocument {
   authorization_endpoint: string;
   token_endpoint: string;
   userinfo_endpoint?: string;
+  end_session_endpoint?: string;
 }
 
 export interface AuthProvider {
@@ -163,6 +164,7 @@ async function getOidcDiscovery(config: OidcConfig): Promise<OidcDiscoveryDocume
       authorization_endpoint: data.authorization_endpoint,
       token_endpoint: data.token_endpoint,
       userinfo_endpoint: data.userinfo_endpoint,
+      end_session_endpoint: data.end_session_endpoint,
     };
 
     oidcDiscoveryCache = {
@@ -681,6 +683,31 @@ function stringClaim(claims: Record<string, unknown>, key: string): string | nul
 
 function stableSubjectAlias(subject: string): string {
   return createHash('sha256').update(subject).digest('hex').slice(0, 16);
+}
+
+/** True for the stand-in address given to an account whose provider shared no email. */
+export function isPlaceholderEmail(email: string): boolean {
+  return /^[0-9a-f]{16}@identity\.mystira\.app$/.test(email);
+}
+
+/**
+ * Where to send the browser on sign-out so the identity provider's own session ends too.
+ * Without it the provider still knows the person, and the next sign-in goes straight through.
+ *
+ * The provider only returns to addresses registered for this client, which are bare origins.
+ * Returns null when OIDC sign-in is off or the provider has no sign-out address.
+ */
+export async function getProviderSignOutUrl(publicOrigin: string): Promise<string | null> {
+  const config = getOidcConfig();
+  if (!config) return null;
+
+  const discovery = await getOidcDiscovery(config);
+  if (!discovery?.end_session_endpoint) return null;
+
+  const signOutUrl = new URL(discovery.end_session_endpoint);
+  signOutUrl.searchParams.set('client_id', config.clientId);
+  signOutUrl.searchParams.set('post_logout_redirect_uri', publicOrigin);
+  return signOutUrl.toString();
 }
 
 /**

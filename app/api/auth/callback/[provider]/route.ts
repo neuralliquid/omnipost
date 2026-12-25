@@ -23,6 +23,7 @@ import {
   handleAuthCallback,
   initiateExternalAuth,
 } from '../../../../../lib/auth/identity-provider';
+import { getPublicOrigin } from '../../../../../lib/auth/public-origin';
 import { isAcceptedCampaignToken } from '../../../../../lib/campaigns/token-format';
 import { prisma } from '../../../../../lib/db/prisma';
 import { recordAnalyticsEvents } from '../../../../../lib/analytics/repository';
@@ -48,14 +49,6 @@ interface StoredOAuthState {
   campaignToken?: string;
   /** Sealed request to add this sign-in to the account that is already signed in. */
   link?: string;
-}
-
-function getPublicOrigin(request: Request, fallbackUrl: URL): string {
-  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const host = forwardedHost || request.headers.get('host') || fallbackUrl.host;
-  const proto = forwardedProto || fallbackUrl.protocol.replace(':', '');
-  return proto + '://' + host;
 }
 
 function parseSafeRedirect(value: string, origin: string): string {
