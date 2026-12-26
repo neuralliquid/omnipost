@@ -6,6 +6,12 @@ const stored = new Map<string, string>();
 const mockInitiate = jest.fn();
 const mockOpenLink = jest.fn();
 
+jest.mock('next/server', () => ({
+  NextResponse: {
+    json: (_body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200 }),
+    redirect: (url: URL) => ({ status: 307, location: url.toString() }),
+  },
+}));
 jest.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) => (stored.has(name) ? { value: stored.get(name) } : undefined),
@@ -53,12 +59,12 @@ function store(extra: Record<string, unknown> = {}) {
   );
 }
 
-const refuse = (state: string) =>
-  GET(
+const refuse = async (state: string) =>
+  (await GET(
     new Request(
       `https://omnipost.example.test/api/auth/callback/celladore?error=access_denied&state=${state}`
     )
-  );
+  )) as unknown as { status: number; location?: string };
 
 beforeEach(() => {
   stored.clear();
@@ -69,7 +75,7 @@ test('a cancelled link goes back to Settings without starting another sign-in', 
   store({ link: 'sealed' });
   mockOpenLink.mockReturnValue({ userId: 'user-1', mismatchPath: '/settings?identity=mismatch' });
   const response = await refuse('s1');
-  expect(response.headers.get('location')).toBe('https://omnipost.example.test/settings');
+  expect(response.location).toBe('https://omnipost.example.test/settings');
   expect(mockInitiate).not.toHaveBeenCalled();
   expect(stored.has(COOKIE)).toBe(false);
 });
@@ -77,9 +83,7 @@ test('a cancelled link goes back to Settings without starting another sign-in', 
 test('a cancelled sign-in goes back to the login page and says so', async () => {
   store();
   const response = await refuse('s1');
-  expect(response.headers.get('location')).toBe(
-    'https://omnipost.example.test/login?notice=cancelled'
-  );
+  expect(response.location).toBe('https://omnipost.example.test/login?notice=cancelled');
   expect(mockInitiate).not.toHaveBeenCalled();
 });
 

@@ -365,7 +365,7 @@ export async function initiateExternalAuth(
     }
     // With two providers, signing out of OmniPost ends only one session, so the other
     // one could keep answering for the wrong person.
-    if (options.reauthenticate && getIdentityAuthorities().length > 1) {
+    if (options.reauthenticate && (oidcConfig.strict || getIdentityAuthorities().length > 1)) {
       authUrl.searchParams.set('prompt', 'login');
     }
 
