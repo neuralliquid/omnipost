@@ -20,7 +20,7 @@ import {
   VaultRequestError,
   VaultUnreachableError,
 } from './client';
-import { isVaultProvider, type VaultProvider } from './config';
+import { isVaultProvider, vaultIdentityProviderId, type VaultProvider } from './config';
 import { hasPersonSession, PersonSignInRequiredError } from './person-session';
 
 const FLOW_MAX_AGE_SECONDS = 10 * 60;
@@ -82,14 +82,13 @@ function redirectUri(provider: VaultProvider): string {
 }
 
 /**
- * Signs the person in to Mystira Identity, then returns to Platform Connections to
+ * Signs the person in to the Identity the vault trusts, then returns to Platform Connections to
  * choose Connect. The link keeps them in the OmniPost account they are using, also
  * when they signed in to it with a password.
  */
 function signInUrl(provider: VaultProvider, userId: string): string {
-  const identityProvider = process.env.MYSTIRA_IDENTITY_PROVIDER_ID || 'mystira';
   const { outcomeParam } = callbackParams(PROVIDERS[provider].key);
-  const url = new URL(`/api/auth/callback/${identityProvider}`, redirectUri(provider));
+  const url = new URL(`/api/auth/callback/${vaultIdentityProviderId()}`, redirectUri(provider));
   const returnTo = (outcome: string) => `/settings/platforms?${outcomeParam}=${outcome}`;
   url.searchParams.set('redirect', returnTo('signed_in'));
   url.searchParams.set('link', sealIdentityLink(userId, returnTo('identity_mismatch')));
@@ -233,7 +232,7 @@ export async function vaultDisconnectResponse(
         {
           error: 'sign_in_required',
           code: 'SIGN_IN_REQUIRED',
-          message: `Sign in to OmniPost again with Mystira Identity, then disconnect ${label}.`,
+          message: `Sign in to OmniPost again, then disconnect ${label}.`,
         },
         { status: 409 }
       );

@@ -5,6 +5,8 @@
  * provider are configured; until then OmniPost connects accounts itself.
  */
 
+import { mystiraProviderId } from '../auth/identity-authorities';
+
 export const VAULT_PROVIDERS = ['linkedin', 'meta', 'x', 'tiktok'] as const;
 export type VaultProvider = (typeof VAULT_PROVIDERS)[number];
 
@@ -41,6 +43,14 @@ export function getVaultConfig(): VaultConfig | null {
 
 export function vaultIdentityResource(): string {
   return readEnv('PHOENIX_VAULT_IDENTITY_RESOURCE') || DEFAULT_IDENTITY_RESOURCE;
+}
+
+/**
+ * The sign-in provider whose tokens the vault accepts. It moves to Celladore Identity
+ * with the vault, not with OmniPost's own sign-in, so it has its own setting.
+ */
+export function vaultIdentityProviderId(): string {
+  return readEnv('PHOENIX_VAULT_IDENTITY_PROVIDER') || mystiraProviderId();
 }
 
 /** Whether new connections to this provider go through the vault. */

@@ -79,6 +79,8 @@ hand.
      `CELLADORE_MYSTIRA_IDENTITY_ISSUER_URL`), `MYSTIRA_IDENTITY_CLIENT_ID` and
      `MYSTIRA_IDENTITY_PROVIDER_ID`. Deploy only after that client exists in
      production Identity, or sign-in will fail.
+   - `CELLADORE-IDENTITY-CLIENT-SECRET`: only when moving to Celladore
+     Identity, which isn't deployed yet. See `docs/CELLADORE_IDENTITY.md`
 4. Dispatch with `action=deploy`. It builds, runs Prisma migrations against the
    new database, deploys, and only passes when
    `https://cel-prod-omnipost-web.azurewebsites.net/api/health` reports this

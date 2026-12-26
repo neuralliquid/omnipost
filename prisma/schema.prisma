@@ -54,12 +54,13 @@ model ExternalIdentity {
   @@index([userId])
 }
 
-// The person's Mystira Identity sign-in, kept so scheduled posts can prove to
+// The person's Identity sign-in, kept so scheduled posts can prove to
 // phoenix-vault whose account they are for. Tokens are encrypted by the
 // application. Identity's refresh tokens work once and last seven days, so one
 // worker renews at a time and idle sessions are renewed daily.
 model IdentitySession {
   userId                String   @id
+  provider              String   @default("mystira") // Who issued the tokens
   encryptedRefreshToken String
   encryptedAccessToken  String
   accessExpiresAt       DateTime

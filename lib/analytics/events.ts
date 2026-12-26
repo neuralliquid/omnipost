@@ -78,7 +78,7 @@ export interface PageViewProperties extends BaseEventProperties, UTMProperties {
 }
 
 export interface SignupProperties extends BaseEventProperties {
-  method: 'email' | 'google' | 'github' | 'mystira';
+  method: 'email' | 'google' | 'github' | 'mystira' | 'celladore';
   referralSource?: string;
 }
 
