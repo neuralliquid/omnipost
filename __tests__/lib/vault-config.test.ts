@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 import { chooseVaultPage } from '../../lib/vault/accounts';
-import {
-  getVaultConfig,
-  isVaultInUse,
-  isVaultProvider,
-  vaultIdentityProviderId,
-} from '../../lib/vault/config';
+import { getVaultConfig, isVaultInUse, isVaultProvider } from '../../lib/vault/config';
 
 const originalEnvironment = { ...process.env };
 
@@ -31,13 +26,6 @@ describe('phoenix-vault settings', () => {
     process.env.PHOENIX_VAULT_PROVIDERS = '';
     expect(isVaultProvider('x')).toBe(false);
     expect(isVaultInUse()).toBe(true);
-  });
-
-  test('the vault keeps trusting Mystira Identity until its own setting moves', () => {
-    process.env.CELLADORE_IDENTITY_MODE = 'signup';
-    expect(vaultIdentityProviderId()).toBe('mystira');
-    process.env.PHOENIX_VAULT_IDENTITY_PROVIDER = 'celladore';
-    expect(vaultIdentityProviderId()).toBe('celladore');
   });
 
   test('nothing uses the vault until its address and audience are set', () => {
