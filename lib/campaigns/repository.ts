@@ -101,12 +101,22 @@ export async function getCampaign(userId: string, campaignId: string): Promise<P
   return parseVersion(campaign.versions[0]);
 }
 
+/** The first immutable version binds an imported source receipt even after the owner edits its draft. */
+export async function getCampaignImportOrigin(userId: string, campaignId: string) {
+  const row = await getClient().campaign.findFirst({
+    where: { externalId: campaignId, userId },
+    include: { versions: { orderBy: { version: 'asc' }, take: 1 } },
+  });
+  if (!row?.versions[0]) return null;
+  return { source: row.source, firstVersion: parseVersion(row.versions[0]) };
+}
+
 export async function saveCampaignVersion(input: {
   userId: string;
   campaign: Campaign;
   expectedVersion?: number;
   slug?: string;
-  source: 'user' | 'git-import' | 'browser-import';
+  source: 'user' | 'git-import' | 'browser-import' | 'house-of-veritas';
 }): Promise<PersistedCampaign> {
   const client = getClient();
   const sanitizedCampaign = campaignSnapshotSchema.parse(input.campaign);
@@ -119,6 +129,12 @@ export async function saveCampaignVersion(input: {
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     });
 
+    if (existing && input.source === 'house-of-veritas') {
+      throw new CampaignPersistenceError(
+        'CAMPAIGN_STALE_VERSION',
+        'Sale imports must not overwrite an existing campaign'
+      );
+    }
     const latest = existing?.versions[0];
     if (latest?.snapshotHash === snapshotHash) {
       return latest;
