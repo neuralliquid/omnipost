@@ -28,6 +28,7 @@ const authenticatedPaths = [
 const authenticationExemptPaths = [
   '/api/platforms/x/callback',
   '/api/platforms/linkedin/callback',
+  '/api/platforms/linkedin-page/callback',
   '/api/platforms/meta/callback',
   '/api/platforms/tiktok/callback',
   '/api/scheduler/process',
