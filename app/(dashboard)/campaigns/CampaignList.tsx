@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import AiCampaignImport from '@/components/campaigns/AiCampaignImport';
+import HouseOfVeritasImport from '@/components/campaigns/HouseOfVeritasImport';
 import { CampaignCard, CampaignForm, CampaignSaveStatus, EmptyState } from '@/components/campaigns';
 import { Button, LoadingSpinner, useToast } from '@/components/ui';
 import { useCampaign } from '@/hooks/useCampaign';
@@ -364,6 +365,8 @@ export default function CampaignList() {
             </Button>
           </div>
         ) : null}
+
+        {isAuthenticated && !showForm && !showImport ? <HouseOfVeritasImport /> : null}
 
         {showImport ? (
           <AiCampaignImport

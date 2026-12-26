@@ -223,5 +223,89 @@ describePostgres('campaign persistence restart behavior', () => {
         contentHash,
       })
     ).resolves.toMatchObject({ versionId: persisted.versionId, contentHash });
+    // Manual House of Veritas imports must share the same real persistence and
+    // approval boundary, not just mocked route behavior.
+    const { importHouseOfVeritasSale } = await import('@/lib/campaigns/import-house-of-veritas');
+    const { houseOfVeritasSaleSchema } = await import('@/lib/campaigns/house-of-veritas');
+    const sale = houseOfVeritasSaleSchema.parse({
+      schemaVersion: 1,
+      source: 'house-of-veritas',
+      assetId: 'asset-1',
+      listingId: 'listing-1',
+      saleVersion: 'a'.repeat(64),
+      businessContextRef: 'hov',
+      publicReference: 'S-0123456789ABCDEF',
+      title: 'Used chair',
+      description: 'Good condition',
+      priceCents: 12550,
+      currency: 'ZAR',
+      condition: 'good',
+      allowedDestinations: ['facebook', 'whatsapp'],
+    });
+    const imported = await importHouseOfVeritasSale(ownerId, sale);
+    expect(imported.created).toBe(true);
+    expect(imported.campaign.schedule.posts).toEqual([]);
+    await expect(
+      restartedRepository.getCampaign(secondOwnerId, imported.campaign.id)
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_NOT_FOUND' });
+    const otherImport = await importHouseOfVeritasSale(secondOwnerId, sale);
+    expect(otherImport.created).toBe(true);
+    expect(otherImport.versionId).not.toBe(imported.versionId);
+    const item = imported.campaign.contentItems[0];
+    await expect(
+      restartedRepository.assertApprovedForQueue({
+        userId: ownerId,
+        campaignId: imported.campaign.id,
+        version: imported.version,
+        contentId: item.id,
+        variantId: item.adaptations[0].variantId,
+        platformId: 'facebook',
+        contentHash: imported.contentHashes[item.id],
+      })
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_APPROVAL_REQUIRED' });
+    await restartedRepository.recordApproval({
+      userId: ownerId,
+      campaignId: imported.campaign.id,
+      version: imported.version,
+      contentId: item.id,
+      variantId: item.adaptations[0].variantId,
+      state: 'approved',
+      contentHash: imported.contentHashes[item.id],
+    });
+    const edited = await restartedRepository.saveCampaignVersion({
+      userId: ownerId,
+      source: 'user',
+      expectedVersion: imported.version,
+      campaign: { ...imported.campaign, name: 'Owner-edited draft' },
+    });
+    const retried = await importHouseOfVeritasSale(ownerId, sale);
+    expect(retried).toMatchObject({
+      created: false,
+      version: edited.version,
+      campaign: { name: 'Owner-edited draft' },
+    });
+    await expect(
+      importHouseOfVeritasSale(ownerId, { ...sale, priceCents: 9900 })
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_STALE_VERSION' });
+    const revised = await importHouseOfVeritasSale(ownerId, {
+      ...sale,
+      saleVersion: 'b'.repeat(64),
+      priceCents: 9900,
+    });
+    expect(revised.created).toBe(true);
+    expect(revised.campaign.id).not.toBe(imported.campaign.id);
+    expect(revised.campaign.status).toBe('draft');
+    const revisedItem = revised.campaign.contentItems[0];
+    await expect(
+      restartedRepository.assertApprovedForQueue({
+        userId: ownerId,
+        campaignId: revised.campaign.id,
+        version: revised.version,
+        contentId: revisedItem.id,
+        variantId: revisedItem.adaptations[0].variantId,
+        platformId: 'facebook',
+        contentHash: revised.contentHashes[revisedItem.id],
+      })
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_APPROVAL_REQUIRED' });
   });
 });
