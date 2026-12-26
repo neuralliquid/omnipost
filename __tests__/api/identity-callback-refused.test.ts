@@ -2,7 +2,7 @@
 
 import { beforeEach, expect, jest, test } from '@jest/globals';
 
-const stored = new Map<string, string>();
+const mockStored = new Map<string, string>();
 const mockInitiate = jest.fn();
 const mockOpenLink = jest.fn();
 
@@ -14,9 +14,9 @@ jest.mock('next/server', () => ({
 }));
 jest.mock('next/headers', () => ({
   cookies: async () => ({
-    get: (name: string) => (stored.has(name) ? { value: stored.get(name) } : undefined),
+    get: (name: string) => (mockStored.has(name) ? { value: mockStored.get(name) } : undefined),
     set: jest.fn(),
-    delete: (name: string) => stored.delete(name),
+    delete: (name: string) => mockStored.delete(name),
   }),
 }));
 jest.mock('../../app/api/_utils/rateLimit', () => ({
@@ -43,12 +43,15 @@ jest.mock('../../lib/auth/identity-provider', () => ({
   initiateExternalAuth: () => mockInitiate(),
 }));
 
-import { GET } from '../../app/api/auth/callback/[provider]/route';
+// Loaded after the mocks above, which a static import would run ahead of.
+const { GET } = require('../../app/api/auth/callback/[provider]/route') as {
+  GET: (request: Request) => Promise<unknown>;
+};
 
 const COOKIE = 'oauth-state-celladore';
 
 function store(extra: Record<string, unknown> = {}) {
-  stored.set(
+  mockStored.set(
     COOKIE,
     JSON.stringify({
       state: 's1',
@@ -64,10 +67,10 @@ const refuse = async (state: string) =>
     new Request(
       `https://omnipost.example.test/api/auth/callback/celladore?error=access_denied&state=${state}`
     )
-  )) as unknown as { status: number; location?: string };
+  )) as { status: number; location?: string };
 
 beforeEach(() => {
-  stored.clear();
+  mockStored.clear();
   jest.clearAllMocks();
 });
 
@@ -77,7 +80,7 @@ test('a cancelled link goes back to Settings without starting another sign-in', 
   const response = await refuse('s1');
   expect(response.location).toBe('https://omnipost.example.test/settings');
   expect(mockInitiate).not.toHaveBeenCalled();
-  expect(stored.has(COOKIE)).toBe(false);
+  expect(mockStored.has(COOKIE)).toBe(false);
 });
 
 test('a cancelled sign-in goes back to the login page and says so', async () => {
@@ -90,5 +93,5 @@ test('a cancelled sign-in goes back to the login page and says so', async () => 
 test('an error for another sign-in leaves the one in progress alone', async () => {
   store();
   expect((await refuse('s2')).status).toBe(400);
-  expect(stored.has(COOKIE)).toBe(true);
+  expect(mockStored.has(COOKIE)).toBe(true);
 });
