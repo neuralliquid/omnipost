@@ -27,6 +27,8 @@ jest.mock('../../lib/featureFlags', () => ({
   },
 }));
 
+jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
 // Required after jest.mock so the services see the mocked gateway, axios and flags.
 const { requestSummary, summarizeText } =
   require('../../lib/services/summarize-service') as typeof import('../../lib/services/summarize-service');
@@ -55,24 +57,34 @@ describe('summarize and parse go through Sluice only', () => {
   });
 
   describe('summaries', () => {
-    test('uses gatewayText with the cheap-fast model and returns { summary }', async () => {
+    test('uses gatewayText with the AI assist model and returns { summary }', async () => {
       mockGatewayText.mockResolvedValueOnce({ success: true, data: 'Short.' });
       const result = await summarizeText('long text');
       expect(result).toEqual({ success: true, data: { summary: 'Short.' } });
       expect(mockGatewayText).toHaveBeenCalledWith(
         { instructions: expect.any(String), input: 'long text' },
-        { model: 'cheap-fast', operation: 'summarize-text' }
+        { model: 'premium', operation: 'summarize-text' }
       );
       expectNoDirectCall();
     });
 
     test.each([
-      [{ success: false, error: 'nope', statusCode: 429 }, 'nope', 429],
-      [{ success: false, error: 'not configured', statusCode: 503 }, 'not configured', 503],
-      [{ success: false }, 'Gateway request failed', 502],
-    ])('returns the gateway error and calls nobody else: %p', async (reply, error, statusCode) => {
+      [{ success: false, error: 'nope', statusCode: 429 }, /busy or its budget/, 429],
+      [
+        { success: false, error: 'nope', statusCode: 400, reason: 'budget_exceeded' },
+        /busy or its budget/,
+        429,
+      ],
+      [{ success: false, error: 'nope', statusCode: 503 }, /not set up/, 503],
+      [{ success: false, error: 'nope', statusCode: 500 }, /right now/, 502],
+      [{ success: false }, /right now/, 502],
+    ])("says why without the gateway's own words: %p", async (reply, error, statusCode) => {
       mockGatewayText.mockResolvedValueOnce(reply);
-      expect(await requestSummary('t')).toEqual({ success: false, error, statusCode });
+      expect(await requestSummary('t')).toEqual({
+        success: false,
+        error: expect.stringMatching(error),
+        statusCode,
+      });
       expectNoDirectCall();
     });
 
@@ -93,7 +105,7 @@ describe('summarize and parse go through Sluice only', () => {
       expect(result).toEqual({ success: true, data: { title: 'Hello', tags: [] } });
       expect(mockGatewayText).toHaveBeenCalledWith(
         { instructions: expect.any(String), input },
-        { model: 'cheap-fast', operation: 'parse-text' }
+        { model: 'premium', operation: 'parse-text' }
       );
       expectNoDirectCall();
     });
@@ -121,7 +133,7 @@ describe('summarize and parse go through Sluice only', () => {
       mockGatewayText.mockResolvedValueOnce({ success: false, statusCode: 502 });
       expect(await requestParse({ title: 'Hello' })).toEqual({
         success: false,
-        error: 'Gateway request failed',
+        error: 'The AI service could not do this right now',
         statusCode: 502,
       });
       expectNoDirectCall();
