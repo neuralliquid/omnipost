@@ -64,9 +64,18 @@ To go back, set the mode to `off` and deploy. Accounts opened with Celladore Ide
 
 ## Before the vault cutover
 
+The vault can move first and keep checking people with Mystira Identity until Celladore Identity is live.
+
 - [ ] The new vault runs, with its own database and keys.
-- [ ] It introspects tokens at Celladore Identity, which registers the resource `https://vault.celladoresystems.com/`. **The slash matters:** without it every sign-in fails with `invalid_target`.
 - [ ] OmniPost's web identity is allowed to call it.
+- [ ] A test account has connected, posted and disconnected through it.
+
+Then change `CELLADORE_PHOENIX_VAULT_URL` and deploy. Connections made in the old vault don't exist in the new one, so anyone who had connected reconnects.
+
+## When the vault moves to Celladore Identity
+
+- [ ] Celladore Identity registers the resource `https://vault.celladoresystems.com/`. **The slash matters:** without it every sign-in fails with `invalid_target`.
+- [ ] The vault introspects tokens there, and accepts OmniPost's client from there.
 - [ ] The Identity cutover has reached at least `link`.
 
-Then change the vault's address, audience and identity provider together, and deploy. The sign-ins kept for scheduled posts stop counting, and their tokens are never sent to the new provider. Each person signs in again and reconnects their platforms, because the vault ties a connection to one Identity subject. Schedule their posts again afterwards.
+Then set `CELLADORE_PHOENIX_VAULT_IDENTITY_PROVIDER` to `celladore` at the same time as the vault changes, and deploy. The sign-ins kept for scheduled posts stop counting, and their tokens are never sent to the new provider. Each person signs in again and reconnects their platforms, because the vault ties a connection to one Identity subject. Schedule their posts again afterwards.
