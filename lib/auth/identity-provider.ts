@@ -12,7 +12,14 @@
 
 import featureFlags from '../featureFlags';
 import { createHash } from 'crypto';
-import { isVaultInUse, vaultIdentityResource } from '../vault/config';
+import { isVaultInUse, vaultIdentityProviderId, vaultIdentityResource } from '../vault/config';
+import { isSigningKey, UnknownSigningKeyError, verifyIdToken, type SigningKey } from './id-token';
+import {
+  getIdentityAuthorities,
+  getIdentityAuthority,
+  mystiraProviderId,
+  type IdentityAuthority,
+} from './identity-authorities';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -25,21 +32,15 @@ export interface IdentityProviderConfig {
   apiKey: string;
 }
 
-interface OidcConfig {
-  enabled: boolean;
-  issuerUrl: string;
-  clientId: string;
-  clientSecret: string;
-  providerId: string;
-  providerName: string;
-  scope: string;
-}
-
 interface OidcDiscoveryDocument {
   authorization_endpoint: string;
   token_endpoint: string;
   userinfo_endpoint?: string;
   end_session_endpoint?: string;
+  /** The issuer exactly as it appears in its tokens. Set for strict providers. */
+  issuer?: string;
+  /** The issuer's published signing keys. Set for strict providers. */
+  keys?: SigningKey[];
 }
 
 export interface AuthProvider {
@@ -92,7 +93,7 @@ interface CacheEntry<T> {
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 let providersCache: CacheEntry<AuthProvider[]> | null = null;
-let oidcDiscoveryCache: CacheEntry<OidcDiscoveryDocument> | null = null;
+const oidcDiscoveryCache = new Map<string, CacheEntry<OidcDiscoveryDocument>>();
 
 // ---------------------------------------------------------------------------
 // Configuration helpers
@@ -117,30 +118,29 @@ function getConfig(): IdentityProviderConfig | null {
   return { apiUrl, apiKey };
 }
 
-function getOidcConfig(): OidcConfig | null {
-  const issuerUrl = process.env.MYSTIRA_IDENTITY_ISSUER_URL;
-  const clientId = process.env.MYSTIRA_IDENTITY_CLIENT_ID;
-  const clientSecret = process.env.MYSTIRA_IDENTITY_CLIENT_SECRET;
-  const enabled = process.env.MYSTIRA_IDENTITY_ENABLED === 'true';
-
-  if (!enabled || !issuerUrl || !clientId || !clientSecret) {
-    return null;
-  }
-
-  return {
-    enabled,
-    issuerUrl: issuerUrl.replace(/\/+$/, ''),
-    clientId,
-    clientSecret,
-    providerId: process.env.MYSTIRA_IDENTITY_PROVIDER_ID || 'mystira',
-    providerName: process.env.MYSTIRA_IDENTITY_PROVIDER_NAME || 'Mystira Identity',
-    scope: process.env.MYSTIRA_IDENTITY_SCOPE || 'openid profile email',
-  };
+function sameIssuer(advertised: unknown, configured: string): advertised is string {
+  if (typeof advertised !== 'string') return false;
+  return advertised.replace(/\/+$/, '') === configured;
 }
 
-async function getOidcDiscovery(config: OidcConfig): Promise<OidcDiscoveryDocument | null> {
-  if (oidcDiscoveryCache && Date.now() < oidcDiscoveryCache.expiresAt) {
-    return oidcDiscoveryCache.data;
+async function fetchSigningKeys(jwksUri: string): Promise<SigningKey[]> {
+  const response = await fetch(jwksUri, { method: 'GET', signal: AbortSignal.timeout(5000) });
+  if (!response.ok) return [];
+  const data = (await response.json()) as { keys?: unknown };
+  return Array.isArray(data.keys) ? data.keys.filter(isSigningKey) : [];
+}
+
+/**
+ * The provider's endpoints. A strict provider also has to advertise the configured
+ * issuer and publish usable signing keys, or it counts as not ready and stays hidden.
+ */
+async function getOidcDiscovery(
+  config: IdentityAuthority,
+  options: { refresh?: boolean } = {}
+): Promise<OidcDiscoveryDocument | null> {
+  const cached = oidcDiscoveryCache.get(config.issuerUrl);
+  if (cached && Date.now() < cached.expiresAt && !options.refresh) {
+    return cached.data;
   }
 
   try {
@@ -154,28 +154,66 @@ async function getOidcDiscovery(config: OidcConfig): Promise<OidcDiscoveryDocume
       return null;
     }
 
-    const data = (await response.json()) as Partial<OidcDiscoveryDocument>;
+    const data = (await response.json()) as Partial<OidcDiscoveryDocument> & { jwks_uri?: string };
     if (!data.authorization_endpoint || !data.token_endpoint) {
       console.warn('[IdentityProvider] OIDC discovery document is missing required endpoints');
       return null;
     }
 
-    const discovery = {
+    const discovery: OidcDiscoveryDocument = {
       authorization_endpoint: data.authorization_endpoint,
       token_endpoint: data.token_endpoint,
       userinfo_endpoint: data.userinfo_endpoint,
       end_session_endpoint: data.end_session_endpoint,
     };
 
-    oidcDiscoveryCache = {
+    if (config.strict) {
+      if (!sameIssuer(data.issuer, config.issuerUrl)) {
+        console.warn(`[IdentityProvider] ${config.providerName} advertises another issuer`);
+        return null;
+      }
+      const keys = data.jwks_uri ? await fetchSigningKeys(data.jwks_uri) : [];
+      if (keys.length === 0) {
+        console.warn(`[IdentityProvider] ${config.providerName} publishes no usable signing key`);
+        return null;
+      }
+      discovery.issuer = data.issuer;
+      discovery.keys = keys;
+    }
+
+    oidcDiscoveryCache.set(config.issuerUrl, {
       data: discovery,
       expiresAt: Date.now() + CACHE_TTL_MS,
-    };
+    });
 
     return discovery;
   } catch (error) {
     console.warn('[IdentityProvider] Failed to discover OIDC metadata', error);
     return null;
+  }
+}
+
+/** The ID token's claims, after fetching the keys again if the issuer has just changed them. */
+async function verifiedClaims(
+  config: IdentityAuthority,
+  discovery: OidcDiscoveryDocument,
+  idToken: string,
+  nonce: string
+): Promise<Record<string, unknown>> {
+  const check = ({ issuer, keys }: OidcDiscoveryDocument) =>
+    verifyIdToken(idToken, {
+      issuer: issuer ?? '',
+      keys: keys ?? [],
+      clientId: config.clientId,
+      nonce,
+    });
+  try {
+    return check(discovery);
+  } catch (error) {
+    if (!(error instanceof UnknownSigningKeyError)) throw error;
+    const renewed = await getOidcDiscovery(config, { refresh: true });
+    if (!renewed) throw error;
+    return check(renewed);
   }
 }
 
@@ -204,24 +242,23 @@ export async function getAvailableProviders(): Promise<AuthProvider[]> {
     return providersCache.data;
   }
 
-  const oidcConfig = getOidcConfig();
-  if (oidcConfig) {
-    const discovery = await getOidcDiscovery(oidcConfig);
-    if (discovery) {
-      const providers = [
-        {
-          id: oidcConfig.providerId,
-          name: oidcConfig.providerName,
-          enabled: true,
-          type: 'oidc' as const,
-        },
-      ];
+  const authorities = getIdentityAuthorities();
+  if (authorities.length > 0) {
+    const discovered = await Promise.all(authorities.map(authority => getOidcDiscovery(authority)));
+    const providers = authorities
+      .filter((_, index) => discovered[index] !== null)
+      .map(({ providerId, providerName }) => ({
+        id: providerId,
+        name: providerName,
+        enabled: true,
+        type: 'oidc' as const,
+      }));
 
-      providersCache = {
-        data: providers,
-        expiresAt: Date.now() + CACHE_TTL_MS,
-      };
-
+    if (providers.length > 0) {
+      // A provider that is down now may be back in a moment, so keep only a full list.
+      if (providers.length === authorities.length) {
+        providersCache = { data: providers, expiresAt: Date.now() + CACHE_TTL_MS };
+      }
       return providers;
     }
   }
@@ -285,16 +322,19 @@ export async function getAvailableProviders(): Promise<AuthProvider[]> {
  *
  * @param providerId - The provider to authenticate with (e.g. 'google')
  * @param redirectUrl - The URL to redirect back to after authentication
+ * @param options.nonce - Ties the ID token to this sign-in. Used with strict providers
+ * @param options.reauthenticate - Have the provider ask who the person is, even when it knows
  * @returns The redirect URL or null if the service is unavailable
  */
 export async function initiateExternalAuth(
   providerId: string,
   redirectUrl: string,
   state?: string,
-  codeChallenge?: string
+  codeChallenge?: string,
+  options: { nonce?: string; reauthenticate?: boolean } = {}
 ): Promise<ExternalAuthRedirect | null> {
-  const oidcConfig = getOidcConfig();
-  if (oidcConfig && providerId === oidcConfig.providerId) {
+  const oidcConfig = getIdentityAuthority(providerId);
+  if (oidcConfig) {
     const discovery = await getOidcDiscovery(oidcConfig);
     if (!discovery) {
       return null;
@@ -305,7 +345,7 @@ export async function initiateExternalAuth(
     authUrl.searchParams.set('redirect_uri', redirectUrl);
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', oidcConfig.scope);
-    if (isVaultInUse()) {
+    if (vaultTrusts(providerId)) {
       // The vault accepts only a token bound to it, and scheduled posts need one
       // while the person is away, hence the refresh token.
       const scopes = new Set([...oidcConfig.scope.split(/\s+/), 'profile', 'offline_access']);
@@ -318,6 +358,15 @@ export async function initiateExternalAuth(
     if (codeChallenge) {
       authUrl.searchParams.set('code_challenge', codeChallenge);
       authUrl.searchParams.set('code_challenge_method', 'S256');
+    }
+    if (oidcConfig.strict) {
+      if (!options.nonce) return null;
+      authUrl.searchParams.set('nonce', options.nonce);
+    }
+    // With two providers, signing out of OmniPost ends only one session, so the other
+    // one could keep answering for the wrong person.
+    if (options.reauthenticate && (oidcConfig.strict || getIdentityAuthorities().length > 1)) {
+      authUrl.searchParams.set('prompt', 'login');
     }
 
     return { redirectUrl: authUrl.toString() };
@@ -373,10 +422,12 @@ export async function handleAuthCallback(
   providerId: string,
   code: string,
   redirectUrl?: string,
-  codeVerifier?: string
+  codeVerifier?: string,
+  nonce?: string
 ): Promise<ExternalAuthResult> {
-  const oidcConfig = getOidcConfig();
-  if (oidcConfig && providerId === oidcConfig.providerId) {
+  const oidcConfig = getIdentityAuthority(providerId);
+  if (oidcConfig) {
+    const { providerName } = oidcConfig;
     if (!redirectUrl) {
       return { success: false, error: 'Missing redirect URL for OIDC callback' };
     }
@@ -386,7 +437,7 @@ export async function handleAuthCallback(
 
     const discovery = await getOidcDiscovery(oidcConfig);
     if (!discovery) {
-      return { success: false, error: 'Mystira Identity metadata is unavailable' };
+      return { success: false, error: `${providerName} metadata is unavailable` };
     }
 
     try {
@@ -409,7 +460,7 @@ export async function handleAuthCallback(
       });
 
       if (!tokenResponse.ok) {
-        return { success: false, error: 'Mystira Identity token exchange failed' };
+        return { success: false, error: `${providerName} token exchange failed` };
       }
 
       const tokenData = (await tokenResponse.json()) as Record<string, unknown>;
@@ -421,25 +472,36 @@ export async function handleAuthCallback(
         accessToken && discovery.userinfo_endpoint
           ? await fetchUserInfo(discovery.userinfo_endpoint, accessToken)
           : null;
-      const claims = userInfoClaims ?? decodeJwtPayload(idToken);
+      let claims = userInfoClaims ?? decodeJwtPayload(idToken);
+      if (oidcConfig.strict) {
+        if (!idToken || !nonce) {
+          return { success: false, error: `${providerName} did not return a usable ID token` };
+        }
+        const proven = await verifiedClaims(oidcConfig, discovery, idToken, nonce);
+        // The signed token says who this is. Userinfo may only add details about them.
+        claims = userInfoClaims?.sub === proven.sub ? { ...userInfoClaims, ...proven } : proven;
+        // An address the provider hasn't verified must not claim anything here.
+        if (claims.email_verified !== true) claims = { ...claims, email: undefined };
+      }
 
       if (!claims) {
-        return { success: false, error: 'Mystira Identity did not return user claims' };
+        return { success: false, error: `${providerName} did not return user claims` };
       }
 
       const externalId = stringClaim(claims, 'sub');
       if (!externalId) {
-        return { success: false, error: 'Mystira Identity response is missing subject' };
+        return { success: false, error: `${providerName} response is missing subject` };
       }
 
       const email =
-        stringClaim(claims, 'email') || `${stableSubjectAlias(externalId)}@identity.mystira.app`;
+        stringClaim(claims, 'email') ||
+        `${stableSubjectAlias(externalId)}@${oidcConfig.placeholderEmailDomain}`;
       const name =
         stringClaim(claims, 'name') ||
         stringClaim(claims, 'preferred_username') ||
         stringClaim(claims, 'given_name') ||
         email.split('@')[0] ||
-        'Mystira User';
+        'OmniPost User';
 
       return {
         success: true,
@@ -451,11 +513,11 @@ export async function handleAuthCallback(
           provider: providerId,
         },
         token: idToken ?? undefined,
-        ...sessionFrom(tokenData),
+        ...sessionFrom(providerId, tokenData),
       };
     } catch (error) {
-      console.error('[IdentityProvider] Error handling Mystira Identity callback:', error);
-      return { success: false, error: 'Failed to communicate with Mystira Identity' };
+      console.error(`[IdentityProvider] Error handling ${providerName} callback:`, error);
+      return { success: false, error: `Failed to communicate with ${providerName}` };
     }
   }
 
@@ -555,14 +617,22 @@ export async function linkExternalAccount(
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-function sessionFrom(tokenData: Record<string, unknown>): Pick<ExternalAuthResult, 'session'> {
+/** The vault checks people with one provider, so only that one's sign-ins are bound to it. */
+function vaultTrusts(providerId: string): boolean {
+  return isVaultInUse() && providerId === vaultIdentityProviderId();
+}
+
+function sessionFrom(
+  providerId: string,
+  tokenData: Record<string, unknown>
+): Pick<ExternalAuthResult, 'session'> {
   const {
     access_token: accessToken,
     refresh_token: refreshToken,
     expires_in: expiresIn,
   } = tokenData;
   if (
-    !isVaultInUse() ||
+    !vaultTrusts(providerId) ||
     typeof accessToken !== 'string' ||
     typeof refreshToken !== 'string' ||
     typeof expiresIn !== 'number' ||
@@ -573,22 +643,25 @@ function sessionFrom(tokenData: Record<string, unknown>): Pick<ExternalAuthResul
   return { session: { accessToken, refreshToken, expiresIn } };
 }
 
-/** Mystira Identity did not renew a sign-in. */
+/** The identity provider did not renew a sign-in. */
 export class IdentityRefreshError extends Error {
   constructor(
     /** True when the sign-in has ended and the person must sign in again. */
     readonly definitive: boolean
   ) {
-    super(definitive ? 'The Identity sign-in has ended' : 'Mystira Identity could not be reached');
+    super(definitive ? 'The Identity sign-in has ended' : 'Identity could not be reached');
     this.name = 'IdentityRefreshError';
   }
 }
 
-/** Swaps a refresh token for new tokens. Identity accepts each refresh token once. */
+/**
+ * Swaps a refresh token for new tokens. Identity accepts each refresh token once.
+ * The token must come from the provider the vault trusts.
+ */
 export async function refreshIdentityTokens(
   refreshToken: string
 ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
-  const config = getOidcConfig();
+  const config = getIdentityAuthority(vaultIdentityProviderId());
   const discovery = config ? await getOidcDiscovery(config) : null;
   if (!config || !discovery) throw new IdentityRefreshError(false);
 
@@ -687,7 +760,7 @@ function stableSubjectAlias(subject: string): string {
 
 /** True for the stand-in address given to an account whose provider shared no email. */
 export function isPlaceholderEmail(email: string): boolean {
-  return /^[0-9a-f]{16}@identity\.mystira\.app$/.test(email);
+  return /^[0-9a-f]{16}@identity\.(mystira\.app|celladoresystems\.com)$/.test(email);
 }
 
 /**
@@ -695,10 +768,14 @@ export function isPlaceholderEmail(email: string): boolean {
  * Without it the provider still knows the person, and the next sign-in goes straight through.
  *
  * The provider only returns to addresses registered for this client, which are bare origins.
+ * `providerId` is the provider the person signed in with, when that is known.
  * Returns null when OIDC sign-in is off or the provider has no sign-out address.
  */
-export async function getProviderSignOutUrl(publicOrigin: string): Promise<string | null> {
-  const config = getOidcConfig();
+export async function getProviderSignOutUrl(
+  publicOrigin: string,
+  providerId: string = mystiraProviderId()
+): Promise<string | null> {
+  const config = getIdentityAuthority(providerId);
   if (!config) return null;
 
   const discovery = await getOidcDiscovery(config);
@@ -715,5 +792,5 @@ export async function getProviderSignOutUrl(publicOrigin: string): Promise<strin
  */
 export function clearProvidersCache(): void {
   providersCache = null;
-  oidcDiscoveryCache = null;
+  oidcDiscoveryCache.clear();
 }

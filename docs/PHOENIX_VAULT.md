@@ -1,6 +1,8 @@
 # Connections through phoenix-vault
 
-phoenix-vault (`phoenixvc/phoenix-vault`, ADR-0002) keeps clients' platform tokens and makes the platform calls itself. When a platform uses it, OmniPost never sees that platform's token. It stores only the vault's connection id.
+phoenix-vault (now `celladore/celladore-vault`, ADR-0002) keeps clients' platform tokens and makes the platform calls itself. When a platform uses it, OmniPost never sees that platform's token. It stores only the vault's connection id.
+
+The running service hasn't moved with the code. That cutover, and the one to Celladore Identity, are in [CELLADORE_IDENTITY.md](CELLADORE_IDENTITY.md).
 
 It is off by default. Until it is switched on, OmniPost connects accounts and stores their tokens itself, as before.
 

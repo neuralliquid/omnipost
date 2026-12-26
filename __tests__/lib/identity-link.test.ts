@@ -2,7 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { ExternalIdentityMismatchError, linkExternalUser } from '../../lib/auth/external-user';
+import {
+  ExternalIdentityMismatchError,
+  ExternalIdentityUnknownError,
+  linkExternalUser,
+  resolveExternalUser,
+} from '../../lib/auth/external-user';
 import { openIdentityLink, sealIdentityLink } from '../../lib/auth/identity-link';
 import { encryptSecret } from '../../lib/platforms/x/crypto';
 
@@ -31,7 +36,10 @@ describe('adding a Mystira sign-in to the account in use', () => {
   });
 
   test('a sealed link opens until it expires', () => {
-    const sealed = sealIdentityLink('user-1', '/settings/platforms');
+    const sealed = sealIdentityLink('user-1', {
+      mismatchPath: '/settings/platforms',
+      cancelledPath: '/settings',
+    });
     expect(openIdentityLink(sealed)).toMatchObject({ userId: 'user-1' });
 
     const later = Date.now() + 11 * 60_000;
@@ -43,6 +51,7 @@ describe('adding a Mystira sign-in to the account in use', () => {
     const payload = JSON.stringify({
       userId: 'user-1',
       mismatchPath: '/',
+      cancelledPath: '/',
       expiresAt: Date.now() + 60_000,
     });
     expect(openIdentityLink(payload)).toBeNull();
@@ -88,5 +97,19 @@ describe('adding a Mystira sign-in to the account in use', () => {
       ExternalIdentityMismatchError
     );
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test('a provider that may not open accounts signs in only people it is linked to', async () => {
+    const input = { ...identity, provider: 'celladore', email: 'a@example.test', name: 'A' };
+    await expect(resolveExternalUser(client, input, { mayCreate: false })).rejects.toBeInstanceOf(
+      ExternalIdentityUnknownError
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    mockFindUnique.mockResolvedValue({ user: user('user-1') });
+    await expect(resolveExternalUser(client, input, { mayCreate: false })).resolves.toMatchObject({
+      id: 'user-1',
+      isNew: false,
+    });
   });
 });

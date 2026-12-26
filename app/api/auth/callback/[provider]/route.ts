@@ -15,14 +15,22 @@ import { authService } from '../../../../../lib/auth/auth-service';
 import {
   ExternalIdentityEmailConflictError,
   ExternalIdentityMismatchError,
+  ExternalIdentityUnknownError,
   linkExternalUser,
   resolveExternalUser,
 } from '../../../../../lib/auth/external-user';
+import {
+  canCreateAccounts,
+  CELLADORE_PROVIDER_ID,
+  getIdentityAuthority,
+} from '../../../../../lib/auth/identity-authorities';
 import { openIdentityLink } from '../../../../../lib/auth/identity-link';
+import { IDENTITY_PROVIDER_COOKIE } from '../../../../../lib/auth/identity-provider-cookie';
 import {
   handleAuthCallback,
   initiateExternalAuth,
 } from '../../../../../lib/auth/identity-provider';
+import type { LoginNotice } from '../../../../../lib/auth/login-notices';
 import { getPublicOrigin } from '../../../../../lib/auth/public-origin';
 import { isAcceptedCampaignToken } from '../../../../../lib/campaigns/token-format';
 import { prisma } from '../../../../../lib/db/prisma';
@@ -46,6 +54,7 @@ interface StoredOAuthState {
   state: string;
   redirect: string;
   codeVerifier: string;
+  nonce?: string;
   campaignToken?: string;
   /** Sealed request to add this sign-in to the account that is already signed in. */
   link?: string;
@@ -81,6 +90,7 @@ function parseStoredOAuthState(value: string | undefined): StoredOAuthState | nu
       state: parsed.state,
       redirect: parsed.redirect,
       codeVerifier: parsed.codeVerifier,
+      nonce: typeof parsed.nonce === 'string' ? parsed.nonce : undefined,
       campaignToken: isValidCampaignToken(parsed.campaignToken) ? parsed.campaignToken : undefined,
       link: typeof parsed.link === 'string' ? parsed.link : undefined,
     };
@@ -130,10 +140,29 @@ async function handleCallback(
   const cookieStore = await cookies();
   const stateCookieName = `${OAUTH_STATE_COOKIE_PREFIX}${provider}`;
 
+  // A provider that turns the sign-in down sends an error in place of a code. Starting
+  // over here would loop, and would turn a request to add a sign-in into a plain one.
+  if (!code && url.searchParams.has('error')) {
+    const refused = parseStoredOAuthState(cookieStore.get(stateCookieName)?.value);
+    if (!refused || refused.state !== url.searchParams.get('state')) {
+      return Errors.badRequest('Invalid OAuth state');
+    }
+    cookieStore.delete(stateCookieName);
+    if (refused.link !== undefined) {
+      const path = openIdentityLink(refused.link)?.cancelledPath ?? PLATFORM_CONNECTIONS_PATH;
+      return NextResponse.redirect(new URL(parseSafeRedirect(path, publicOrigin), publicOrigin));
+    }
+    const loginUrl = new URL('/login', publicOrigin);
+    const notice: LoginNotice = 'cancelled';
+    loginUrl.searchParams.set('notice', notice);
+    return NextResponse.redirect(loginUrl);
+  }
+
   if (!code) {
     const state = randomBytes(24).toString('base64url');
     const codeVerifier = randomBytes(32).toString('base64url');
     const codeChallenge = createCodeChallenge(codeVerifier);
+    const nonce = randomBytes(24).toString('base64url');
     const requestedRedirect = url.searchParams.get('redirect') || '/dashboard';
     const requestedCampaignToken = url.searchParams.get('campaign_token');
     const campaignToken = isValidCampaignToken(requestedCampaignToken)
@@ -143,11 +172,16 @@ async function handleCallback(
     if (link !== undefined && !(await openLinkAtStart(link))) {
       return NextResponse.redirect(new URL(PLATFORM_CONNECTIONS_PATH, publicOrigin));
     }
-    const redirect = await initiateExternalAuth(provider, callbackUrl, state, codeChallenge);
+    const redirect = await initiateExternalAuth(provider, callbackUrl, state, codeChallenge, {
+      nonce,
+      // Adding a sign-in to an account needs the person, not only a browser that is still signed in.
+      reauthenticate: link !== undefined,
+    });
 
     if (!redirect) {
       const loginUrl = new URL('/login', publicOrigin);
-      loginUrl.searchParams.set('error', 'Mystira Identity sign-in is unavailable');
+      const providerName = getIdentityAuthority(provider)?.providerName ?? 'That';
+      loginUrl.searchParams.set('error', `${providerName} sign-in is unavailable`);
       return NextResponse.redirect(loginUrl);
     }
 
@@ -157,6 +191,7 @@ async function handleCallback(
         state,
         redirect: parseSafeRedirect(requestedRedirect, publicOrigin),
         codeVerifier,
+        nonce,
         campaignToken,
         link,
       }),
@@ -180,7 +215,8 @@ async function handleCallback(
     provider,
     code,
     callbackUrl,
-    storedState.codeVerifier
+    storedState.codeVerifier,
+    storedState.nonce
   );
 
   if (!authResult.success || !authResult.user) {
@@ -211,15 +247,27 @@ async function handleCallback(
   try {
     localUser = link
       ? await linkExternalUser(prisma, link.userId, { provider, externalId })
-      : await resolveExternalUser(prisma, { provider, externalId, email, name });
+      : await resolveExternalUser(
+          prisma,
+          { provider, externalId, email, name },
+          { mayCreate: canCreateAccounts(provider) }
+        );
   } catch (error) {
     if (link && error instanceof ExternalIdentityMismatchError) {
       return NextResponse.redirect(
         new URL(parseSafeRedirect(link.mismatchPath, publicOrigin), publicOrigin)
       );
     }
-    if (error instanceof ExternalIdentityEmailConflictError) {
+    if (
+      error instanceof ExternalIdentityEmailConflictError ||
+      error instanceof ExternalIdentityUnknownError
+    ) {
       const loginUrl = new URL('/login', publicOrigin);
+      let notice: LoginNotice = 'email_in_use';
+      if (error instanceof ExternalIdentityUnknownError) {
+        notice = provider === CELLADORE_PROVIDER_ID ? 'not_linked' : 'signup_moved';
+      }
+      loginUrl.searchParams.set('notice', notice);
       loginUrl.searchParams.set('error', error.message);
       return NextResponse.redirect(loginUrl);
     }
@@ -243,7 +291,10 @@ async function handleCallback(
 
   if (isNewUser) {
     const timestamp = new Date().toISOString();
-    const method = provider === 'google' || provider === 'github' ? provider : 'mystira';
+    const method =
+      provider === 'google' || provider === 'github' || provider === CELLADORE_PROVIDER_ID
+        ? provider
+        : 'mystira';
     try {
       await recordAnalyticsEvents(
         [
@@ -269,6 +320,16 @@ async function handleCallback(
   cookieStore.set({
     name: 'auth-token',
     value: token,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 60 * 60,
+    path: '/',
+  });
+  // Signing out has to end the session at the provider this sign-in came from.
+  cookieStore.set({
+    name: IDENTITY_PROVIDER_COOKIE,
+    value: provider,
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',

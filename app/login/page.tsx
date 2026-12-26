@@ -7,6 +7,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { loginNoticeFrom } from '@/lib/auth/login-notices';
 import { nextPathFromLocation } from '@/lib/auth/post-login-redirect';
 import { useAuth } from '@/components/providers/AuthProvider';
 import Header from '@/components/ui/Header';
@@ -55,6 +56,11 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Say why a provider sign-in came back here
+  useEffect(() => {
+    setError(loginNoticeFrom(globalThis.location.search));
   }, []);
 
   // Redirect if already authenticated
@@ -182,7 +188,7 @@ export default function LoginPage() {
 
           {!providersLoading && providers.length === 0 && (
             <p className={pageStyles.hint}>
-              Mystira Identity sign-in is not configured for this environment yet. Use a provisioned
+              Identity sign-in is not configured for this environment yet. Use a provisioned
               OmniPost account when one is available.
             </p>
           )}

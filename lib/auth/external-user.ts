@@ -23,6 +23,14 @@ export class ExternalIdentityEmailConflictError extends Error {
   }
 }
 
+/** The sign-in has no account, and its provider may not create one. */
+export class ExternalIdentityUnknownError extends Error {
+  constructor() {
+    super('That sign-in has no OmniPost account');
+    this.name = 'ExternalIdentityUnknownError';
+  }
+}
+
 /** The Identity sign-in belongs to another account, or this account already uses a different one. */
 export class ExternalIdentityMismatchError extends Error {
   constructor() {
@@ -70,7 +78,8 @@ async function findEmailOwner(client: PrismaClient, email: string) {
 /** Resolve one provider subject to a durable local owner before signing a session. */
 export async function resolveExternalUser(
   client: PrismaClient,
-  input: ExternalUserInput
+  input: ExternalUserInput,
+  options: { mayCreate?: boolean } = {}
 ): Promise<ResolvedExternalUser> {
   const provider = input.provider.trim().toLowerCase();
   const externalId = input.externalId.trim();
@@ -83,6 +92,7 @@ export async function resolveExternalUser(
   if (existing) {
     return { ...existing.user, isNew: false };
   }
+  if (options.mayCreate === false) throw new ExternalIdentityUnknownError();
 
   // Linking solely by an email claim could attach an attacker-controlled
   // provider identity to a local password account. Require an explicit linking

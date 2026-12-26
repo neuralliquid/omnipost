@@ -17,6 +17,7 @@ let sessions: typeof import('../../lib/vault/person-session');
 function session(overrides: Record<string, unknown> = {}) {
   return {
     userId: 'user-1',
+    provider: 'mystira',
     encryptedRefreshToken: encryptSecret('refresh-1', 'identity-refresh-token'),
     encryptedAccessToken: encryptSecret('access-1', 'identity-access-token'),
     accessExpiresAt: new Date(Date.now() + 10 * 60_000),
@@ -124,6 +125,17 @@ describe('the kept Identity sign-in', () => {
     mockRefresh.mockRejectedValueOnce(new IdentityRefreshError(false));
     await expect(sessions.getPersonToken('user-1')).rejects.toBeInstanceOf(IdentityRefreshError);
     expect(mockUpdateMany.mock.calls[1][0].data).toEqual({ status: 'active' });
+  });
+
+  test('a sign-in from another provider is not used, and its token is not sent on', async () => {
+    process.env.PHOENIX_VAULT_IDENTITY_PROVIDER = 'celladore';
+    mockFindUnique.mockResolvedValue(session({ accessExpiresAt: new Date(0) }));
+    await expect(sessions.getPersonToken('user-1')).rejects.toBeInstanceOf(
+      sessions.PersonSignInRequiredError
+    );
+    await expect(sessions.hasPersonSession('user-1')).resolves.toBe(false);
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(mockUpdateMany).not.toHaveBeenCalled();
   });
 
   test('idle sign-ins are renewed even while their token still works', async () => {

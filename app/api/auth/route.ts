@@ -4,7 +4,10 @@ import { createLogEntry, logToAuditTrail } from '../_utils/audit';
 import { Errors, withErrorHandling } from '../_utils/errors';
 import { validateString } from '../_utils/validation';
 import { authService, User } from '../../../lib/auth/auth-service';
+import { allowsPasswordSignup } from '../../../lib/auth/identity-authorities';
 import { getProviderSignOutUrl } from '../../../lib/auth/identity-provider';
+import { IDENTITY_PROVIDER_COOKIE } from '../../../lib/auth/identity-provider-cookie';
+import { LOGIN_NOTICES } from '../../../lib/auth/login-notices';
 import { getPublicOrigin } from '../../../lib/auth/public-origin';
 import { withRateLimit, RateLimitPresets } from '../_utils/rateLimit';
 import { prisma } from '../../../lib/db/prisma';
@@ -97,6 +100,10 @@ async function setAuthCookie(token: string): Promise<void> {
  * @returns Response with JWT token and user info
  */
 async function handleRegister(request: Request): Promise<NextResponse> {
+  if (!allowsPasswordSignup()) {
+    return Errors.forbidden(LOGIN_NOTICES.signup_moved);
+  }
+
   try {
     const body = await request.json();
     const { username, email, password } = body;
@@ -269,9 +276,12 @@ async function handleLogin(request: Request): Promise<NextResponse> {
 }
 
 /** Signing out of OmniPost must work even when the identity provider can't be reached. */
-async function providerSignOutUrl(request: Request): Promise<string | null> {
+async function providerSignOutUrl(
+  request: Request,
+  providerId: string | undefined
+): Promise<string | null> {
   try {
-    return await getProviderSignOutUrl(getPublicOrigin(request, new URL(request.url)));
+    return await getProviderSignOutUrl(getPublicOrigin(request, new URL(request.url)), providerId);
   } catch (error) {
     console.warn('Could not build the identity provider sign-out address:', error);
     return null;
@@ -283,6 +293,7 @@ async function handleLogout(request: Request): Promise<NextResponse> {
   try {
     // Clear the auth cookie
     const cookieStore = await cookies();
+    const providerId = cookieStore.get(IDENTITY_PROVIDER_COOKIE)?.value;
     cookieStore.set({
       name: 'auth-token',
       value: '',
@@ -293,10 +304,20 @@ async function handleLogout(request: Request): Promise<NextResponse> {
       path: '/',
     });
 
+    cookieStore.set({
+      name: IDENTITY_PROVIDER_COOKIE,
+      value: '',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 0,
+      path: '/',
+    });
+
     // Log the logout
     await logToAuditTrail(await createLogEntry('LOGOUT'));
 
-    const signOutUrl = await providerSignOutUrl(request);
+    const signOutUrl = await providerSignOutUrl(request, providerId);
     return NextResponse.json({
       message: 'Logged out successfully',
       ...(signOutUrl ? { signOutUrl } : {}),

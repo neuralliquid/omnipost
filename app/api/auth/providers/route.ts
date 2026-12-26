@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server';
 import { withErrorHandling } from '../../_utils/errors';
 import { withRateLimit, RateLimitPresets } from '../../_utils/rateLimit';
+import { allowsPasswordSignup, canCreateAccounts } from '../../../../lib/auth/identity-authorities';
 import { getAvailableProviders } from '../../../../lib/auth/identity-provider';
 
 async function handleGetProviders(): Promise<NextResponse> {
@@ -20,10 +21,10 @@ async function handleGetProviders(): Promise<NextResponse> {
   // Only return the fields the client needs
   const publicProviders = providers
     .filter(p => p.enabled)
-    .map(({ id, name, type, icon }) => ({ id, name, type, icon }));
+    .map(({ id, name, type, icon }) => ({ id, name, type, icon, signup: canCreateAccounts(id) }));
 
   return NextResponse.json(
-    { providers: publicProviders },
+    { providers: publicProviders, passwordSignup: allowsPasswordSignup() },
     {
       headers: {
         'Cache-Control': 'no-store, max-age=0',

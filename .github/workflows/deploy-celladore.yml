@@ -351,11 +351,18 @@ jobs:
           META_LOGIN_CONFIG_ID: ${{ vars.CELLADORE_META_LOGIN_CONFIG_ID }}
           # Company Page posting on LinkedIn (not a secret). Stays off unless "true".
           LINKEDIN_PAGES_ENABLED: ${{ vars.CELLADORE_LINKEDIN_PAGES_ENABLED }}
+          # Celladore Identity, the successor (docs/CELLADORE_IDENTITY.md). It stays off until
+          # the mode is link or signup, and then the deploy checks that the issuer is ready.
+          CELLADORE_IDENTITY_MODE: ${{ vars.CELLADORE_IDENTITY_MODE || 'off' }}
+          CELLADORE_IDENTITY_ISSUER_URL: ${{ vars.CELLADORE_IDENTITY_ISSUER_URL }}
+          CELLADORE_IDENTITY_CLIENT_ID: ${{ vars.CELLADORE_IDENTITY_CLIENT_ID }}
           # phoenix-vault (none of these is a secret). Providers is a comma list of
           # linkedin, meta, x and tiktok; empty keeps every login in OmniPost.
           VAULT_URL: ${{ vars.CELLADORE_PHOENIX_VAULT_URL }}
           VAULT_AUDIENCE: ${{ vars.CELLADORE_PHOENIX_VAULT_AUDIENCE }}
           VAULT_PROVIDERS: ${{ vars.CELLADORE_PHOENIX_VAULT_PROVIDERS }}
+          # Whose sign-ins the vault accepts. Empty means Mystira Identity.
+          VAULT_IDENTITY_PROVIDER: ${{ vars.CELLADORE_PHOENIX_VAULT_IDENTITY_PROVIDER }}
         run: |
           set -euo pipefail
           vault_uri="$(az keyvault show --name "$KEY_VAULT_NAME" --query properties.vaultUri --output tsv)"
@@ -436,6 +443,62 @@ jobs:
             echo "::warning::MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault; Mystira Identity sign-in not wired."
           fi
 
+          # Celladore Identity never takes over by accident: anything incomplete stops the
+          # deploy here, before a setting changes.
+          case "$CELLADORE_IDENTITY_MODE" in
+            off) settings+=("CELLADORE_IDENTITY_MODE=off") ;;
+            link | signup)
+              issuer="${CELLADORE_IDENTITY_ISSUER_URL%/}"
+              case "$issuer" in
+                https://identity.mystira.app | https://id.celladoresystems.com)
+                  echo "::error::CELLADORE_IDENTITY_ISSUER_URL is an address of Mystira Identity."
+                  exit 1
+                  ;;
+                https://*) ;;
+                *)
+                  echo "::error::CELLADORE_IDENTITY_ISSUER_URL must be the https address of Celladore Identity."
+                  exit 1
+                  ;;
+              esac
+              if [ -z "$CELLADORE_IDENTITY_CLIENT_ID" ] || ! has_secret CELLADORE-IDENTITY-CLIENT-SECRET; then
+                echo "::error::Celladore Identity needs CELLADORE_IDENTITY_CLIENT_ID and the CELLADORE-IDENTITY-CLIENT-SECRET secret."
+                exit 1
+              fi
+              # OmniPost ignores Celladore Identity while it shares Mystira's client secret.
+              new_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
+                --name CELLADORE-IDENTITY-CLIENT-SECRET --query value --output tsv)"
+              # Only a secret that isn't there may skip the comparison, not a failed read.
+              if ! old_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
+                --name MYSTIRA-IDENTITY-CLIENT-SECRET --query value --output tsv 2>/tmp/old-secret-error)"; then
+                if ! grep -q SecretNotFound /tmp/old-secret-error; then
+                  echo "::error::Could not read MYSTIRA-IDENTITY-CLIENT-SECRET to compare the client secrets."
+                  exit 1
+                fi
+                old_secret=""
+              fi
+              if [ -z "$new_secret" ] || [ "$new_secret" = "$old_secret" ]; then
+                echo "::error::CELLADORE-IDENTITY-CLIENT-SECRET must be a new secret, not Mystira Identity's."
+                exit 1
+              fi
+              unset new_secret old_secret
+              discovery="$(curl -sS --fail --max-time 20 "$issuer/.well-known/openid-configuration")"
+              advertised="$(jq -r '.issuer // empty' <<<"$discovery")"
+              keys="$(curl -sS --fail --max-time 20 "$(jq -r '.jwks_uri' <<<"$discovery")" | jq '[.keys[]? | select(.kty == "RSA")] | length')"
+              if [ "${advertised%/}" != "$issuer" ] || [ "${keys:-0}" -lt 1 ]; then
+                echo "::error::$issuer is not ready: it advertises another issuer or publishes no signing key."
+                exit 1
+              fi
+              settings+=("CELLADORE_IDENTITY_MODE=${CELLADORE_IDENTITY_MODE}")
+              settings+=("CELLADORE_IDENTITY_ISSUER_URL=${issuer}")
+              settings+=("CELLADORE_IDENTITY_CLIENT_ID=${CELLADORE_IDENTITY_CLIENT_ID}")
+              settings+=("CELLADORE_IDENTITY_CLIENT_SECRET=@Microsoft.KeyVault(SecretUri=${vault_uri}secrets/CELLADORE-IDENTITY-CLIENT-SECRET)")
+              ;;
+            *)
+              echo "::error::CELLADORE_IDENTITY_MODE must be off, link or signup."
+              exit 1
+              ;;
+          esac
+
           # Media storage: Terraform tags the account component=media and grants
           # the web app's user-assigned identity blob access. Files are served
           # from the app's own address under /media.
@@ -458,6 +521,11 @@ jobs:
             echo "::error::CELLADORE_PHOENIX_VAULT_PROVIDERS is set, but MYSTIRA-IDENTITY-CLIENT-SECRET is not in Key Vault. Connecting through the vault needs Mystira Identity sign-in."
             exit 1
           fi
+          if [ "${VAULT_IDENTITY_PROVIDER:-}" = celladore ] && [ "$CELLADORE_IDENTITY_MODE" = off ]; then
+            echo "::error::The vault can't use Celladore sign-ins while CELLADORE_IDENTITY_MODE is off."
+            exit 1
+          fi
+          settings+=("PHOENIX_VAULT_IDENTITY_PROVIDER=${VAULT_IDENTITY_PROVIDER:-}")
           settings+=("PHOENIX_VAULT_PROVIDERS=${VAULT_PROVIDERS:-}")
           if [ -n "${VAULT_URL:-}" ] && [ -n "${VAULT_AUDIENCE:-}" ] \
             && [ -n "$media_identity_client_id" ] && [ "$media_identity_client_id" != "None" ]; then

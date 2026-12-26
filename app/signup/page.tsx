@@ -54,6 +54,7 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [providers, setProviders] = useState<AuthProviderInfo[]>([]);
   const [providersLoading, setProvidersLoading] = useState(true);
+  const [passwordSignup, setPasswordSignup] = useState(true);
 
   const getPasswordStrength = (
     pwd: string
@@ -83,7 +84,9 @@ export default function SignupPage() {
         if (res.ok) {
           const data = await res.json();
           if (!cancelled && Array.isArray(data.providers)) {
-            setProviders(data.providers as AuthProviderInfo[]);
+            const offered = data.providers as Array<AuthProviderInfo & { signup?: boolean }>;
+            setProviders(offered.filter(provider => provider.signup !== false));
+            setPasswordSignup(data.passwordSignup !== false);
           }
         }
       } catch {
@@ -240,11 +243,13 @@ export default function SignupPage() {
                   </button>
                 ))}
               </div>
-              <div className={styles.divider}>
-                <span className={styles.dividerLine} />
-                <span className={styles.dividerText}>or</span>
-                <span className={styles.dividerLine} />
-              </div>
+              {passwordSignup && (
+                <div className={styles.divider}>
+                  <span className={styles.dividerLine} />
+                  <span className={styles.dividerText}>or</span>
+                  <span className={styles.dividerLine} />
+                </div>
+              )}
             </>
           )}
 
@@ -259,97 +264,99 @@ export default function SignupPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} onFocusCapture={handleSignupStarted} name="signup-form">
-            <div className={styles.formGroup}>
-              <label htmlFor="username" className={styles.label}>
-                Username
-              </label>
-              <input
-                id="username"
-                type="text"
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                className={styles.input}
-                placeholder="Choose a username"
-                disabled={loading}
-                autoComplete="username"
-                aria-required="true"
-              />
-            </div>
+          {passwordSignup && (
+            <form onSubmit={handleSubmit} onFocusCapture={handleSignupStarted} name="signup-form">
+              <div className={styles.formGroup}>
+                <label htmlFor="username" className={styles.label}>
+                  Username
+                </label>
+                <input
+                  id="username"
+                  type="text"
+                  value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  className={styles.input}
+                  placeholder="Choose a username"
+                  disabled={loading}
+                  autoComplete="username"
+                  aria-required="true"
+                />
+              </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="email" className={styles.label}>
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                className={styles.input}
-                placeholder="you@example.com"
-                disabled={loading}
-                autoComplete="email"
-                aria-required="true"
-              />
-            </div>
+              <div className={styles.formGroup}>
+                <label htmlFor="email" className={styles.label}>
+                  Email
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  className={styles.input}
+                  placeholder="you@example.com"
+                  disabled={loading}
+                  autoComplete="email"
+                  aria-required="true"
+                />
+              </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="password" className={styles.label}>
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                className={styles.input}
-                placeholder="At least 8 characters"
-                disabled={loading}
-                autoComplete="new-password"
-                aria-required="true"
-                aria-describedby="password-strength password-requirements"
-              />
-              {password.length > 0 && (
-                <div className={styles.strengthIndicator}>
-                  <div className={styles.strengthBar}>
-                    <div
-                      className={`${styles.strengthFill} ${styles[`strength_${passwordStrength.level}`]}`}
-                      role="progressbar"
-                      aria-valuenow={
-                        passwordStrength.level === 'weak'
-                          ? 33
-                          : passwordStrength.level === 'fair'
-                            ? 66
-                            : 100
-                      }
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={`Password strength: ${passwordStrength.label}`}
-                    />
+              <div className={styles.formGroup}>
+                <label htmlFor="password" className={styles.label}>
+                  Password
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  className={styles.input}
+                  placeholder="At least 8 characters"
+                  disabled={loading}
+                  autoComplete="new-password"
+                  aria-required="true"
+                  aria-describedby="password-strength password-requirements"
+                />
+                {password.length > 0 && (
+                  <div className={styles.strengthIndicator}>
+                    <div className={styles.strengthBar}>
+                      <div
+                        className={`${styles.strengthFill} ${styles[`strength_${passwordStrength.level}`]}`}
+                        role="progressbar"
+                        aria-valuenow={
+                          passwordStrength.level === 'weak'
+                            ? 33
+                            : passwordStrength.level === 'fair'
+                              ? 66
+                              : 100
+                        }
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`Password strength: ${passwordStrength.label}`}
+                      />
+                    </div>
+                    <span
+                      id="password-strength"
+                      className={`${styles.strengthLabel} ${styles[`strength_${passwordStrength.level}`]}`}
+                    >
+                      {passwordStrength.label}
+                    </span>
                   </div>
-                  <span
-                    id="password-strength"
-                    className={`${styles.strengthLabel} ${styles[`strength_${passwordStrength.level}`]}`}
-                  >
-                    {passwordStrength.label}
-                  </span>
-                </div>
-              )}
-              <p id="password-requirements" className={styles.passwordRequirements}>
-                At least 8 characters, ideally 12+
-              </p>
-            </div>
+                )}
+                <p id="password-requirements" className={styles.passwordRequirements}>
+                  At least 8 characters, ideally 12+
+                </p>
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className={styles.submitButton}
-              aria-busy={loading}
-            >
-              {loading ? 'Creating account...' : 'Create Free Account'}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading}
+                className={styles.submitButton}
+                aria-busy={loading}
+              >
+                {loading ? 'Creating account...' : 'Create Free Account'}
+              </button>
+            </form>
+          )}
 
           <p className={styles.loginLink}>
             Already have an account? <Link href="/login">Log in</Link>
