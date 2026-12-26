@@ -18,6 +18,8 @@
  *      silently (no error response).
  */
 
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 
@@ -396,6 +398,36 @@ describe('proxy (root middleware on /api/:path*)', () => {
 
       expect(response.status).toBe(200);
       expect(response._requestHeaders).toBeDefined();
+    });
+
+    // The provider sends the browser back from its own site, so the strict session cookie is left
+    // out. Read from the folder, so a new provider can't be added without its exemption.
+    const callbackPaths = readdirSync(join(process.cwd(), 'app/api/platforms'))
+      .filter(name =>
+        existsSync(join(process.cwd(), 'app/api/platforms', name, 'callback/route.ts'))
+      )
+      .map(name => `/api/platforms/${name}/callback`);
+
+    test('finds the platform sign-in returns, the LinkedIn Page one included', () => {
+      expect(callbackPaths).toContain('/api/platforms/linkedin-page/callback');
+    });
+
+    test.each(callbackPaths)('lets a provider return to %s without a session cookie', pathname => {
+      const response = loadProxy()(createMockNextRequest({ pathname })) as Record<string, unknown>;
+
+      expect(response.status).toBe(200);
+      expect(response._requestHeaders).toBeDefined();
+    });
+
+    test.each([
+      '/api/platforms/linkedin-page',
+      '/api/platforms/linkedin-page/connect',
+      '/api/platforms/linkedin-page/pages',
+      '/api/platforms/linkedin-page/callback/other',
+    ])('still requires a session for %s', pathname => {
+      const response = loadProxy()(createMockNextRequest({ pathname })) as Record<string, unknown>;
+
+      expect(response.status).toBe(401);
     });
 
     test('allows the exact scheduler processor to validate its cron secret', () => {
