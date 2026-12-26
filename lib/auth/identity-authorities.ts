@@ -147,8 +147,7 @@ export function getIdentityAuthority(providerId: string): IdentityAuthority | nu
  */
 export function canCreateAccounts(providerId: string): boolean {
   const celladore = celladoreAuthority();
-  if (providerId === CELLADORE_PROVIDER_ID) return celladore?.mode === 'signup';
-  return celladore?.mode !== 'signup' || providerId !== mystiraProviderId();
+  return (celladore?.mode === 'signup') === (providerId === CELLADORE_PROVIDER_ID);
 }
 
 /** Whether people can still open an account with a username and password. */

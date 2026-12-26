@@ -464,6 +464,16 @@ jobs:
                 echo "::error::Celladore Identity needs CELLADORE_IDENTITY_CLIENT_ID and the CELLADORE-IDENTITY-CLIENT-SECRET secret."
                 exit 1
               fi
+              # OmniPost ignores Celladore Identity while it shares Mystira's client secret.
+              new_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
+                --name CELLADORE-IDENTITY-CLIENT-SECRET --query value --output tsv)"
+              old_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
+                --name MYSTIRA-IDENTITY-CLIENT-SECRET --query value --output tsv 2>/dev/null || true)"
+              if [ -z "$new_secret" ] || [ "$new_secret" = "$old_secret" ]; then
+                echo "::error::CELLADORE-IDENTITY-CLIENT-SECRET must be a new secret, not Mystira Identity's."
+                exit 1
+              fi
+              unset new_secret old_secret
               discovery="$(curl -sS --fail --max-time 20 "$issuer/.well-known/openid-configuration")"
               advertised="$(jq -r '.issuer // empty' <<<"$discovery")"
               keys="$(curl -sS --fail --max-time 20 "$(jq -r '.jwks_uri' <<<"$discovery")" | jq '[.keys[]? | select(.kty == "RSA")] | length')"

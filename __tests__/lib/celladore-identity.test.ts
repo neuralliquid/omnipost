@@ -112,6 +112,23 @@ describe('signing in with Celladore Identity', () => {
     expect(await initiateExternalAuth('celladore', CALLBACK, 'state', 'challenge')).toBeNull();
   });
 
+  test('Mystira Identity asks for a fresh sign-in only once there are two providers', async () => {
+    process.env.MYSTIRA_IDENTITY_ENABLED = 'true';
+    process.env.MYSTIRA_IDENTITY_ISSUER_URL = 'https://identity.mystira.example';
+    process.env.MYSTIRA_IDENTITY_CLIENT_ID = 'omnipost';
+    process.env.MYSTIRA_IDENTITY_CLIENT_SECRET = 'mystira-secret';
+    advertisedIssuer = 'https://identity.mystira.example/';
+    const prompt = async () => {
+      const started = await initiateExternalAuth('mystira', CALLBACK, 'state', 'challenge', {
+        reauthenticate: true,
+      });
+      return new URL(started?.redirectUrl ?? '').searchParams.get('prompt');
+    };
+    await expect(prompt()).resolves.toBe('login');
+    process.env.CELLADORE_IDENTITY_MODE = 'off';
+    await expect(prompt()).resolves.toBeNull();
+  });
+
   test('takes the person from the signed token', async () => {
     expect(await callback('nonce-1')).toMatchObject({
       success: true,

@@ -362,7 +362,11 @@ export async function initiateExternalAuth(
     if (oidcConfig.strict) {
       if (!options.nonce) return null;
       authUrl.searchParams.set('nonce', options.nonce);
-      if (options.reauthenticate) authUrl.searchParams.set('prompt', 'login');
+    }
+    // With two providers, signing out of OmniPost ends only one session, so the other
+    // one could keep answering for the wrong person.
+    if (options.reauthenticate && getIdentityAuthorities().length > 1) {
+      authUrl.searchParams.set('prompt', 'login');
     }
 
     return { redirectUrl: authUrl.toString() };

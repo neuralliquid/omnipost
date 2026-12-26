@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { getIdentityAuthority } from '@/lib/auth/identity-authorities';
 import { sealIdentityLink } from '@/lib/auth/identity-link';
 import { connectRestartUrl } from '@/lib/platforms/connect-host';
 import { callbackParams } from '@/lib/platforms/connect-outcomes';
@@ -228,11 +229,13 @@ export async function vaultDisconnectResponse(
   } catch (error) {
     const { label } = PROVIDERS[provider];
     if (error instanceof PersonSignInRequiredError) {
+      // Only a sign-in with the Identity the vault trusts helps here.
+      const identity = getIdentityAuthority(vaultIdentityProviderId())?.providerName;
       return NextResponse.json(
         {
           error: 'sign_in_required',
           code: 'SIGN_IN_REQUIRED',
-          message: `Sign in to OmniPost again, then disconnect ${label}.`,
+          message: `Sign in to OmniPost again${identity ? ` with ${identity}` : ''}, then disconnect ${label}.`,
         },
         { status: 409 }
       );

@@ -1,0 +1,90 @@
+/** @jest-environment node */
+
+import { beforeEach, expect, jest, test } from '@jest/globals';
+
+const stored = new Map<string, string>();
+const mockInitiate = jest.fn();
+const mockOpenLink = jest.fn();
+
+jest.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) => (stored.has(name) ? { value: stored.get(name) } : undefined),
+    set: jest.fn(),
+    delete: (name: string) => stored.delete(name),
+  }),
+}));
+jest.mock('../../app/api/_utils/rateLimit', () => ({
+  withRateLimit: (handler: unknown) => handler,
+  RateLimitPresets: {},
+}));
+jest.mock('../../app/api/_utils/audit', () => ({
+  createLogEntry: jest.fn(),
+  logToAuditTrail: jest.fn(),
+}));
+jest.mock('../../app/api/_utils/auth', () => ({ getVerifiedCurrentUserId: async () => null }));
+jest.mock('../../lib/auth/auth-service', () => ({ authService: {} }));
+jest.mock('../../lib/db/prisma', () => ({ prisma: null }));
+jest.mock('../../lib/analytics/repository', () => ({ recordAnalyticsEvents: jest.fn() }));
+jest.mock('../../lib/vault/person-session', () => ({ savePersonSession: jest.fn() }));
+jest.mock('../../lib/auth/public-origin', () => ({
+  getPublicOrigin: () => 'https://omnipost.example.test',
+}));
+jest.mock('../../lib/auth/identity-link', () => ({
+  openIdentityLink: (value: string) => mockOpenLink(value),
+}));
+jest.mock('../../lib/auth/identity-provider', () => ({
+  handleAuthCallback: jest.fn(),
+  initiateExternalAuth: () => mockInitiate(),
+}));
+
+import { GET } from '../../app/api/auth/callback/[provider]/route';
+
+const COOKIE = 'oauth-state-celladore';
+
+function store(extra: Record<string, unknown> = {}) {
+  stored.set(
+    COOKIE,
+    JSON.stringify({
+      state: 's1',
+      redirect: '/settings?identity=linked',
+      codeVerifier: 'v',
+      ...extra,
+    })
+  );
+}
+
+const refuse = (state: string) =>
+  GET(
+    new Request(
+      `https://omnipost.example.test/api/auth/callback/celladore?error=access_denied&state=${state}`
+    )
+  );
+
+beforeEach(() => {
+  stored.clear();
+  jest.clearAllMocks();
+});
+
+test('a cancelled link goes back to Settings without starting another sign-in', async () => {
+  store({ link: 'sealed' });
+  mockOpenLink.mockReturnValue({ userId: 'user-1', mismatchPath: '/settings?identity=mismatch' });
+  const response = await refuse('s1');
+  expect(response.headers.get('location')).toBe('https://omnipost.example.test/settings');
+  expect(mockInitiate).not.toHaveBeenCalled();
+  expect(stored.has(COOKIE)).toBe(false);
+});
+
+test('a cancelled sign-in goes back to the login page and says so', async () => {
+  store();
+  const response = await refuse('s1');
+  expect(response.headers.get('location')).toBe(
+    'https://omnipost.example.test/login?notice=cancelled'
+  );
+  expect(mockInitiate).not.toHaveBeenCalled();
+});
+
+test('an error for another sign-in leaves the one in progress alone', async () => {
+  store();
+  expect((await refuse('s2')).status).toBe(400);
+  expect(stored.has(COOKIE)).toBe(true);
+});

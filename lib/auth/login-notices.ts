@@ -6,6 +6,7 @@ export const LOGIN_NOTICES = {
   not_linked:
     "That Celladore Identity sign-in isn't linked to an OmniPost account yet. Sign in the way you normally do, then link it in Settings.",
   signup_moved: 'New OmniPost accounts are created with Celladore Identity.',
+  cancelled: 'That sign-in was cancelled or refused. Nothing was changed.',
   email_in_use:
     'An OmniPost account already uses that email. Sign in the way you normally do, then link this sign-in in Settings.',
 } as const;

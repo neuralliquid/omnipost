@@ -48,6 +48,7 @@ describe('who OmniPost trusts for sign-in', () => {
     expect(ids()).toEqual(['celladore', 'mystira']);
     expect(canCreateAccounts('celladore')).toBe(true);
     expect(canCreateAccounts('mystira')).toBe(false);
+    expect(canCreateAccounts('google')).toBe(false);
     expect(allowsPasswordSignup()).toBe(false);
   });
 

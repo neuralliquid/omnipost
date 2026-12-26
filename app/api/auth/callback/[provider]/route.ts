@@ -140,6 +140,27 @@ async function handleCallback(
   const cookieStore = await cookies();
   const stateCookieName = `${OAUTH_STATE_COOKIE_PREFIX}${provider}`;
 
+  // A provider that turns the sign-in down sends an error in place of a code. Starting
+  // over here would loop, and would turn a request to add a sign-in into a plain one.
+  if (!code && url.searchParams.has('error')) {
+    const refused = parseStoredOAuthState(cookieStore.get(stateCookieName)?.value);
+    if (!refused || refused.state !== url.searchParams.get('state')) {
+      return Errors.badRequest('Invalid OAuth state');
+    }
+    cookieStore.delete(stateCookieName);
+    if (refused.link !== undefined) {
+      const { pathname } = new URL(
+        openIdentityLink(refused.link)?.mismatchPath ?? PLATFORM_CONNECTIONS_PATH,
+        publicOrigin
+      );
+      return NextResponse.redirect(new URL(pathname, publicOrigin));
+    }
+    const loginUrl = new URL('/login', publicOrigin);
+    const notice: LoginNotice = 'cancelled';
+    loginUrl.searchParams.set('notice', notice);
+    return NextResponse.redirect(loginUrl);
+  }
+
   if (!code) {
     const state = randomBytes(24).toString('base64url');
     const codeVerifier = randomBytes(32).toString('base64url');
