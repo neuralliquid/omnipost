@@ -4,6 +4,7 @@ const mockGatewayText = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockPostAxios = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockFetch = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 let mockSummarization: unknown = { enabled: true };
+let mockGatewayEnabled = true;
 
 jest.mock('axios', () => ({
   __esModule: true,
@@ -11,6 +12,7 @@ jest.mock('axios', () => ({
 }));
 jest.mock('../../lib/clients/sluice-gateway', () => ({
   gatewayText: (...args: unknown[]) => mockGatewayText(...args),
+  isGatewayEnabled: () => mockGatewayEnabled,
 }));
 jest.mock('../../lib/featureFlags', () => ({
   __esModule: true,
@@ -52,6 +54,7 @@ describe('summarize and parse go through Sluice only', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSummarization = { enabled: true };
+    mockGatewayEnabled = true;
     Object.assign(process.env, DIRECT_PROVIDER_SETTINGS);
     globalThis.fetch = mockFetch as unknown as typeof fetch;
   });
@@ -75,7 +78,7 @@ describe('summarize and parse go through Sluice only', () => {
         /busy or its budget/,
         429,
       ],
-      [{ success: false, error: 'nope', statusCode: 503 }, /not set up/, 503],
+      [{ success: false, error: 'nope', statusCode: 503 }, /right now/, 502],
       [{ success: false, error: 'nope', statusCode: 500 }, /right now/, 502],
       [{ success: false }, /right now/, 502],
     ])("says why without the gateway's own words: %p", async (reply, error, statusCode) => {
@@ -86,6 +89,16 @@ describe('summarize and parse go through Sluice only', () => {
         statusCode,
       });
       expectNoDirectCall();
+    });
+
+    test('says so when Sluice is not set up', async () => {
+      mockGatewayEnabled = false;
+      mockGatewayText.mockResolvedValueOnce({ success: false, error: 'nope', statusCode: 503 });
+      expect(await requestSummary('t')).toEqual({
+        success: false,
+        error: 'AI is not set up yet',
+        statusCode: 503,
+      });
     });
 
     test('does not call Sluice when the feature is off', async () => {

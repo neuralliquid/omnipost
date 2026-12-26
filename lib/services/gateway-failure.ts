@@ -1,4 +1,4 @@
-import type { SluiceResponse } from '@/lib/clients/sluice-gateway';
+import { isGatewayEnabled, type SluiceResponse } from '@/lib/clients/sluice-gateway';
 
 /**
  * Turn a failed Sluice call into something a member can read. The gateway's own words go to the
@@ -17,7 +17,8 @@ export function gatewayFailure(
       statusCode: 429,
     };
   }
-  if (result.statusCode === 503) {
+  // Sluice itself can answer 503 too, and that is an outage rather than missing setup.
+  if (!isGatewayEnabled()) {
     return { success: false, error: 'AI is not set up yet', statusCode: 503 };
   }
   return {
