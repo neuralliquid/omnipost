@@ -41,7 +41,10 @@ describe('phoenix-vault settings', () => {
 
   // Identity compares this byte for byte with a normalized URL, which ends in a slash.
   test('asks Identity for the vault by its normalized address', () => {
+    delete process.env.PHOENIX_VAULT_IDENTITY_RESOURCE;
+    delete process.env.CUSTOMCONNSTR_PHOENIX_VAULT_IDENTITY_RESOURCE;
     const resource = vaultIdentityResource();
+    expect(resource).toBe('https://vault.celladoresystems.com/');
     expect(resource).toBe(new URL(resource).href);
   });
 });
