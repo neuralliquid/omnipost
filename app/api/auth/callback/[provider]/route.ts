@@ -149,11 +149,8 @@ async function handleCallback(
     }
     cookieStore.delete(stateCookieName);
     if (refused.link !== undefined) {
-      const { pathname } = new URL(
-        openIdentityLink(refused.link)?.mismatchPath ?? PLATFORM_CONNECTIONS_PATH,
-        publicOrigin
-      );
-      return NextResponse.redirect(new URL(pathname, publicOrigin));
+      const path = openIdentityLink(refused.link)?.cancelledPath ?? PLATFORM_CONNECTIONS_PATH;
+      return NextResponse.redirect(new URL(parseSafeRedirect(path, publicOrigin), publicOrigin));
     }
     const loginUrl = new URL('/login', publicOrigin);
     const notice: LoginNotice = 'cancelled';

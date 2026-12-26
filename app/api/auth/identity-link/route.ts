@@ -58,7 +58,13 @@ async function handleStart(request: Request): Promise<NextResponse> {
 
   const url = new URL(`/api/auth/callback/${provider.id}`, publicOrigin);
   url.searchParams.set('redirect', '/settings?identity=linked');
-  url.searchParams.set('link', sealIdentityLink(userId, '/settings?identity=mismatch'));
+  url.searchParams.set(
+    'link',
+    sealIdentityLink(userId, {
+      mismatchPath: '/settings?identity=mismatch',
+      cancelledPath: '/settings',
+    })
+  );
   return NextResponse.json({ url: url.toString() });
 }
 

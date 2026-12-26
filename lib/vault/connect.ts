@@ -92,7 +92,14 @@ function signInUrl(provider: VaultProvider, userId: string): string {
   const url = new URL(`/api/auth/callback/${vaultIdentityProviderId()}`, redirectUri(provider));
   const returnTo = (outcome: string) => `/settings/platforms?${outcomeParam}=${outcome}`;
   url.searchParams.set('redirect', returnTo('signed_in'));
-  url.searchParams.set('link', sealIdentityLink(userId, returnTo('identity_mismatch')));
+  url.searchParams.set(
+    'link',
+    sealIdentityLink(userId, {
+      mismatchPath: returnTo('identity_mismatch'),
+      // The page reads this outcome to finish what started the connection, such as onboarding.
+      cancelledPath: returnTo('denied'),
+    })
+  );
   return url.toString();
 }
 

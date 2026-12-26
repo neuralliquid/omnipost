@@ -14,12 +14,17 @@ const linkSchema = z.object({
   userId: z.string().min(1),
   /** Where to go when that Identity sign-in can't be used for this account. */
   mismatchPath: z.string().startsWith('/').max(500),
+  /** Where to go when the person cancels that sign-in. */
+  cancelledPath: z.string().startsWith('/').max(500),
   expiresAt: z.number().int().positive(),
 });
 export type IdentityLink = z.infer<typeof linkSchema>;
 
-export function sealIdentityLink(userId: string, mismatchPath: string): string {
-  const link: IdentityLink = { userId, mismatchPath, expiresAt: Date.now() + LINK_MAX_AGE_MS };
+export function sealIdentityLink(
+  userId: string,
+  paths: Pick<IdentityLink, 'mismatchPath' | 'cancelledPath'>
+): string {
+  const link: IdentityLink = { userId, ...paths, expiresAt: Date.now() + LINK_MAX_AGE_MS };
   return encryptSecret(JSON.stringify(linkSchema.parse(link)), LINK_PURPOSE);
 }
 

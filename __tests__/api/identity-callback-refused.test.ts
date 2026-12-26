@@ -76,11 +76,28 @@ beforeEach(() => {
 
 test('a cancelled link goes back to Settings without starting another sign-in', async () => {
   store({ link: 'sealed' });
-  mockOpenLink.mockReturnValue({ userId: 'user-1', mismatchPath: '/settings?identity=mismatch' });
+  mockOpenLink.mockReturnValue({
+    userId: 'user-1',
+    mismatchPath: '/settings?identity=mismatch',
+    cancelledPath: '/settings',
+  });
   const response = await refuse('s1');
   expect(response.location).toBe('https://omnipost.example.test/settings');
   expect(mockInitiate).not.toHaveBeenCalled();
   expect(mockStored.has(COOKIE)).toBe(false);
+});
+
+test('a cancelled platform connection reports its outcome, so onboarding can go on', async () => {
+  store({ link: 'sealed' });
+  mockOpenLink.mockReturnValue({
+    userId: 'user-1',
+    mismatchPath: '/settings/platforms?linkedinConnection=identity_mismatch',
+    cancelledPath: '/settings/platforms?linkedinConnection=denied',
+  });
+  const response = await refuse('s1');
+  expect(response.location).toBe(
+    'https://omnipost.example.test/settings/platforms?linkedinConnection=denied'
+  );
 });
 
 test('a cancelled sign-in goes back to the login page and says so', async () => {

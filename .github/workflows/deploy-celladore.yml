@@ -467,8 +467,15 @@ jobs:
               # OmniPost ignores Celladore Identity while it shares Mystira's client secret.
               new_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
                 --name CELLADORE-IDENTITY-CLIENT-SECRET --query value --output tsv)"
-              old_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
-                --name MYSTIRA-IDENTITY-CLIENT-SECRET --query value --output tsv 2>/dev/null || true)"
+              # Only a secret that isn't there may skip the comparison, not a failed read.
+              if ! old_secret="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
+                --name MYSTIRA-IDENTITY-CLIENT-SECRET --query value --output tsv 2>/tmp/old-secret-error)"; then
+                if ! grep -q SecretNotFound /tmp/old-secret-error; then
+                  echo "::error::Could not read MYSTIRA-IDENTITY-CLIENT-SECRET to compare the client secrets."
+                  exit 1
+                fi
+                old_secret=""
+              fi
               if [ -z "$new_secret" ] || [ "$new_secret" = "$old_secret" ]; then
                 echo "::error::CELLADORE-IDENTITY-CLIENT-SECRET must be a new secret, not Mystira Identity's."
                 exit 1

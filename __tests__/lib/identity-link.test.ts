@@ -36,7 +36,10 @@ describe('adding a Mystira sign-in to the account in use', () => {
   });
 
   test('a sealed link opens until it expires', () => {
-    const sealed = sealIdentityLink('user-1', '/settings/platforms');
+    const sealed = sealIdentityLink('user-1', {
+      mismatchPath: '/settings/platforms',
+      cancelledPath: '/settings',
+    });
     expect(openIdentityLink(sealed)).toMatchObject({ userId: 'user-1' });
 
     const later = Date.now() + 11 * 60_000;
@@ -48,6 +51,7 @@ describe('adding a Mystira sign-in to the account in use', () => {
     const payload = JSON.stringify({
       userId: 'user-1',
       mismatchPath: '/',
+      cancelledPath: '/',
       expiresAt: Date.now() + 60_000,
     });
     expect(openIdentityLink(payload)).toBeNull();
