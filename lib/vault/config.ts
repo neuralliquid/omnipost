@@ -16,7 +16,7 @@ export interface VaultConfig {
 }
 
 /** The RFC 8707 resource a person's Identity token must be bound to. */
-const DEFAULT_IDENTITY_RESOURCE = 'https://vault.celladoresystems.com';
+const DEFAULT_IDENTITY_RESOURCE = 'https://vault.celladoresystems.com/';
 
 function readEnv(name: string): string {
   return (process.env[name] ?? process.env[`CUSTOMCONNSTR_${name}`] ?? '').trim();

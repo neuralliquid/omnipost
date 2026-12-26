@@ -6,13 +6,13 @@ It is off by default. Until it is switched on, OmniPost connects accounts and st
 
 ## Settings
 
-| Setting                            | Repository variable                 | Meaning                                                                                          |
-| ---------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `PHOENIX_VAULT_URL`                | `CELLADORE_PHOENIX_VAULT_URL`       | The vault API's address                                                                          |
-| `PHOENIX_VAULT_AUDIENCE`           | `CELLADORE_PHOENIX_VAULT_AUDIENCE`  | The vault API registration's audience, for the web app's managed identity token                  |
-| `PHOENIX_VAULT_PROVIDERS`          | `CELLADORE_PHOENIX_VAULT_PROVIDERS` | Comma list of `linkedin`, `meta`, `x`, `tiktok`. Only these connect through the vault            |
-| `PHOENIX_VAULT_IDENTITY_CLIENT_ID` | set by the deploy                   | The web app's user-assigned identity                                                             |
-| `PHOENIX_VAULT_IDENTITY_RESOURCE`  | none                                | The resource a person's Identity token is bound to. Default `https://vault.celladoresystems.com` |
+| Setting                            | Repository variable                 | Meaning                                                                                                           |
+| ---------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PHOENIX_VAULT_URL`                | `CELLADORE_PHOENIX_VAULT_URL`       | The vault API's address                                                                                           |
+| `PHOENIX_VAULT_AUDIENCE`           | `CELLADORE_PHOENIX_VAULT_AUDIENCE`  | The vault API registration's audience, for the web app's managed identity token                                   |
+| `PHOENIX_VAULT_PROVIDERS`          | `CELLADORE_PHOENIX_VAULT_PROVIDERS` | Comma list of `linkedin`, `meta`, `x`, `tiktok`. Only these connect through the vault                             |
+| `PHOENIX_VAULT_IDENTITY_CLIENT_ID` | set by the deploy                   | The web app's user-assigned identity                                                                              |
+| `PHOENIX_VAULT_IDENTITY_RESOURCE`  | none                                | The resource a person's Identity token is bound to. Default `https://vault.celladoresystems.com/`, with the slash |
 
 None of these is a secret.
 

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 import { chooseVaultPage } from '../../lib/vault/accounts';
-import { getVaultConfig, isVaultInUse, isVaultProvider } from '../../lib/vault/config';
+import {
+  getVaultConfig,
+  isVaultInUse,
+  isVaultProvider,
+  vaultIdentityResource,
+} from '../../lib/vault/config';
 
 const originalEnvironment = { ...process.env };
 
@@ -32,6 +37,12 @@ describe('phoenix-vault settings', () => {
     delete process.env.PHOENIX_VAULT_AUDIENCE;
     expect(getVaultConfig()).toBeNull();
     expect(isVaultInUse()).toBe(false);
+  });
+
+  // Identity compares this byte for byte with a normalized URL, which ends in a slash.
+  test('asks Identity for the vault by its normalized address', () => {
+    const resource = vaultIdentityResource();
+    expect(resource).toBe(new URL(resource).href);
   });
 });
 
