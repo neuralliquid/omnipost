@@ -7,7 +7,9 @@
  */
 
 import featureFlags from '@/lib/featureFlags';
+import { assistModel } from '@/lib/ai/assist';
 import { gatewayText } from '@/lib/clients/sluice-gateway';
+import { gatewayFailure } from '@/lib/services/gateway-failure';
 
 export interface SummarizeServiceResult {
   success: boolean;
@@ -21,22 +23,18 @@ export interface SummarizeServiceResult {
  * @param rawText - The raw text input to summarize
  */
 export async function requestSummary(rawText: string): Promise<SummarizeServiceResult> {
-  // `implementation` names a provider (e.g. huggingface), not a Sluice model alias, so this
-  // names the model itself: a cheap one is plenty for summaries.
+  // `implementation` names a provider (e.g. huggingface), not a Sluice model alias, so this uses
+  // the same model as AI assist.
   const result = await gatewayText(
     {
       instructions: 'Summarize the following text concisely.',
       input: rawText,
     },
-    { model: 'cheap-fast', operation: 'summarize-text' }
+    { model: assistModel(), operation: 'summarize-text' }
   );
 
   if (!result.success || !result.data) {
-    return {
-      success: false,
-      error: result.error || 'Gateway request failed',
-      statusCode: result.statusCode || 502,
-    };
+    return gatewayFailure('summarize-text', result);
   }
 
   return { success: true, data: { summary: result.data } };

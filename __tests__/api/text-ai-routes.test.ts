@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockIsAuthenticated = jest.fn<() => Promise<boolean>>();
 const mockGatewayText = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+let mockGatewayEnabled = true;
 const mockPostAxios = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockLogEntry = jest.fn<(action: string, body?: unknown) => Promise<unknown>>();
 
@@ -22,6 +23,7 @@ jest.mock('../../app/api/_utils/rateLimit', () => ({
 }));
 jest.mock('../../lib/clients/sluice-gateway', () => ({
   gatewayText: (...args: unknown[]) => mockGatewayText(...args),
+  isGatewayEnabled: () => mockGatewayEnabled,
 }));
 // The shape the deployed data/feature-flags.json has: summarization is a plain boolean there.
 jest.mock('../../lib/featureFlags', () => ({
@@ -52,6 +54,7 @@ const routes: Array<[string, Handler, unknown]> = [
 describe('text AI routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGatewayEnabled = true;
     mockIsAuthenticated.mockResolvedValue(true);
     mockLogEntry.mockResolvedValue({});
     process.env.SUMMARIZATION_API_URL = 'https://summaries.test';
@@ -90,7 +93,7 @@ describe('text AI routes', () => {
     routes.flatMap(([path, post, body]) =>
       [
         [429, 429],
-        [503, 503],
+        [503, 502],
         [500, 502],
         [401, 502],
       ].map(([gateway, expected]) => [path, gateway, expected, post, body] as const)
@@ -109,6 +112,12 @@ describe('text AI routes', () => {
       expect(mockPostAxios).not.toHaveBeenCalled();
     }
   );
+
+  test.each(routes)('%s: answers 503 when Sluice is not set up', async (_, post, body) => {
+    mockGatewayEnabled = false;
+    mockGatewayText.mockResolvedValueOnce({ success: false, error: 'nope', statusCode: 503 });
+    expect((await post(request('POST', body))).status).toBe(503);
+  });
 
   test('approving a summary sends it nowhere unless an address is set', async () => {
     const response = await (summarize.PUT as Handler)(request('PUT', { summary: 'Short.' }));

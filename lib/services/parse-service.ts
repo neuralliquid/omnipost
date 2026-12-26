@@ -7,7 +7,9 @@
  */
 
 import featureFlags from '@/lib/featureFlags';
+import { assistModel } from '@/lib/ai/assist';
 import { gatewayText } from '@/lib/clients/sluice-gateway';
+import { gatewayFailure } from '@/lib/services/gateway-failure';
 
 // Helper to validate all required feature flags
 function validateFeatureFlags(): string | null {
@@ -60,15 +62,11 @@ export async function requestParse(parsedData: object): Promise<ParseServiceResu
         'Extract the structured content from the following parsed input. Reply with a JSON object only.',
       input: JSON.stringify(parsedData),
     },
-    { model: 'cheap-fast', operation: 'parse-text' }
+    { model: assistModel(), operation: 'parse-text' }
   );
 
   if (!result.success || !result.data) {
-    return {
-      success: false,
-      error: result.error || 'Gateway request failed',
-      statusCode: result.statusCode || 502,
-    };
+    return gatewayFailure('parse-text', result);
   }
 
   // Hand back parsed JSON when the model produced it and the raw text otherwise, rather than
